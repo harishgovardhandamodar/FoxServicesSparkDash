@@ -76,6 +76,7 @@ import {
   llmTokenLedger,
 } from "./llmtokens/LlmTokenRuntime.js";
 import { createFoxServicesTokenRuntime } from "./llmtokens/FoxServicesTokens.js";
+import { createOpenCodeUsageTokenRuntime } from "./llmtokens/OpenCodeUsageTokens.js";
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
@@ -588,6 +589,8 @@ unitHistoryRuntime.start();
 const llmTokenRuntime = createLlmTokenRuntime({ ledger: llmTokenLedger, orderedSnapshots });
 // Imports Fox-services gateway token usage into the same ledger when configured.
 const foxServicesTokenRuntime = createFoxServicesTokenRuntime({ ledger: llmTokenLedger });
+// Imports an OpenCode usage CSV export into the same ledger when configured.
+const openCodeUsageTokenRuntime = createOpenCodeUsageTokenRuntime({ ledger: llmTokenLedger });
 
 // Alert notifications over the Health findings and the Overview strip's exceptions.
 // Opt-in (settings.alertsEnabled): while off nothing is evaluated or sent, and
@@ -3177,6 +3180,7 @@ if (!startupPreflight.fatal) {
     powerMeters.start();
     llmTokenRuntime.start();
     foxServicesTokenRuntime.start();
+    openCodeUsageTokenRuntime.start();
   }
 } else {
   process.exitCode = 1;
@@ -3231,6 +3235,7 @@ async function shutdown(signal) {
   }
   llmTokenRuntime.stop();
   foxServicesTokenRuntime.stop();
+  openCodeUsageTokenRuntime.stop();
   try {
     await occupancy.stop();
   } catch (err) {

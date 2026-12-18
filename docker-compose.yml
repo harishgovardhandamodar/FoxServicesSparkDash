@@ -56,6 +56,8 @@ services:
       - /usr/lib/aarch64-linux-gnu/libnvidia-ml.so.1:/usr/lib/aarch64-linux-gnu/libnvidia-ml.so.1:ro
       # Config + encrypted secrets (passwords survive restarts)
       - ./config:/app/config
+      # Local OpenCode usage CSV exports (gitignored; contains account identifiers)
+      - ./usage:/app/usage:ro
       # Host Podman API socket for the vLLM (Podman) bench page on the local
       # unit: the image carries no Podman CLI, so discovery uses the host's
       # read-only libpod API over this socket (FOXDASH_PODMAN_SOCKET below).
@@ -124,3 +126,4 @@ services:
       - FOXDASH_DOCKER_SOCKET=${FOXDASH_DOCKER_SOCKET:-/var/run/docker.sock}
       - FOXDASH_PODMAN_BIN=${FOXDASH_PODMAN_BIN:-podman}
       - FOXDASH_FOX_SERVICES_URLS=${FOXDASH_FOX_SERVICES_URLS:-}
+      - FOXDASH_OPENCODE_USAGE_CSV=${FOXDASH_OPENCODE_USAGE_CSV:-}

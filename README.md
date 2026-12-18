@@ -605,6 +605,38 @@ LLM probe's counters; it reports no prefix-cache split, so its prompt tokens sho
 cache-unreported rather than 0 % hits. If the gateway's database is reset the series is
 cleared and re-imported. Leave the variable empty to disable the integration.
 
+## OpenCode usage CSV
+
+An **OpenCode** usage export can be merged into the same Token totals — Overview, the Token
+totals page and Cost compare — without probing an endpoint:
+
+```bash
+FOXDASH_OPENCODE_USAGE_CSV=/app/usage/opencode-usage-Q4-26-90d.csv   # path inside the process
+```
+
+The familiar export columns (`day, user_type, user_id, user_name, provider, model, requests,
+input_tokens, output_tokens, cache_read_tokens, cache_write_5m_tokens, cache_write_1h_tokens,
+cost_micro_cents, cost_usd`) are read; identity columns are ignored and never stored or
+logged. `input_tokens` excludes the cache columns, so each row's prompt total is
+`input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens`, its
+cached subset is `cache_read_tokens`, and completion is `output_tokens`. When the CSV carries
+the cache column a 0 is a measured cache miss; without it, prompt tokens stay cache-unreported.
+The CSV's own `cost_usd` column is not imported: Cost compare prices the imported token totals
+against the selected hosted-model catalog rate.
+
+The CSV is a complete snapshot and foxDash polls it every minute. A changed file replaces the
+`opencode-usage` series (labelled with the file name, with no network port) rather than
+crediting deltas, using a SHA-256 fingerprint in `config/opencode-usage-tokens.json`
+(gitignored). Daily rows are placed in their real UTC day buckets, so lifetime totals cover the
+whole export while the standard 35-day daily / 72-hour hourly retention applies to range
+views. OpenCode exports have no hourly breakdown, so hourly views (Last 24 h / 6 h / 1 h) show
+no OpenCode traffic rather than guessing an hour. An export with no usage rows imports
+nothing and creates no series; an unreadable file keeps the last imported usage.
+
+The production Docker Compose files mount `./usage` at `/app/usage` read-only and pass
+`FOXDASH_OPENCODE_USAGE_CSV` through from `.env`. The `usage/` directory is gitignored because
+exports contain account identifiers. Leave the variable empty to disable the import.
+
 ## Prometheus
 
 Opt-in (default **off**). **Settings → Prometheus metrics** serves every unit's metrics at `GET /metrics` in the Prometheus text format (0.0.4), so Prometheus, VictoriaMetrics or Grafana Agent can scrape foxDash and keep history beyond what the dashboard shows. While the setting is off the path answers `404`.
@@ -1352,6 +1384,7 @@ Copy `.env.example` to `.env` if needed:
 | `FOXDASH_DOCKER_SOCKET` | _(empty)_ | Unix socket of the host's Docker API. When set on the **local** unit, Docker containers merge into the same vLLM list (Compose mounts `/var/run/docker.sock` and defaults this to that path). Read-only `GET`s only in practice, but a Docker socket is root-equivalent on the host — remove the mount to disable Docker discovery. |
 | `FOXDASH_NATIVE_OLLAMA` | _(empty)_ | Set to `0` (`false`/`no`/`off` also work) to skip the native-Ollama loopback probe (127.0.0.1:11434) on the local unit's [container bench page](#podman-vllm-benchmarks). |
 | `FOXDASH_FOX_SERVICES_URLS` | _(empty)_ | Comma-separated Fox-services gateway URLs (e.g. `http://axiom-dgx:8210`) whose token usage merges into [Token totals](#fox-services-token-usage). Empty disables the import. |
+| `FOXDASH_OPENCODE_USAGE_CSV` | _(empty)_ | Path (inside the process) to an [OpenCode usage CSV export](#opencode-usage-csv) whose token totals merge into Token totals and Cost compare. The production Compose files mount `./usage` at `/app/usage` read-only. Empty disables the import. |
 | `FOXDASH_SECRETS_KEY` | _(auto)_ | Passphrase or 64-char hex for secret encryption |
 | `HOST_PROC_PATH` | `/host/proc` | Host proc mount inside container |
 | `HOST_SYS_PATH` | `/host/sys` | Host sys mount |
@@ -1719,7 +1752,7 @@ Built for the **NVIDIA DGX Spark (GB10)** on ARM64.
 
 On a fresh install, Cost compare shows **No price data yet** until a catalog is supplied. Catalog fetching is off by default: set `MODEL_PRICES_FETCH=1` and restart the server to opt in, or pre-seed `MODEL_PRICES_JSON_PATH` for offline use, then click **Retry**. A failed enabled fetch remains an error unless a cached catalog is available. Choose a hosted model explicitly to compare costs; the page does not infer a provider from local model names.
 
-The catalog includes chat, completion and Responses-mode models, so the picker's provider filters cover **DeepSeek**, **Qwen** (DashScope / Model Studio / Qwen Cloud), **Anthropic**, **OpenAI** and **OpenCode** hosted serving (`opencode_go`). The selected provider chip composes with the text search. Lifetime "All time" calculations use the Token totals lifetime series (including imported Fox-services usage); shorter ranges use the same retained history buckets as the Token totals page.
+The catalog includes chat, completion and Responses-mode models, so the picker's provider filters cover **DeepSeek**, **Qwen** (DashScope / Model Studio / Qwen Cloud), **Anthropic**, **OpenAI** and **OpenCode** hosted serving (`opencode_go`). The selected provider chip composes with the text search. Lifetime "All time" calculations use the Token totals lifetime series (including imported Fox-services and OpenCode usage); shorter ranges use the same retained history buckets as the Token totals page.
 
 ### Interpreting RoCE traffic
 

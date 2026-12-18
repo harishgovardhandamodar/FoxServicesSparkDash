@@ -645,6 +645,45 @@ test("LlmTokenLedger: creditExternal records lifetime models and day/hour bucket
   assert.equal(reloaded.snapshot("7d", t0).series.find((s) => s.sparkId === "fox-services@axiom-dgx").models.length, 1);
 });
 
+test("LlmTokenLedger: creditExternal carries a measured cache split for export sources", () => {
+  const ledger = tmpLedger();
+  const t0 = Date.UTC(2026, 9, 7, 14, 30);
+  const changed = ledger.creditExternal("opencode-usage", 0, {
+    label: "OpenCode usage (usage.csv)",
+    models: [
+      { modelId: "gpt-6-luna", promptTokens: 999, completionTokens: 25, cachedTokens: 100, cacheReported: true },
+    ],
+    buckets: [
+      { dayKey: "2026-10-07", modelId: "gpt-6-luna", promptTokens: 999, completionTokens: 25, cachedTokens: 100, cacheReported: true },
+    ],
+    now: t0,
+  });
+  assert.equal(changed, true);
+  const series = (range) =>
+    ledger.snapshot(range, t0).series.find((s) => s.sparkId === "opencode-usage");
+  const all = series("all");
+  assert.equal(all.port, 0);
+  assert.equal(all.external, true);
+  assert.equal(all.label, "OpenCode usage (usage.csv)");
+  const row = all.models.find((m) => m.modelId === "gpt-6-luna");
+  assert.equal(row.promptTokens, 999);
+  assert.equal(row.completionTokens, 25);
+  assert.equal(row.cachedTokens, 100);
+  assert.equal(row.cacheReported, true);
+  assert.equal(row.unreportedPromptTokens, 0);
+  assert.equal(all.totals.cacheReported, true);
+
+  const day = series("7d").models.find((m) => m.modelId === "gpt-6-luna");
+  assert.equal(day.cachedTokens, 100);
+  assert.equal(day.cacheReported, true);
+  assert.equal(day.unreportedPromptTokens, 0);
+
+  const historyRow = ledger.history(t0).day.find((r) => r.modelId === "gpt-6-luna");
+  assert.equal(historyRow.cachedTokens, 100);
+  assert.equal(historyRow.cacheReported, true);
+  assert.equal(historyRow.unreportedPromptTokens, 0);
+});
+
 test("LlmTokenLedger: reset clears an external series' totals", () => {
   const ledger = tmpLedger();
   const t0 = Date.UTC(2026, 9, 7, 14, 30);

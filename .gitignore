@@ -26,6 +26,8 @@ config/llm-token-totals.json
 config/llm-token-totals.json.*
 config/fox-services-tokens.json
 config/fox-services-tokens.json.*
+config/opencode-usage-tokens.json
+config/opencode-usage-tokens.json.*
 config/model-prices.json
 config/model-prices.json.*
 config/fleet-energy.json
@@ -67,6 +69,9 @@ config/*.tmp
 config/*.json.*.tmp
 __pycache__/
 *.pyc
+
+# Local usage exports (OpenCode CSV exports contain account emails/user ids).
+usage/
 
 # Keep only the unified localization inventory under version control.
 !/docs/

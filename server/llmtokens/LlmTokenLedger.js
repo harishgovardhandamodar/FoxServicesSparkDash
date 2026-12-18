@@ -512,14 +512,14 @@ export class LlmTokenLedger {
    * can place traffic in its real day/hour without double-crediting lifetime.
    *
    * @param {string} sourceId
-   * @param {number} port
-   * @param {{ label?: string, models?: Array<{modelId: string, promptTokens?: number, completionTokens?: number}>, buckets?: Array<{dayKey?: string, hourKey?: string, modelId: string, promptTokens?: number, completionTokens?: number}>, now?: number }} [credit]
+   * @param {number} port 0 for an imported export with no network endpoint
+   * @param {{ label?: string, models?: Array<{modelId: string, promptTokens?: number, completionTokens?: number, cachedTokens?: number, cacheReported?: boolean}>, buckets?: Array<{dayKey?: string, hourKey?: string, modelId: string, promptTokens?: number, completionTokens?: number, cachedTokens?: number, cacheReported?: boolean}>, now?: number }} [credit]
    * @returns {boolean} whether anything changed
    */
   creditExternal(sourceId, port, credit = {}) {
     if (!sourceId) return false;
     const portNum = Number(port);
-    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return false;
+    if (!Number.isInteger(portNum) || portNum < 0 || portNum > 65535) return false;
     const now = Number.isFinite(credit?.now) ? credit.now : Date.now();
     const hasTokens = (rows, a, b) =>
       (Array.isArray(rows) ? rows : []).some(
@@ -545,11 +545,13 @@ export class LlmTokenLedger {
     if (typeof credit?.label === "string" && credit.label) series.label = credit.label.slice(0, 200);
 
     let changed = false;
-    const creditModel = (modelId, promptTokens, completionTokens) => {
+    const creditModel = (modelId, promptTokens, completionTokens, cachedTokens, cacheReported) => {
       const id = String(modelId || "").trim().slice(0, MODEL_ID_MAX_LEN) || UNKNOWN_MODEL;
       const dIn = Math.max(0, Math.round(Number(promptTokens) || 0));
       const dOut = Math.max(0, Math.round(Number(completionTokens) || 0));
       if (dIn === 0 && dOut === 0) return false;
+      const reported = cacheReported === true;
+      const dCached = reported ? Math.max(0, Math.round(Number(cachedTokens) || 0)) : null;
       let row = series.models[id];
       if (!row) {
         row = series.models[id] = {
@@ -561,34 +563,43 @@ export class LlmTokenLedger {
           lastSeenAt: now,
         };
       }
+      if (reported) row.cacheReported = true;
       if (dOut > 0) addTokensTo(row, "completionTokens", dOut);
       if (dIn > 0) {
         addTokensTo(row, "promptTokens", dIn);
-        // The external source exposes no prefix-cache counter, so its prompt
-        // tokens are "cache split unknown", never a measured 0 % hit rate.
-        addTokensTo(row, "unreportedPromptTokens", dIn);
+        // Sources without a cache split (e.g. Fox-services) leave the prompt
+        // cache-unreported, never a measured 0 % hit rate. A source that
+        // supplies the measured split credits only its cached subset here.
+        if (!reported) addTokensTo(row, "unreportedPromptTokens", dIn);
       }
+      if (dCached != null && dCached > 0) addTokensTo(row, "cachedTokens", dCached);
+      if (row.cachedTokens > row.promptTokens) {
+        addTokensTo(row, "promptTokens", row.cachedTokens - row.promptTokens);
+      }
+      settleUnreported(row);
       row.lastSeenAt = now;
       series.lastModelId = id;
       return true;
     };
 
     for (const m of Array.isArray(credit?.models) ? credit.models : []) {
-      if (creditModel(m?.modelId, m?.promptTokens, m?.completionTokens)) changed = true;
+      if (creditModel(m?.modelId, m?.promptTokens, m?.completionTokens, m?.cachedTokens, m?.cacheReported)) changed = true;
     }
     for (const b of Array.isArray(credit?.buckets) ? credit.buckets : []) {
       const dIn = Math.max(0, Math.round(Number(b?.promptTokens) || 0));
       const dOut = Math.max(0, Math.round(Number(b?.completionTokens) || 0));
       if (dIn === 0 && dOut === 0) continue;
+      const reported = b?.cacheReported === true;
+      const dCached = reported ? Math.max(0, Math.round(Number(b?.cachedTokens) || 0)) : null;
       const modelId = String(b?.modelId || "").trim().slice(0, MODEL_ID_MAX_LEN) || UNKNOWN_MODEL;
       if (b.dayKey) {
         if (!series.daily || typeof series.daily !== "object") series.daily = {};
-        creditBucket(series.daily[b.dayKey] || (series.daily[b.dayKey] = {}), modelId, dOut, dIn, null, false);
+        creditBucket(series.daily[b.dayKey] || (series.daily[b.dayKey] = {}), modelId, dOut, dIn, dCached, reported);
         changed = true;
       }
       if (b.hourKey) {
         if (!series.hourly || typeof series.hourly !== "object") series.hourly = {};
-        creditBucket(series.hourly[b.hourKey] || (series.hourly[b.hourKey] = {}), modelId, dOut, dIn, null, false);
+        creditBucket(series.hourly[b.hourKey] || (series.hourly[b.hourKey] = {}), modelId, dOut, dIn, dCached, reported);
         changed = true;
       }
     }

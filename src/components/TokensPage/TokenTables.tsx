@@ -230,7 +230,7 @@ export function EndpointTable({
               <span className="tk-name">{sparkName(r.sparkId)}</span>
             );
           case "port":
-            return r.port;
+            return r.port > 0 ? r.port : "—";
           case "models":
             return <NameList names={r.models} max={2} />;
           case "generated":

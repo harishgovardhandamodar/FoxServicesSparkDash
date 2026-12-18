@@ -34,6 +34,10 @@ const LLM_TOKEN_JSON_PATH =
 const FOX_SERVICES_TOKENS_JSON_PATH =
   process.env.FOX_SERVICES_TOKENS_JSON_PATH ||
   path.join(ROOT, "config", "fox-services-tokens.json");
+/** OpenCode usage CSV import fingerprint (gitignored). */
+const OPENCODE_USAGE_TOKENS_JSON_PATH =
+  process.env.OPENCODE_USAGE_TOKENS_JSON_PATH ||
+  path.join(ROOT, "config", "opencode-usage-tokens.json");
 /** Rolling fleet energy estimates (gitignored; written atomically at mode 0600). */
 const FLEET_ENERGY_JSON_PATH =
   process.env.FLEET_ENERGY_JSON_PATH || path.join(ROOT, "config", "fleet-energy.json");
@@ -276,6 +280,7 @@ export {
   LLM_DAILY_JSON_PATH,
   LLM_TOKEN_JSON_PATH,
   FOX_SERVICES_TOKENS_JSON_PATH,
+  OPENCODE_USAGE_TOKENS_JSON_PATH,
   FLEET_ENERGY_JSON_PATH,
   FLEET_ENERGY_MONTHLY_JSON_PATH,
   METRICS_HISTORY_JSON_PATH,
