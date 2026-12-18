@@ -24,10 +24,14 @@ export interface LlmTokenModelTotals {
   lastSeenAt: number;
 }
 
-/** One series = one (sparkId, port) LLM endpoint. */
+/** One series = one (sparkId, port) LLM endpoint, or an external usage source. */
 export interface LlmTokenSeriesTotals {
   sparkId: string;
   port: number;
+  /** Human-readable source label for external usage sources (e.g. Fox-services). */
+  label?: string;
+  /** True when the series is imported from an external source rather than an LLM probe. */
+  external?: boolean;
   updatedAt: number | null;
   lastModelId: string | null;
   totals: { promptTokens: number; completionTokens: number; cachedTokens: number; cacheReported?: boolean; unreportedPromptTokens?: number };

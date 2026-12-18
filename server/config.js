@@ -30,6 +30,10 @@ const LLM_DAILY_JSON_PATH =
 /** Cumulative LLM token totals per model (gitignored). */
 const LLM_TOKEN_JSON_PATH =
   process.env.LLM_TOKEN_JSON_PATH || path.join(ROOT, "config", "llm-token-totals.json");
+/** Fox-services token import cursor per source URL (gitignored). */
+const FOX_SERVICES_TOKENS_JSON_PATH =
+  process.env.FOX_SERVICES_TOKENS_JSON_PATH ||
+  path.join(ROOT, "config", "fox-services-tokens.json");
 /** Rolling fleet energy estimates (gitignored; written atomically at mode 0600). */
 const FLEET_ENERGY_JSON_PATH =
   process.env.FLEET_ENERGY_JSON_PATH || path.join(ROOT, "config", "fleet-energy.json");
@@ -271,6 +275,7 @@ export {
   SECRETS_KEY_PATH,
   LLM_DAILY_JSON_PATH,
   LLM_TOKEN_JSON_PATH,
+  FOX_SERVICES_TOKENS_JSON_PATH,
   FLEET_ENERGY_JSON_PATH,
   FLEET_ENERGY_MONTHLY_JSON_PATH,
   METRICS_HISTORY_JSON_PATH,

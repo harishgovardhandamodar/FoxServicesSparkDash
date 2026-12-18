@@ -316,6 +316,10 @@ export class LlmTokenLedger {
         },
         models,
       };
+      // External sources (Fox-services) are credited from their own API rather
+      // than diffed engine counters; keep the marker so they survive a reload.
+      if (value.external === true) out[key].external = true;
+      if (typeof value.label === "string" && value.label) out[key].label = value.label.slice(0, 200);
       // Range buckets (optional — files written before ranges / hourly lack them).
       if (value.daily && typeof value.daily === "object") out[key].daily = sanitizeBuckets(value.daily);
       if (value.hourly && typeof value.hourly === "object") out[key].hourly = sanitizeBuckets(value.hourly);
@@ -499,6 +503,104 @@ export class LlmTokenLedger {
     return changed;
   }
 
+  /**
+   * Credit usage imported from an external source (e.g. Fox-services), whose
+   * caller has already turned the source's own API into deltas. The series is
+   * keyed by `(sourceId, port)` and marked `external` so engine probes never
+   * diff its counters. `models` update the lifetime per-model rows; `buckets`
+   * update only the per-day/per-hour range buckets, so a historical backfill
+   * can place traffic in its real day/hour without double-crediting lifetime.
+   *
+   * @param {string} sourceId
+   * @param {number} port
+   * @param {{ label?: string, models?: Array<{modelId: string, promptTokens?: number, completionTokens?: number}>, buckets?: Array<{dayKey?: string, hourKey?: string, modelId: string, promptTokens?: number, completionTokens?: number}>, now?: number }} [credit]
+   * @returns {boolean} whether anything changed
+   */
+  creditExternal(sourceId, port, credit = {}) {
+    if (!sourceId) return false;
+    const portNum = Number(port);
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return false;
+    const now = Number.isFinite(credit?.now) ? credit.now : Date.now();
+    const hasTokens = (rows, a, b) =>
+      (Array.isArray(rows) ? rows : []).some(
+        (r) => Math.max(0, Math.round(Number(r?.[a]) || 0)) + Math.max(0, Math.round(Number(r?.[b]) || 0)) > 0
+      );
+    if (!hasTokens(credit?.models, "promptTokens", "completionTokens") &&
+        !hasTokens(credit?.buckets, "promptTokens", "completionTokens")) {
+      return false;
+    }
+    const key = seriesKey(sourceId, portNum);
+    let series = this._data.series[key];
+    if (!series) {
+      series = {
+        updatedAt: 0,
+        lastModelId: null,
+        counters: { output: null, prompt: null, cached: null, cachedSource: null },
+        models: {},
+        external: true,
+      };
+      this._data.series[key] = series;
+    }
+    series.external = true;
+    if (typeof credit?.label === "string" && credit.label) series.label = credit.label.slice(0, 200);
+
+    let changed = false;
+    const creditModel = (modelId, promptTokens, completionTokens) => {
+      const id = String(modelId || "").trim().slice(0, MODEL_ID_MAX_LEN) || UNKNOWN_MODEL;
+      const dIn = Math.max(0, Math.round(Number(promptTokens) || 0));
+      const dOut = Math.max(0, Math.round(Number(completionTokens) || 0));
+      if (dIn === 0 && dOut === 0) return false;
+      let row = series.models[id];
+      if (!row) {
+        row = series.models[id] = {
+          promptTokens: 0,
+          completionTokens: 0,
+          cachedTokens: 0,
+          cacheReported: false,
+          unreportedPromptTokens: 0,
+          lastSeenAt: now,
+        };
+      }
+      if (dOut > 0) addTokensTo(row, "completionTokens", dOut);
+      if (dIn > 0) {
+        addTokensTo(row, "promptTokens", dIn);
+        // The external source exposes no prefix-cache counter, so its prompt
+        // tokens are "cache split unknown", never a measured 0 % hit rate.
+        addTokensTo(row, "unreportedPromptTokens", dIn);
+      }
+      row.lastSeenAt = now;
+      series.lastModelId = id;
+      return true;
+    };
+
+    for (const m of Array.isArray(credit?.models) ? credit.models : []) {
+      if (creditModel(m?.modelId, m?.promptTokens, m?.completionTokens)) changed = true;
+    }
+    for (const b of Array.isArray(credit?.buckets) ? credit.buckets : []) {
+      const dIn = Math.max(0, Math.round(Number(b?.promptTokens) || 0));
+      const dOut = Math.max(0, Math.round(Number(b?.completionTokens) || 0));
+      if (dIn === 0 && dOut === 0) continue;
+      const modelId = String(b?.modelId || "").trim().slice(0, MODEL_ID_MAX_LEN) || UNKNOWN_MODEL;
+      if (b.dayKey) {
+        if (!series.daily || typeof series.daily !== "object") series.daily = {};
+        creditBucket(series.daily[b.dayKey] || (series.daily[b.dayKey] = {}), modelId, dOut, dIn, null, false);
+        changed = true;
+      }
+      if (b.hourKey) {
+        if (!series.hourly || typeof series.hourly !== "object") series.hourly = {};
+        creditBucket(series.hourly[b.hourKey] || (series.hourly[b.hourKey] = {}), modelId, dOut, dIn, null, false);
+        changed = true;
+      }
+    }
+    if (changed) {
+      series.updatedAt = now;
+      this._prune();
+      this._dirty = true;
+      this._scheduleFlush();
+    }
+    return changed;
+  }
+
   _prune() {
     const keys = Object.keys(this._data.series);
     if (keys.length > MAX_SERIES) {
@@ -643,6 +745,8 @@ export class LlmTokenLedger {
       series.push({
         sparkId: key.slice(0, sep),
         port: Number(key.slice(sep + 1)),
+        ...(s.label ? { label: s.label } : {}),
+        ...(s.external ? { external: true } : {}),
         updatedAt: s.updatedAt || null,
         lastModelId: s.lastModelId ?? null,
         totals: { ...totals, cacheReported: models.some((row) => row.cacheReported) },

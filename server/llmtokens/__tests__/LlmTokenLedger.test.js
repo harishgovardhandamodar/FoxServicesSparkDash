@@ -595,3 +595,66 @@ test("extractTokenObservations: carries the probe's cached-counter source", () =
   ] } }]);
   assert.deepEqual(rows.map((r) => r.cachedSource), ["sglang:request", null]);
 });
+
+test("LlmTokenLedger: creditExternal records lifetime models and day/hour buckets, surviving reload", () => {
+  const ledger = tmpLedger();
+  const t0 = Date.UTC(2026, 9, 7, 14, 30);
+  const changed = ledger.creditExternal("fox-services@axiom-dgx", 8210, {
+    label: "Fox-services (axiom-dgx:8210)",
+    models: [
+      { modelId: "qwen3:8b", promptTokens: 1000, completionTokens: 200 },
+      { modelId: "llama3", promptTokens: 50, completionTokens: 10 },
+    ],
+    buckets: [
+      { dayKey: "2026-10-06", hourKey: "2026-10-06T10", modelId: "qwen3:8b", promptTokens: 300, completionTokens: 30 },
+      { dayKey: "2026-10-07", hourKey: "2026-10-07T14", modelId: "qwen3:8b", promptTokens: 700, completionTokens: 170 },
+    ],
+    now: t0,
+  });
+  assert.equal(changed, true);
+  const series = (range, now = t0) =>
+    ledger.snapshot(range, now).series.find((s) => s.sparkId === "fox-services@axiom-dgx");
+
+  const all = series("all");
+  assert.equal(all.port, 8210);
+  assert.equal(all.external, true);
+  assert.equal(all.label, "Fox-services (axiom-dgx:8210)");
+  const row = all.models.find((m) => m.modelId === "qwen3:8b");
+  assert.equal(row.promptTokens, 1000);
+  assert.equal(row.completionTokens, 200);
+  assert.equal(row.cacheReported, false);
+  assert.equal(row.unreportedPromptTokens, 1000);
+
+  // Today = rolling 24 h hourly buckets: only the 2026-10-07 14:00 entry.
+  assert.equal(series("today").models.find((m) => m.modelId === "qwen3:8b").promptTokens, 700);
+  // 7d daily buckets cover both days.
+  const seven = series("7d");
+  assert.equal(seven.models.reduce((a, m) => a + m.promptTokens, 0), 1000);
+  assert.equal(seven.models.reduce((a, m) => a + m.completionTokens, 0), 200);
+
+  const history = ledger.history(t0);
+  assert.ok(history.day.some((r) => r.t === "2026-10-06" && r.sparkId === "fox-services@axiom-dgx" && r.port === 8210));
+  assert.equal(history.hour.length, 2);
+
+  ledger.flush();
+  const reloaded = new LlmTokenLedger(ledger.filePath);
+  const rs = reloaded.snapshot("all", t0).series.find((s) => s.sparkId === "fox-services@axiom-dgx");
+  assert.equal(rs.external, true);
+  assert.equal(rs.label, "Fox-services (axiom-dgx:8210)");
+  assert.equal(rs.models.find((m) => m.modelId === "qwen3:8b").completionTokens, 200);
+  assert.equal(reloaded.snapshot("7d", t0).series.find((s) => s.sparkId === "fox-services@axiom-dgx").models.length, 1);
+});
+
+test("LlmTokenLedger: reset clears an external series' totals", () => {
+  const ledger = tmpLedger();
+  const t0 = Date.UTC(2026, 9, 7, 14, 30);
+  ledger.creditExternal("fox-services@axiom-dgx", 8210, {
+    models: [{ modelId: "m", promptTokens: 10, completionTokens: 5 }],
+    buckets: [{ dayKey: "2026-10-07", hourKey: "2026-10-07T14", modelId: "m", promptTokens: 10, completionTokens: 5 }],
+    now: t0,
+  });
+  assert.equal(ledger.reset({ sparkId: "fox-services@axiom-dgx" }), 1);
+  const s = ledger.snapshot("all", t0).series.find((x) => x.sparkId === "fox-services@axiom-dgx");
+  assert.equal(s.models.length, 0);
+  assert.equal(ledger.snapshot("today", t0).series.find((x) => x.sparkId === "fox-services@axiom-dgx").models.length, 0);
+});

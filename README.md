@@ -585,6 +585,26 @@ API: `GET /api/sparks/:id/vllm/podman` (add `?probe=0` to skip the endpoint prob
 
 ---
 
+## Fox-services token usage
+
+Token totals normally come from the LLM endpoints foxDash probes directly. When a
+**Fox-services** gateway logs usage this dashboard would not otherwise see (requests it
+proxies to Ollama/vLLM), point foxDash at it and its usage is merged into the same Token
+totals — Overview, the Token totals page and the cost page:
+
+```bash
+FOXDASH_FOX_SERVICES_URLS=http://axiom-dgx:8210          # comma-separated for several gateways
+```
+
+On the first poll the gateway's lifetime per-model totals are imported, with the daily
+(35-day) and hourly (72-hour) history placed in its real UTC buckets from the gateway's own
+timeseries. After that, foxDash polls the newest usage row's id and only credits rows newer
+than its saved cursor (`config/fox-services-tokens.json`, gitignored). Imported usage appears
+as its own series (`fox-services@<host>` on the gateway's port) so it never mixes with an
+LLM probe's counters; it reports no prefix-cache split, so its prompt tokens show as
+cache-unreported rather than 0 % hits. If the gateway's database is reset the series is
+cleared and re-imported. Leave the variable empty to disable the integration.
+
 ## Prometheus
 
 Opt-in (default **off**). **Settings → Prometheus metrics** serves every unit's metrics at `GET /metrics` in the Prometheus text format (0.0.4), so Prometheus, VictoriaMetrics or Grafana Agent can scrape foxDash and keep history beyond what the dashboard shows. While the setting is off the path answers `404`.
@@ -1331,6 +1351,7 @@ Copy `.env.example` to `.env` if needed:
 | `FOXDASH_PODMAN_SOCKET` | _(empty)_ | Unix socket of the host's libpod API. For the **local** unit it replaces the CLI (read-only `GET`s only), which is how the Docker deployment finds Podman containers on the dashboard host: Compose mounts `/run/podman` and defaults this to `/run/podman/podman.sock`. Set it empty to use `FOXDASH_PODMAN_BIN` instead. |
 | `FOXDASH_DOCKER_SOCKET` | _(empty)_ | Unix socket of the host's Docker API. When set on the **local** unit, Docker containers merge into the same vLLM list (Compose mounts `/var/run/docker.sock` and defaults this to that path). Read-only `GET`s only in practice, but a Docker socket is root-equivalent on the host — remove the mount to disable Docker discovery. |
 | `FOXDASH_NATIVE_OLLAMA` | _(empty)_ | Set to `0` (`false`/`no`/`off` also work) to skip the native-Ollama loopback probe (127.0.0.1:11434) on the local unit's [container bench page](#podman-vllm-benchmarks). |
+| `FOXDASH_FOX_SERVICES_URLS` | _(empty)_ | Comma-separated Fox-services gateway URLs (e.g. `http://axiom-dgx:8210`) whose token usage merges into [Token totals](#fox-services-token-usage). Empty disables the import. |
 | `FOXDASH_SECRETS_KEY` | _(auto)_ | Passphrase or 64-char hex for secret encryption |
 | `HOST_PROC_PATH` | `/host/proc` | Host proc mount inside container |
 | `HOST_SYS_PATH` | `/host/sys` | Host sys mount |

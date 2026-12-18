@@ -108,14 +108,15 @@ export function FleetTokenTotals({ onOpenDetails }: { onOpenDetails?: () => void
   const combinedRows = (() => {
     const byKey = new Map<
       string,
-      { sparkId: string; modelId: string; promptTokens: number; cachedTokens: number; unreportedPromptTokens: number; completionTokens: number }
+      { sparkId: string; label?: string; modelId: string; promptTokens: number; cachedTokens: number; unreportedPromptTokens: number; completionTokens: number }
     >();
     for (const s of Array.isArray(series) ? series : []) {
       for (const m of Array.isArray(s.models) ? s.models : []) {
         const key = `${s.sparkId}\u0000${m.modelId}`;
         const entry =
           byKey.get(key) ??
-          { sparkId: s.sparkId, modelId: m.modelId, promptTokens: 0, cachedTokens: 0, unreportedPromptTokens: 0, completionTokens: 0 };
+          { sparkId: s.sparkId, label: s.label, modelId: m.modelId, promptTokens: 0, cachedTokens: 0, unreportedPromptTokens: 0, completionTokens: 0 };
+        if (!entry.label && s.label) entry.label = s.label;
         entry.promptTokens = addTokens(entry.promptTokens, m.promptTokens || 0);
         entry.unreportedPromptTokens = addTokens(entry.unreportedPromptTokens, unreportedOf(m));
         entry.cachedTokens = addTokens(entry.cachedTokens, m.cachedTokens || 0);
@@ -209,7 +210,7 @@ export function FleetTokenTotals({ onOpenDetails }: { onOpenDetails?: () => void
               })}
             >
               <span className="ov-row__name" title={row.modelId}>
-                {row.sparkId}
+                {row.label ?? row.sparkId}
                 <span className="text-muted">{" \u00b7 "}{row.modelId}</span>
               </span>
               <span className="ov-row__num mono">{row.cachedTokens > 0 ? formatTokensCompact(row.cachedTokens) : "\u2014"}</span>

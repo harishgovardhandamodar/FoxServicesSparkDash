@@ -75,6 +75,7 @@ import {
   registerLlmTokenTotalsRoute,
   llmTokenLedger,
 } from "./llmtokens/LlmTokenRuntime.js";
+import { createFoxServicesTokenRuntime } from "./llmtokens/FoxServicesTokens.js";
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
@@ -585,6 +586,8 @@ unitHistoryRuntime.start();
 
 // Cumulative prompt/generated token totals per model (per-UTC-day buckets for range queries).
 const llmTokenRuntime = createLlmTokenRuntime({ ledger: llmTokenLedger, orderedSnapshots });
+// Imports Fox-services gateway token usage into the same ledger when configured.
+const foxServicesTokenRuntime = createFoxServicesTokenRuntime({ ledger: llmTokenLedger });
 
 // Alert notifications over the Health findings and the Overview strip's exceptions.
 // Opt-in (settings.alertsEnabled): while off nothing is evaluated or sent, and
@@ -3173,6 +3176,7 @@ if (!startupPreflight.fatal) {
     fleetEnergyRuntime.start();
     powerMeters.start();
     llmTokenRuntime.start();
+    foxServicesTokenRuntime.start();
   }
 } else {
   process.exitCode = 1;
@@ -3226,6 +3230,7 @@ async function shutdown(signal) {
     console.error("[Fox-Dash] failed to flush LLM daily history:", err.message);
   }
   llmTokenRuntime.stop();
+  foxServicesTokenRuntime.stop();
   try {
     await occupancy.stop();
   } catch (err) {

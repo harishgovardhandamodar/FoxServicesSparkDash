@@ -102,6 +102,13 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   }, [copyMsg]);
 
   const sparkNames = useMemo(() => new Map(sparks.map((s) => [s.id, s.name])), [sparks]);
+  const seriesLabels = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const s of data?.lifetime ?? []) {
+      if (s.label) labels.set(s.sparkId, s.label);
+    }
+    return labels;
+  }, [data]);
   const tokenResetChoices = useMemo<ClearChoice<string | undefined>[]>(
     () => [
       { id: "all", label: t("tokens.allSparks"), ask: t("tokens.resetAll"), arg: undefined },
@@ -109,7 +116,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     ],
     [sparks, t]
   );
-  const sparkName = useCallback((id: string) => sparkNames.get(id) || id, [sparkNames]);
+  const sparkName = useCallback((id: string) => sparkNames.get(id) || seriesLabels.get(id) || id, [sparkNames, seriesLabels]);
   const knownSpark = useCallback((id: string) => sparkNames.has(id), [sparkNames]);
 
   const view = useMemo(() => {
