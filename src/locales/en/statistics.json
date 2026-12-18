@@ -36,6 +36,8 @@
     "copySuccess_one": "Copied {{count}} row as CSV",
     "copySuccess_other": "Copied {{count}} rows as CSV",
     "copyFailed": "Copy failed: the browser blocked clipboard access",
+    "includeOpenCode": "Include OpenCode",
+    "includeOpenCodeHint": "Include imported OpenCode usage in these totals",
     "chartTitle": "Tokens per {{unit}}",
     "hour": "hour",
     "day": "day",

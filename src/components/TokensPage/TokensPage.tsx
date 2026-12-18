@@ -19,8 +19,11 @@ import {
   compare,
   endpointRows,
   entriesFromTotals,
+  filterTokenHistory,
+  filterTokenSeries,
   fmtPct,
   groupBuckets,
+  hasOpenCodeUsage,
   lastSeenByModel,
   modelRows,
   rowsIn,
@@ -37,7 +40,16 @@ import {
 import "../../styles/tokens.css";
 
 const POLL_MS = 30_000;
+const INCLUDE_OPENCODE_KEY = "foxdash.tokens.includeOpenCode";
 const fmt = formatTokensCompact;
+
+function loadIncludeOpenCode(): boolean {
+  try {
+    return localStorage.getItem(INCLUDE_OPENCODE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
 
 const TYPE_COLORS: Record<string, string> = {
   generated: "var(--color-accent)",
@@ -62,10 +74,20 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const { t, i18n } = useTranslation("statistics");
   const [range, setRange] = useState<RangeKey>("7d");
   const [groupBy, setGroupBy] = useState<GroupBy>("type");
+  const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<LoadError | null>(null);
   const [tick, setTick] = useState(0);
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
+
+  const toggleIncludeOpenCode = useCallback((checked: boolean) => {
+    setIncludeOpenCode(checked);
+    try {
+      localStorage.setItem(INCLUDE_OPENCODE_KEY, checked ? "1" : "0");
+    } catch {
+      /* private mode: the toggle still applies for this page view */
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +124,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   }, [copyMsg]);
 
   const sparkNames = useMemo(() => new Map(sparks.map((s) => [s.id, s.name])), [sparks]);
+  const openCodeAvailable = useMemo(() => hasOpenCodeUsage(data?.history, data?.lifetime), [data]);
   const seriesLabels = useMemo(() => {
     const labels = new Map<string, string>();
     for (const s of data?.lifetime ?? []) {
@@ -121,7 +144,9 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
 
   const view = useMemo(() => {
     if (!data) return null;
-    const { history, lifetime, at } = data;
+    const { at } = data;
+    const history = filterTokenHistory(data.history, includeOpenCode);
+    const lifetime = data.lifetime ? filterTokenSeries(data.lifetime, includeOpenCode) : null;
     const w = windowFor(range, history, at);
     const unit = w.spec.unit;
     const source = unit === "hour" ? history.hour : history.day;
@@ -136,8 +161,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     const models = modelRows(entries, lifetime ? lastSeenByModel(lifetime) : undefined);
     const endpoints = endpointRows(entries);
     const hasRetainedHistory = history.day.length > 0 || history.hour.length > 0;
-    return { w, unit, inRange, tally, totals, summary, comparison, models, endpoints, at, hasRetainedHistory, useLifetime };
-  }, [data, range]);
+    return { w, unit, history, inRange, tally, totals, summary, comparison, models, endpoints, at, hasRetainedHistory, useLifetime };
+  }, [data, range, includeOpenCode]);
 
   const grouped = useMemo(
     () => (view ? groupBuckets(view.inRange, view.w.keys, groupBy, { sparkName }) : null),
@@ -224,6 +249,18 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           <p className="page-head__sub">{t("tokens.subtitle")}</p>
         </div>
         <div className="page-head__tools">
+          {openCodeAvailable ? (
+            <label className="tk-toggle" title={t("tokens.includeOpenCodeHint")}>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={includeOpenCode}
+                onChange={(e) => toggleIncludeOpenCode(e.target.checked)}
+              />
+              <span className="tk-toggle__track" aria-hidden="true" />
+              <span>{t("tokens.includeOpenCode")}</span>
+            </label>
+          ) : null}
           <div className="seg" role="group" aria-label={t("tokens.rangeAria")}>
             {RANGES.map((r) => (
               <button key={r.key} type="button" className={r.key === range ? "is-on" : undefined} aria-pressed={r.key === range} onClick={() => setRange(r.key)}>
@@ -374,10 +411,10 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
             <ul>
               <li>
                 {t("tokens.aboutBuckets")}
-                {data?.history.firstDay ? (
+                {view.history.firstDay ? (
                   <>
                     {" "}
-                    {t("tokens.trackingBegan", { date: data.history.firstDay })}
+                    {t("tokens.trackingBegan", { date: view.history.firstDay })}
                   </>
                 ) : null}
               </li>

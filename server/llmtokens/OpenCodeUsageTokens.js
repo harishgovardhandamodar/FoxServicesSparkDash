@@ -26,9 +26,10 @@ import fs from "fs";
 import path from "path";
 import { atomicWrite } from "../util/atomicWrite.js";
 import { addTokens } from "../../src/shared/tokenFormat.js";
+import { OPENCODE_USAGE_SOURCE_ID } from "../../src/shared/tokenSources.js";
 import { OPENCODE_USAGE_TOKENS_JSON_PATH } from "../config.js";
 
-export const OPENCODE_SOURCE_ID = "opencode-usage";
+export const OPENCODE_SOURCE_ID = OPENCODE_USAGE_SOURCE_ID;
 /** External export with no network endpoint; 0 is the ledger's sentinel. */
 export const OPENCODE_SOURCE_PORT = 0;
 export const OPENCODE_POLL_INTERVAL_MS = 60_000;

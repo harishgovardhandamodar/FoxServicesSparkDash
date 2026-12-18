@@ -637,6 +637,12 @@ The production Docker Compose files mount `./usage` at `/app/usage` read-only an
 `FOXDASH_OPENCODE_USAGE_CSV` through from `.env`. The `usage/` directory is gitignored because
 exports contain account identifiers. Leave the variable empty to disable the import.
 
+On the **Token totals** page an **Include OpenCode** toggle (shown whenever OpenCode usage is
+present and remembered in the browser) excludes the `opencode-usage` series from the summary
+tiles, chart, tables, insights and copied CSV for every time range, so local Spark usage can be
+compared on its own. Other imported sources such as Fox-services stay included. Cost compare
+continues to price all imported usage.
+
 ## Prometheus
 
 Opt-in (default **off**). **Settings → Prometheus metrics** serves every unit's metrics at `GET /metrics` in the Prometheus text format (0.0.4), so Prometheus, VictoriaMetrics or Grafana Agent can scrape foxDash and keep history beyond what the dashboard shows. While the setting is off the path answers `404`.

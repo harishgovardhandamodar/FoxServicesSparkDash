@@ -36,6 +36,8 @@
     "copySuccess_one": "已复制 {{count}} 行 CSV",
     "copySuccess_other": "已复制 {{count}} 行 CSV",
     "copyFailed": "复制失败：浏览器阻止了剪贴板访问",
+    "includeOpenCode": "包含 OpenCode",
+    "includeOpenCodeHint": "在这些统计中包含导入的 OpenCode 用量",
     "chartTitle": "每{{unit}} Token",
     "hour": "小时",
     "day": "天",

@@ -107,3 +107,108 @@ it("shows a localized retryable error when loading rejects with a non-Error valu
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("无法加载 Token 历史");
   expect(fetchHistory).toHaveBeenCalledTimes(1);
 });
+
+it("includes OpenCode usage by default and can exclude it from history and lifetime totals", async () => {
+  localStorage.clear();
+  const now = Date.now();
+  const day = bucketKeys("day", 1, now)[0];
+  const localRow = { ...row(day), modelId: "local-model" };
+  const openCodeRow: TokenHistoryRow = {
+    t: day,
+    sparkId: "opencode-usage",
+    port: 0,
+    modelId: "opencode-model",
+    promptTokens: 5_000,
+    completionTokens: 50,
+    cachedTokens: 4_000,
+    cacheReported: true,
+    unreportedPromptTokens: 0,
+  };
+  const localSeries = {
+    sparkId: "spark-1",
+    port: 8888,
+    updatedAt: now,
+    lastModelId: "local-model",
+    totals: {
+      promptTokens: 1_000,
+      completionTokens: 100,
+      cachedTokens: 0,
+      cacheReported: false,
+      unreportedPromptTokens: 1_000,
+    },
+    models: [
+      {
+        modelId: "local-model",
+        promptTokens: 1_000,
+        completionTokens: 100,
+        cachedTokens: 0,
+        cacheReported: false,
+        unreportedPromptTokens: 1_000,
+        lastSeenAt: now,
+      },
+    ],
+  };
+  const openCodeSeries = {
+    sparkId: "opencode-usage",
+    port: 0,
+    label: "OpenCode usage (usage.csv)",
+    external: true,
+    updatedAt: now,
+    lastModelId: "opencode-model",
+    totals: {
+      promptTokens: 5_000,
+      completionTokens: 50,
+      cachedTokens: 4_000,
+      cacheReported: true,
+      unreportedPromptTokens: 0,
+    },
+    models: [
+      {
+        modelId: "opencode-model",
+        promptTokens: 5_000,
+        completionTokens: 50,
+        cachedTokens: 4_000,
+        cacheReported: true,
+        unreportedPromptTokens: 0,
+        lastSeenAt: now,
+      },
+    ],
+  };
+  fetchHistory.mockResolvedValue({
+    generatedAt: now,
+    retention: { days: 35, hours: 72 },
+    firstDay: day,
+    firstHour: null,
+    day: [localRow, openCodeRow],
+    hour: [],
+  });
+  fetchTotals.mockResolvedValue({ range: "all", series: [localSeries, openCodeSeries] });
+
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  const toggle = container.querySelector<HTMLInputElement>('input[role="switch"]');
+  expect(toggle).not.toBeNull();
+  expect(toggle!.checked).toBe(true);
+  expect(container.textContent).toContain("opencode-model");
+  expect(container.textContent).toContain("OpenCode usage (usage.csv)");
+
+  act(() => toggle!.click());
+  expect(toggle!.checked).toBe(false);
+  expect(container.textContent).not.toContain("opencode-model");
+  expect(container.textContent).not.toContain("OpenCode usage (usage.csv)");
+  expect(container.textContent).toContain("local-model");
+  expect(localStorage.getItem("foxdash.tokens.includeOpenCode")).toBe("0");
+
+  act(() => button(container, "All time").click());
+  expect(container.textContent).not.toContain("opencode-model");
+  expect(container.textContent).toContain("local-model");
+
+  act(() => toggle!.click());
+  expect(toggle!.checked).toBe(true);
+  expect(container.textContent).toContain("opencode-model");
+  expect(localStorage.getItem("foxdash.tokens.includeOpenCode")).toBe("1");
+
+  await act(() => setLocale("zh-CN"));
+  expect(container.textContent).toContain("包含 OpenCode");
+  localStorage.clear();
+});

@@ -9,6 +9,7 @@
  */
 import { addTokens, formatTokensCompact } from "../../shared/tokenFormat";
 import { tzOffsetMinutes } from "../../shared/timeZone";
+import { OPENCODE_USAGE_SOURCE_ID } from "../../shared/tokenSources";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 
@@ -251,6 +252,41 @@ export function bucketTotals(rows: readonly TokenHistoryRow[], keys: readonly st
   const by = new Map<string, number>();
   for (const r of rows) by.set(r.t, addTokens(by.get(r.t) || 0, addTokens(nn(r.completionTokens), nn(r.promptTokens))));
   return keys.map((key) => ({ key, total: by.get(key) || 0 }));
+}
+
+/** The imported OpenCode CSV export is a single synthetic `opencode-usage` series. */
+export function isOpenCodeSource(sparkId: string): boolean {
+  return sparkId === OPENCODE_USAGE_SOURCE_ID;
+}
+
+/** Whether loaded history or lifetime totals contain OpenCode usage. */
+export function hasOpenCodeUsage(
+  history?: Pick<TokenHistory, "day" | "hour"> | null,
+  lifetime?: readonly LlmTokenSeriesTotals[] | null
+): boolean {
+  return Boolean(
+    lifetime?.some((s) => isOpenCodeSource(s.sparkId)) ||
+      history?.day.some((r) => isOpenCodeSource(r.sparkId)) ||
+      history?.hour.some((r) => isOpenCodeSource(r.sparkId))
+  );
+}
+
+/** Remove OpenCode rows (or return the same history), recalculating first tracked keys. */
+export function filterTokenHistory(history: TokenHistory, includeOpenCode: boolean): TokenHistory {
+  if (includeOpenCode) return history;
+  const day = history.day.filter((r) => !isOpenCodeSource(r.sparkId));
+  const hour = history.hour.filter((r) => !isOpenCodeSource(r.sparkId));
+  const firstOf = (rows: readonly TokenHistoryRow[]) =>
+    rows.reduce<string | null>((min, r) => (min == null || r.t < min ? r.t : min), null);
+  return { ...history, day, hour, firstDay: firstOf(day), firstHour: firstOf(hour) };
+}
+
+/** Remove the OpenCode lifetime series (other external sources stay included). */
+export function filterTokenSeries(
+  series: readonly LlmTokenSeriesTotals[],
+  includeOpenCode: boolean
+): LlmTokenSeriesTotals[] {
+  return includeOpenCode ? [...series] : series.filter((s) => !isOpenCodeSource(s.sparkId));
 }
 
 /** Flatten lifetime totals into entries (used for the All time tables and tiles). */

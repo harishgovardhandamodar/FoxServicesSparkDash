@@ -14,8 +14,11 @@ import {
   compare,
   endpointRows,
   entriesFromTotals,
+  filterTokenHistory,
+  filterTokenSeries,
   formatAgo,
   groupBuckets,
+  hasOpenCodeUsage,
   hitRate,
   lastSeenByModel,
   modelRows,
@@ -34,6 +37,7 @@ function row(t: string, over: Partial<TokenHistoryRow> = {}): TokenHistoryRow {
   return { t, sparkId: "a", port: 8000, modelId: "m1", promptTokens: 1000, completionTokens: 100, cachedTokens: 400, ...over };
 }
 const hist = (day: TokenHistoryRow[], hour: TokenHistoryRow[] = [], firstDay: string | null = null, firstHour: string | null = null) => ({
+  generatedAt: NOW,
   day,
   hour,
   firstDay,
@@ -357,6 +361,61 @@ describe("insights", () => {
     const text = buildInsights(ctx([row("2026-10-07", { cachedTokens: 0, cacheReported: false })])).join("\n");
     expect(text).toContain("does not publish a prefix-cache counter");
     expect(text).not.toContain("No prompt tokens were served from the prefix cache");
+  });
+});
+
+describe("OpenCode usage filter", () => {
+  it("removes only opencode-usage history rows and recalculates first tracked keys", () => {
+    const history = hist(
+      [
+        row("2026-09-20", { sparkId: "opencode-usage", port: 0 }),
+        row("2026-10-06", { sparkId: "spark-a" }),
+        row("2026-10-07", { sparkId: "opencode-usage", port: 0 }),
+      ],
+      [
+        row("2026-10-07T08", { sparkId: "opencode-usage", port: 0 }),
+        row("2026-10-07T09", { sparkId: "spark-a" }),
+      ],
+      "2026-09-20",
+      "2026-10-07T08"
+    );
+    expect(filterTokenHistory(history, true)).toBe(history);
+    const filtered = filterTokenHistory(history, false);
+    expect(filtered.day.map((r) => r.t)).toEqual(["2026-10-06"]);
+    expect(filtered.hour.map((r) => r.t)).toEqual(["2026-10-07T09"]);
+    expect(filtered.firstDay).toBe("2026-10-06");
+    expect(filtered.firstHour).toBe("2026-10-07T09");
+    expect(filtered.retention).toEqual(history.retention);
+  });
+
+  it("removes only the OpenCode lifetime series, keeping probes and other external sources", () => {
+    const make = (sparkId: string, port: number, external = false) => ({
+      sparkId,
+      port,
+      ...(external ? { external: true, label: sparkId } : {}),
+      updatedAt: 1,
+      lastModelId: "m",
+      totals: { promptTokens: 1, completionTokens: 1, cachedTokens: 0 },
+      models: [],
+    });
+    const series = [
+      make("opencode-usage", 0, true),
+      make("fox-services@host", 8210, true),
+      make("spark-a", 8888),
+    ];
+    expect(hasOpenCodeUsage(hist([]), series)).toBe(true);
+    expect(hasOpenCodeUsage(hist([row("2026-10-07", { sparkId: "opencode-usage", port: 0 })]), [])).toBe(true);
+    expect(hasOpenCodeUsage(hist([row("2026-10-07")]), [make("spark-a", 8888)])).toBe(false);
+    expect(hasOpenCodeUsage(null, null)).toBe(false);
+    expect(filterTokenSeries(series, true).map((s) => s.sparkId)).toEqual([
+      "opencode-usage",
+      "fox-services@host",
+      "spark-a",
+    ]);
+    expect(filterTokenSeries(series, false).map((s) => s.sparkId)).toEqual([
+      "fox-services@host",
+      "spark-a",
+    ]);
   });
 });
 
