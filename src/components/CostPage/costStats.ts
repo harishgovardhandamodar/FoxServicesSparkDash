@@ -94,11 +94,60 @@ export function priceLabel(p: Pick<ModelPrice, "inputCostPerToken" | "outputCost
 
 // ─── Model picker ────────────────────────────────────────
 
+/** Hosted API provider quick filters offered beside the free-text model search. */
+export type ProviderPresetId = "all" | "deepseek" | "qwen" | "anthropic" | "openai" | "opencode";
+
+export const PROVIDER_PRESETS: readonly ProviderPresetId[] = [
+  "all",
+  "deepseek",
+  "qwen",
+  "anthropic",
+  "openai",
+  "opencode",
+];
+
+/**
+ * Whether a catalog row belongs to a hosted-provider preset. Qwen is published
+ * under Alibaba's DashScope / Model Studio names as well as qwencloud, and the
+ * OpenCode hosted serving catalog uses the `opencode_go` provider id.
+ */
+export function matchesProviderPreset(p: ModelPrice, preset: ProviderPresetId): boolean {
+  if (preset === "all") return true;
+  const provider = (p.provider ?? "").toLowerCase();
+  const id = p.id.toLowerCase();
+  if (preset === "deepseek") {
+    return provider === "deepseek" || id.startsWith("deepseek/") || id.startsWith("deepseek-");
+  }
+  if (preset === "qwen") {
+    return (
+      ["dashscope", "qwen_ai_platform", "qwencloud", "qwen"].includes(provider) ||
+      id.startsWith("qwen/") ||
+      id.startsWith("qwen-") ||
+      id.startsWith("dashscope/") ||
+      id.startsWith("qwencloud/") ||
+      id.startsWith("qwen_ai_platform/")
+    );
+  }
+  if (preset === "anthropic") {
+    return provider === "anthropic" || id.startsWith("anthropic/");
+  }
+  if (preset === "openai") {
+    return provider === "openai" || id.startsWith("openai/");
+  }
+  return provider.startsWith("opencode") || id.startsWith("opencode/") || id.startsWith("opencode_");
+}
+
 /** Substring matches on id then provider, case-insensitive, prefix matches first, capped. */
-export function filterModels(all: readonly ModelPrice[], query: string, cap = 40): ModelPrice[] {
+export function filterModels(
+  all: readonly ModelPrice[],
+  query: string,
+  cap = 40,
+  preset: ProviderPresetId = "all"
+): ModelPrice[] {
   const q = query.trim().toLowerCase();
   const scored: { p: ModelPrice; s: number }[] = [];
   for (const p of all) {
+    if (!matchesProviderPreset(p, preset)) continue;
     const id = p.id.toLowerCase();
     let s = -1;
     if (!q || id.startsWith(q)) s = 0;

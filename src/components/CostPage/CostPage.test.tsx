@@ -3,16 +3,30 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render, flush } from "../../testing/render";
 import { setLocale } from "../../i18n";
 import { CostPage } from "./CostPage";
+import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
+import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { TokenHistoryRow } from "../../api/types";
 import { bucketKeys } from "../TokensPage/tokenStats";
 
 const history = { hour: [] as TokenHistoryRow[], day: [] as TokenHistoryRow[] };
+const pricing = (id: string, provider: string, over: Record<string, unknown> = {}) => ({
+  id, provider, mode: "chat",
+  inputCostPerToken: 0.0000003, outputCostPerToken: 0.0000125,
+  cacheReadCostPerToken: null, cacheWriteCostPerToken: null, maxInputTokens: 1049000, maxOutputTokens: null,
+  ...over,
+});
 vi.mock("../../api/client", () => ({ fetchTokenHistory: vi.fn(async () => history) }));
 vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: vi.fn(async () => ({ series: [] })) }));
 vi.mock("../../api/costClient", () => ({ fetchModelPrices: vi.fn(async () => ({
-  source: "fixture", models: [{ id: "unrelated-first-model", provider: "test", mode: "chat",
-    inputCostPerToken: 0.0000003, outputCostPerToken: 0.0000125,
-    cacheReadCostPerToken: null, cacheWriteCostPerToken: null, maxInputTokens: 1049000, maxOutputTokens: null }],
+  source: "fixture",
+  models: [
+    pricing("unrelated-first-model", "test"),
+    pricing("deepseek/deepseek-v4.1-flash", "deepseek"),
+    pricing("dashscope/qwen3-max", "dashscope"),
+    pricing("claude-sonnet-5", "anthropic"),
+    pricing("gpt-6-luna", "openai"),
+    pricing("opencode_go/gpt-6-luna", "opencode_go", { mode: "responses" }),
+  ],
 })) }));
 
 beforeEach(() => {
@@ -20,6 +34,7 @@ beforeEach(() => {
   localStorage.clear();
   history.hour = [];
   history.day = [];
+  vi.mocked(fetchLlmTokenTotals).mockResolvedValue({ series: [] } as unknown as Awaited<ReturnType<typeof fetchLlmTokenTotals>>);
 });
 
 it("localizes range phrases and units instead of rendering English range constants", async () => {
@@ -52,7 +67,11 @@ it("requires an explicit hosted-model choice instead of pricing as the first cat
   expect(container.querySelector(".cp-toggle__price")).toBeNull();
   expect(localStorage.getItem("foxdash.cost.model")).toBeNull();
   act(() => (container.querySelector(".cp-toggle") as HTMLButtonElement).click());
-  act(() => (container.querySelector(".cp-item") as HTMLButtonElement).click());
+  const first = [...container.querySelectorAll<HTMLButtonElement>(".cp-item")].find(
+    (b) => b.querySelector(".cp-item__id")?.textContent === "unrelated-first-model"
+  );
+  expect(first).not.toBeUndefined();
+  act(() => first!.click());
   await flush();
   expect(localStorage.getItem("foxdash.cost.model")).toBe("unrelated-first-model");
   expect(container.textContent).toContain("$0.3 / 1M in · $12.5 / 1M out");
@@ -83,6 +102,51 @@ it("says the cached share is unreported instead of pricing it as a measured zero
   expect(container.textContent).toContain("this engine does not report cached prompt tokens");
   expect(container.textContent).not.toContain("0 of them cached");
   expect(container.textContent).not.toContain("no cache discount published");
+});
+
+it("filters the model picker by hosted API provider", async () => {
+  const { container } = render(<CostPage />);
+  await flush();
+  act(() => (container.querySelector(".cp-toggle") as HTMLButtonElement).click());
+  const chips = [...container.querySelectorAll<HTMLButtonElement>(".cp-provider")];
+  expect(chips.map((c) => c.textContent)).toEqual(["All", "DeepSeek", "Qwen", "Anthropic", "OpenAI", "OpenCode"]);
+  act(() => chips.find((c) => c.textContent === "OpenCode")!.click());
+  const ids = [...container.querySelectorAll(".cp-item__id")].map((n) => n.textContent);
+  expect(ids).toEqual(["opencode_go/gpt-6-luna"]);
+  act(() => chips.find((c) => c.textContent === "Qwen")!.click());
+  expect([...container.querySelectorAll(".cp-item__id")].map((n) => n.textContent)).toEqual(["dashscope/qwen3-max"]);
+});
+
+it("prices lifetime token totals including imported Fox-services usage", async () => {
+  const series: Partial<LlmTokenSeriesTotals>[] = [
+    {
+      sparkId: "fox-services@axiom-dgx",
+      port: 8210,
+      external: true,
+      label: "Fox-services (axiom-dgx:8210)",
+      models: [
+        {
+          modelId: "qwen3.8:27b",
+          promptTokens: 1_000_000,
+          completionTokens: 0,
+          cachedTokens: 0,
+          cacheReported: false,
+          unreportedPromptTokens: 1_000_000,
+        } as LlmTokenSeriesTotals["models"][number],
+      ],
+    },
+  ];
+  vi.mocked(fetchLlmTokenTotals).mockResolvedValue({ series } as unknown as Awaited<ReturnType<typeof fetchLlmTokenTotals>>);
+  localStorage.setItem("foxdash.cost.model", "unrelated-first-model");
+  const { container } = render(<CostPage />);
+  await flush();
+  const allTime = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "All time");
+  expect(allTime).not.toBeUndefined();
+  act(() => allTime!.click());
+  await flush();
+  // 1M prompt tokens at $0.30 / 1M = $0.30, even with no retained history rows.
+  expect(container.textContent).toContain("$0.30");
+  expect(container.textContent).toContain("1M tokens priced");
 });
 
 it("keeps the measured cached share when the engine reports one", async () => {

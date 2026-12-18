@@ -24,7 +24,7 @@ const RETRY_MS = 60_000;
 const MAX_BODY_BYTES = 10 * 1024 * 1024;
 
 /** Modes whose per-token input/output costs map onto our prompt/completion counters. */
-const CHAT_MODES = new Set(["chat", "completion"]);
+const CHAT_MODES = new Set(["chat", "completion", "responses"]);
 
 /** Numbers only; anything else is "unknown" and the entry is skipped. */
 function num(v) {

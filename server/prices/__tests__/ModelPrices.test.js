@@ -25,6 +25,12 @@ const SAMPLE = {
     output_cost_per_token: 0,
   },
   "free-model": { mode: "chat", input_cost_per_token: 0, output_cost_per_token: 0 },
+  "opencode_go/gpt-6-luna": {
+    mode: "responses",
+    litellm_provider: "opencode_go",
+    input_cost_per_token: 1e-7,
+    output_cost_per_token: 5e-7,
+  },
   "no-output-cost": { mode: "chat", input_cost_per_token: 1e-6 },
   "junk-entry": { mode: "chat" },
   "not-an-object": "hello",
@@ -34,7 +40,7 @@ test("parseModelPrices keeps chat-shaped priced entries and drops the rest", () 
   const rows = parseModelPrices(SAMPLE);
   assert.deepEqual(
     rows.map((r) => r.id),
-    ["claude-sonnet-4-5", "free-model"]
+    ["claude-sonnet-4-5", "free-model", "opencode_go/gpt-6-luna"]
   );
   const claude = rows[0];
   assert.equal(claude.provider, "anthropic");
@@ -42,6 +48,11 @@ test("parseModelPrices keeps chat-shaped priced entries and drops the rest", () 
   assert.equal(claude.outputCostPerToken, 1.5e-5);
   assert.equal(claude.cacheReadCostPerToken, 3e-7);
   assert.equal(claude.maxInputTokens, 200000);
+  // OpenAI Responses / OpenCode hosted serving rows map onto the same counters.
+  const luna = rows.find((r) => r.id === "opencode_go/gpt-6-luna");
+  assert.equal(luna.provider, "opencode_go");
+  assert.equal(luna.mode, "responses");
+  assert.equal(luna.inputCostPerToken, 1e-7);
 });
 
 test("parseModelPrices tolerates malformed payloads", () => {
@@ -68,12 +79,12 @@ test("handler serves the fetched catalog and persists it", async () => {
   const res = fakeRes();
   await handler({}, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.models.length, 2);
+  assert.equal(res.body.models.length, 3);
   assert.equal(res.body.fetchedAt, 1_000_000);
   assert.equal(res.body.stale, false);
   assert.equal(fetches, 1);
   // Persisted for the offline fallback.
-  assert.equal(JSON.parse(fs.readFileSync(cachePath, "utf8")).models.length, 2);
+  assert.equal(JSON.parse(fs.readFileSync(cachePath, "utf8")).models.length, 3);
   // A second immediate call is served from the memory cache without refetching.
   const res2 = fakeRes();
   await handler({}, res2);
@@ -101,7 +112,7 @@ test("handler falls back to the on-disk catalog when the source fails", async ()
   await handler({}, res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.stale, true);
-  assert.equal(res.body.models.length, 2);
+  assert.equal(res.body.models.length, 3);
 });
 
 test("handler returns 502 when there is no cache and the source fails", async () => {

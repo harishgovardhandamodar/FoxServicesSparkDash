@@ -116,4 +116,35 @@ describe("filterModels", () => {
     expect(filterModels(all, "gpt", 1)).toHaveLength(1);
     expect(filterModels(all, "nope-nothing")).toEqual([]);
   });
+
+  it("filters to the hosted API provider presets", () => {
+    const catalog = [
+      price({ id: "deepseek/deepseek-v4.1-flash", provider: "deepseek" }),
+      price({ id: "dashscope/qwen3-max", provider: "dashscope" }),
+      price({ id: "qwencloud/qwen-max", provider: "qwencloud" }),
+      price({ id: "claude-sonnet-5", provider: "anthropic" }),
+      price({ id: "gpt-6-luna", provider: "openai" }),
+      price({ id: "opencode_go/deepseek-v4.1-flash", provider: "opencode_go" }),
+      price({ id: "opencode_go/gpt-6-luna", provider: "opencode_go" }),
+      price({ id: "bedrock/anthropic.claude-sonnet-5", provider: "bedrock" }),
+    ];
+    expect(filterModels(catalog, "", 40, "deepseek").map((m) => m.id)).toEqual([
+      "deepseek/deepseek-v4.1-flash",
+    ]);
+    expect(filterModels(catalog, "", 40, "qwen").map((m) => m.id)).toEqual([
+      "dashscope/qwen3-max",
+      "qwencloud/qwen-max",
+    ]);
+    expect(filterModels(catalog, "", 40, "anthropic").map((m) => m.id)).toEqual(["claude-sonnet-5"]);
+    expect(filterModels(catalog, "", 40, "openai").map((m) => m.id)).toEqual(["gpt-6-luna"]);
+    expect(filterModels(catalog, "", 40, "opencode").map((m) => m.id)).toEqual([
+      "opencode_go/deepseek-v4.1-flash",
+      "opencode_go/gpt-6-luna",
+    ]);
+    // Search text composes with the provider chip.
+    expect(filterModels(catalog, "luna", 40, "opencode").map((m) => m.id)).toEqual([
+      "opencode_go/gpt-6-luna",
+    ]);
+    expect(filterModels(catalog, "", 40, "all")).toHaveLength(8);
+  });
 });

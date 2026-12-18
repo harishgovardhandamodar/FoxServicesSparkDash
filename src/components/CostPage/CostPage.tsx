@@ -20,7 +20,16 @@ import {
   type RangeKey,
   type Tally,
 } from "../TokensPage/tokenStats";
-import { blendedPerMillion, costBuckets, costOf, filterModels, fmtMoney, priceLabel } from "./costStats";
+import {
+  PROVIDER_PRESETS,
+  blendedPerMillion,
+  costBuckets,
+  costOf,
+  filterModels,
+  fmtMoney,
+  priceLabel,
+  type ProviderPresetId,
+} from "./costStats";
 import "../../styles/tokens.css";
 import "../../styles/cost.css";
 
@@ -418,11 +427,20 @@ function ModelPicker({
   const { t } = useTranslation("statistics");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [provider, setProvider] = useState<ProviderPresetId>("all");
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const selected = models.find((m) => m.id === selectedId) ?? null;
-  const results = useMemo(() => filterModels(models, query), [models, query]);
+  const results = useMemo(() => filterModels(models, query, 40, provider), [models, query, provider]);
+  const providerLabel = (id: ProviderPresetId): string => {
+    if (id === "deepseek") return t("cost.providerDeepSeek");
+    if (id === "qwen") return t("cost.providerQwen");
+    if (id === "anthropic") return t("cost.providerAnthropic");
+    if (id === "openai") return t("cost.providerOpenAI");
+    if (id === "opencode") return t("cost.providerOpenCode");
+    return t("cost.providerAll");
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -473,6 +491,22 @@ function ModelPicker({
               aria-label={t("cost.searchAria")}
             />
           </div>
+          <div className="cp-providers" role="group" aria-label={t("cost.providerFilterAria")}>
+            {PROVIDER_PRESETS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`cp-provider${id === provider ? " is-on" : ""}`}
+                aria-pressed={id === provider}
+                onClick={() => {
+                  setProvider(id);
+                  setActive(0);
+                }}
+              >
+                {providerLabel(id)}
+              </button>
+            ))}
+          </div>
           <ul className="cp-list">
             {results.map((m, i) => (
               <li key={m.id}>
@@ -485,7 +519,10 @@ function ModelPicker({
                   onClick={() => pick(m)}
                 >
                   <span className="cp-item__id">{m.id}</span>
-                  <span className="cp-item__meta">{priceLabel(m)}</span>
+                  <span className="cp-item__meta">
+                    {m.provider ? `${m.provider} · ` : ""}
+                    {priceLabel(m)}
+                  </span>
                 </button>
               </li>
             ))}

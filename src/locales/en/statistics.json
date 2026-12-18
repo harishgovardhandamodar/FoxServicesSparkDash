@@ -288,6 +288,13 @@
     "blendedRate": "Blended rate",
     "chooseModelEllipsis": "Choose a hosted model…",
     "catalogAria": "Model price catalog",
+    "providerFilterAria": "Hosted API provider",
+    "providerAll": "All",
+    "providerDeepSeek": "DeepSeek",
+    "providerQwen": "Qwen",
+    "providerAnthropic": "Anthropic",
+    "providerOpenAI": "OpenAI",
+    "providerOpenCode": "OpenCode",
     "searchPlaceholder": "Search {{count}} models…",
     "searchAria": "Search models",
     "noModels": "No models match “{{query}}”."

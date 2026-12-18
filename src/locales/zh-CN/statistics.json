@@ -288,6 +288,13 @@
     "blendedRate": "综合费率",
     "chooseModelEllipsis": "选择托管模型…",
     "catalogAria": "模型价格目录",
+    "providerFilterAria": "托管 API 提供商",
+    "providerAll": "全部",
+    "providerDeepSeek": "DeepSeek",
+    "providerQwen": "Qwen",
+    "providerAnthropic": "Anthropic",
+    "providerOpenAI": "OpenAI",
+    "providerOpenCode": "OpenCode",
     "searchPlaceholder": "搜索 {{count}} 个模型…",
     "searchAria": "搜索模型",
     "noModels": "没有模型匹配“{{query}}”。"
