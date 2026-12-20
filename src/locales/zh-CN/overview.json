@@ -150,6 +150,8 @@
     "warningInFlight_other": "{{sparkName}}：{{count}} 个正在处理的 LLM 请求"
   },
   "card": {
+    "expandModels": "显示另外 {{count}} 个已加载模型",
+    "collapseModels": "收起已加载模型",
     "maintenance": "维护",
     "maintenanceUntil": "维护至 {{until}}",
     "workerAnswersOnPort": "{{name}} 在端口 {{port}} 上响应",

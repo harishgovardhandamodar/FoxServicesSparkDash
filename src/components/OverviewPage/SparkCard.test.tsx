@@ -152,6 +152,9 @@ describe("SparkCard", () => {
       { modelId: "datalab-to/surya-ocr-2", container: "surya-vllm" },
     ];
     const { container } = render(<SparkCard spark={spark} temperatureUnit="celsius" />);
+    // Extra loaded models collapse behind the toggle by default; expand to list them.
+    expect([...container.querySelectorAll(".ov-modelrow code")].map((row) => row.textContent)).toEqual(["big-model"]);
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Show 1 more loaded models"]')!.click());
     const rows = [...container.querySelectorAll(".ov-modelrow code")].map((row) => row.textContent);
     expect(rows).toEqual(["big-model", "datalab-to/surya-ocr-2"]);
     expect(container.querySelectorAll(".ov-modelrow")[1].textContent).toContain("Loaded");
@@ -286,5 +289,46 @@ describe("SparkCard maintenance", () => {
     const expired = { ...makeSpark("held-1"), maintenanceUntil: Date.now() - 1000 } as SparkSnapshot;
     const second = render(<SparkCard spark={expired} temperatureUnit="celsius" />);
     expect(second.container.textContent).not.toContain("Maintenance");
+  });
+});
+
+describe("SparkCard loaded-model list", () => {
+  function sparkWithModels(): SparkSnapshot {
+    const s = makeSpark("multi");
+    s.metrics.llm = [
+      {
+        available: true,
+        backend: "vllm",
+        modelId: "fixture-model",
+        models: ["fixture-model", "extra-a", "extra-b"],
+        generationTps: 42,
+        perStreamTps: 21,
+        prefillTps: 9000,
+      },
+    ] as never;
+    return s;
+  }
+
+  it("collapses extra loaded models behind a toggle so card height stays uniform", () => {
+    const { container } = render(<SparkCard spark={sparkWithModels()} temperatureUnit="celsius" />);
+    expect(container.textContent).toContain("fixture-model");
+    expect(container.textContent).not.toContain("extra-a");
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-label="Show 2 more loaded models"]')!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.textContent).toContain("+2");
+
+    act(() => toggle.click());
+    expect(container.textContent).toContain("extra-a");
+    expect(container.textContent).toContain("extra-b");
+
+    const collapse = container.querySelector<HTMLButtonElement>('button[aria-label="Show fewer loaded models"]')!;
+    act(() => collapse.click());
+    expect(container.textContent).not.toContain("extra-a");
+  });
+
+  it("shows no toggle when only the primary model is loaded", () => {
+    const { container } = render(<SparkCard spark={makeSpark("single")} temperatureUnit="celsius" />);
+    expect(container.querySelector('button[aria-label="Show 1 more loaded models"]')).toBeNull();
+    expect(container.querySelector(".ov-modelrow__toggle")).toBeNull();
   });
 });

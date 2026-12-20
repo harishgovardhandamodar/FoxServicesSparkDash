@@ -1031,3 +1031,25 @@
     white-space: pre-wrap;
   }
 }
+.ov .ov-modelrow__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-muted-strong);
+  font: inherit;
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ov .ov-modelrow__toggle:hover,
+.ov .ov-modelrow__toggle:focus-visible {
+  color: var(--color-accent-text);
+  background: color-mix(in srgb, var(--color-text) 14%, transparent);
+  outline: none;
+}

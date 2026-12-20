@@ -150,6 +150,8 @@
     "submitting": "Shutting down…"
   },
   "card": {
+    "expandModels": "Show {{count}} more loaded models",
+    "collapseModels": "Show fewer loaded models",
     "maintenance": "Maintenance",
     "maintenanceUntil": "Maintenance until {{until}}",
     "workerAnswersOnPort": "{{name}} answers on port {{port}}",
