@@ -692,6 +692,9 @@ function DashboardApp() {
 
   return (
     <div className="min-h-screen text-text">
+      <a className="skip-link" href="#main-content">
+        {t("nav.skipToContent")}
+      </a>
       <div className={`app-shell${sideHidden ? " app-shell--side-hidden" : ""}`}>
         <AppSidebar
           onCollapse={toggleSidebar}
@@ -777,7 +780,7 @@ function DashboardApp() {
               stale={telemetryStale}
             />
             <ErrorBanner message={actionErrorMessage} onDismiss={() => setActionError(null)} />
-            <main key={chartTimeZone} className={telemetryStale || !connected ? "telemetry-stale" : undefined}>
+            <main key={chartTimeZone} id="main-content" tabIndex={-1} className={telemetryStale || !connected ? "telemetry-stale" : undefined}>
               <Suspense fallback={<PageLoading />}>
               {activeId === TOKENS_ID ? (
                 <TokensPage sparks={displaySparks} onSelectSpark={navigate} />

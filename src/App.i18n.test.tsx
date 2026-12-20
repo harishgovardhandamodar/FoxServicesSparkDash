@@ -152,6 +152,16 @@ describe("application shell localization", () => {
     expect(mocks.navigate).toHaveBeenCalledWith("alpha");
   });
 
+  it("offers a skip link to the main landmark as the first focusable element", async () => {
+    render(<App />);
+    await flush();
+    const link = document.querySelector<HTMLAnchorElement>("a.skip-link")!;
+    expect(link.getAttribute("href")).toBe("#main-content");
+    expect(link.textContent).toBe("Skip to main content");
+    expect(document.querySelector("main#main-content")).not.toBeNull();
+    expect(document.body.querySelector("a.skip-link")).toBe(link);
+  });
+
   it("relocalizes an existing request error without fetching again or changing its diagnostic", async () => {
     mocks.fetchSettings.mockRejectedValue(new Error("HTTP 503: original <detail>"));
     render(<App />);

@@ -16,15 +16,15 @@
   --color-text-strong: #000000;
   --color-muted: #5a6370;
   --color-muted-strong: #3b424d;
-  --color-faint: #8b93a0;
+  --color-faint: #5c616a;
   --color-accent: #e8a21c;
   --color-accent-hover: #d4920e;
   --color-accent-soft: rgba(232, 162, 28, 0.16);
-  --color-accent-text: #8c5a00;
+  --color-accent-text: #865600;
   --color-on-accent: #1c1404; /* text on accent/warning fills: amber needs dark text */
-  --color-danger: #cf3038;
-  --color-warning: #c85a10;
-  --color-success: #12915f;
+  --color-danger: #b62a31;
+  --color-warning: #a0480d;
+  --color-success: #0e6e48;
   --color-info: #2a6fdb;
   --color-violet: #7a4fd8;
   --color-grid: rgba(15, 23, 42, 0.07);
@@ -74,7 +74,7 @@
   --color-text-strong: #ffffff;
   --color-muted: #8a919c;
   --color-muted-strong: #b3b9c2;
-  --color-faint: #5b626d;
+  --color-faint: #7c818a;
   --color-accent: #f0b03a;
   --color-accent-hover: #f6c05a;
   --color-accent-soft: rgba(240, 176, 58, 0.14);
@@ -130,15 +130,15 @@
   --color-text-strong: #000000;
   --color-muted: #5c6470;
   --color-muted-strong: #3c424c;
-  --color-faint: #8e95a1;
+  --color-faint: #696e77;
   --color-accent: #e8a21c;
   --color-accent-hover: #d4920e;
   --color-accent-soft: rgba(232, 162, 28, 0.15);
   --color-accent-text: #8c5a00;
   --color-on-accent: #1c1404;
   --color-danger: #cf3038;
-  --color-warning: #c85a10;
-  --color-success: #12915f;
+  --color-warning: #b4510e;
+  --color-success: #0f7d52;
   --color-info: #2a6fdb;
   --color-violet: #7a4fd8;
   --color-grid: rgba(15, 23, 42, 0.05);
@@ -186,7 +186,7 @@
   --color-text-strong: #ffffff;
   --color-muted: #858c97;
   --color-muted-strong: #b3b9c2;
-  --color-faint: #555b65;
+  --color-faint: #777c84;
   --color-accent: #f0b03a;
   --color-accent-hover: #f6c05a;
   --color-accent-soft: rgba(240, 176, 58, 0.14);
@@ -964,4 +964,28 @@ html {
   .tk-table th button {
     min-height: 36px;
   }
+}
+
+/* Skip link: hidden until keyboard focus, then jumps past the rail to <main>. */
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 0 0 10px 10px;
+  background: var(--color-accent);
+  color: #1a1206;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus-visible {
+  top: 0;
+  outline: 2px solid var(--color-text-strong);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
 }

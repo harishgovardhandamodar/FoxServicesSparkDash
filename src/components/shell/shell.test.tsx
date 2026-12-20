@@ -296,6 +296,20 @@ describe("rail drag native click", () => {
 });
 
 describe("CommandPalette accessibility", () => {
+  it("restores focus to the trigger when the palette closes", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open palette";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const { root } = render(<CommandPalette open onClose={() => {}} commands={[cmd("a", "Overview")]} />);
+    expect(document.activeElement).not.toBe(trigger);
+    act(() => {
+      root.render(<CommandPalette open={false} onClose={() => {}} commands={[cmd("a", "Overview")]} />);
+    });
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
   const cmds = [cmd("a", "Overview"), cmd("b", "Energy")];
   const input = () => document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]')!;
 

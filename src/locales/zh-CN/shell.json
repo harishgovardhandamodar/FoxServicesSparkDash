@@ -17,7 +17,7 @@
     "storageManager": "存储管理",
     "fleet": "集群",
     "brandOverview": "Fox-Dash 总览",
-    "openSearch": "打开命令面板",
+    "openSearch": "打开命令面板", "skipToContent": "跳到主要内容",
     "showSidebar": "显示侧边栏",
     "showSidebarTitle": "显示侧边栏 (Ctrl+B)",
     "apiKeys": "API 密钥",
