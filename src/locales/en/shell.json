@@ -47,7 +47,9 @@
     "livePoll": "Live · {{seconds}} s poll",
     "reconnecting": "Reconnecting…",
     "credit": "Fox-Dash",
-    "github": "Fox-Dash on GitHub"
+    "github": "Fox-Dash on GitHub",
+    "logOut": "Log out",
+    "account": "Account"
   },
   "mobile": {
     "primary": "Primary",

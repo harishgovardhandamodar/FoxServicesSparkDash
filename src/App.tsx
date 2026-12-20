@@ -90,7 +90,7 @@ import { BenchPage } from "./components/bench/BenchPage";
 import { BENCH_SPARK_KEY, NAV_BENCH_TYPES } from "./components/bench/benchCatalog";
 import type { AuthMode, Settings, SparkSnapshot } from "./api/types";
 import { AccessTokenPrompt } from "./components/AccessTokenDialog";
-import { onTokenChange } from "./api/authToken";
+import { fetchAuthStatus, hasCredential, logoutSession, onTokenChange } from "./api/authToken";
 import { isWorkerSpark } from "./api/sparkRole";
 import { mergeTabOrderKeepingHidden } from "./api/tabOrder";
 import { clearSettingsHash, useSettingsHash } from "./hooks/settingsLink";
@@ -241,6 +241,7 @@ function DashboardApp() {
   }, []);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [signedIn, setSignedIn] = useState(() => hasCredential());
   /** Version the running server reports; Settings falls back to this page's own build. */
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   /** Upstream comparison from the server; null until the one-shot request settles. */
@@ -347,8 +348,9 @@ function DashboardApp() {
     if (sparks.length > 0) setFallbackSparks([]);
   }, [sparks]);
 
-  // Fetch global settings on mount, and again when a new access token is
-  // saved (the first load may have been refused for the missing token).
+  // Fetch global settings on mount, and again when credentials change (the
+  // first load may have been refused for the missing token, or a login created
+  // an HttpOnly cookie session without a local token).
   useEffect(() => {
     const load = (afterTokenChange: boolean) =>
       fetchSettings()
@@ -360,9 +362,19 @@ function DashboardApp() {
           setActionError({ kind: "settings", detail: err instanceof Error ? err.message : String(err) })
         );
     void load(false);
-    return onTokenChange((token) => {
-      if (token) void load(true);
+    return onTokenChange(() => {
+      setSignedIn(hasCredential());
+      void load(true);
     });
+  }, []);
+
+  // Confirm an existing HttpOnly cookie session after a page reload.
+  useEffect(() => {
+    fetchAuthStatus()
+      .then(() => setSignedIn(hasCredential()))
+      .catch(() => {
+        /* offline or refused; the token prompt handles a 401 */
+      });
   }, []);
 
   // Auth posture once on load — drives the "Open access" header warning.
@@ -394,8 +406,8 @@ function DashboardApp() {
         });
     };
     load();
-    const off = onTokenChange((token) => {
-      if (token) load();
+    const off = onTokenChange(() => {
+      load();
     });
     return () => {
       cancelled = true;
@@ -616,6 +628,8 @@ function DashboardApp() {
           connected={connected}
           refreshInterval={refreshInterval}
           authMode={authMode}
+          signedIn={signedIn}
+          onLogout={() => void logoutSession()}
           showApiKeys={apiKeysEnabled}
           showTraining={trainingEnabled}
           updateVersion={updateStatus?.updateAvailable ? updateStatus.latestVersion : null}

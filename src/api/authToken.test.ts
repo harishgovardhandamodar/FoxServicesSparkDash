@@ -2,8 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   authHeaders,
   clearToken,
+  credentialKey,
   fetchAuthStatus,
   getToken,
+  hasCredential,
+  hasSession,
+  loginWithToken,
+  logoutSession,
   onAuthRequired,
   onTokenChange,
   reportAuthRequired,
@@ -75,7 +80,8 @@ describe("authToken storage", () => {
 });
 
 describe("authToken signals and status", () => {
-  afterEach(() => {
+  afterEach(async () => {
+    await logoutSession();
     vi.restoreAllMocks();
     localStorage.removeItem("foxdashToken");
     vi.unstubAllGlobals();
@@ -105,5 +111,81 @@ describe("authToken signals and status", () => {
 
     await fetchAuthStatus();
     expect((fetchMock.mock.calls[1] as unknown[])[1]).toEqual({ headers: { Authorization: "Bearer stored" } });
+  });
+
+  it("exchanges a token for a cookie session and keeps it out of localStorage", async () => {
+    setToken("old-local");
+    const seen: string[] = [];
+    const off = onTokenChange((value) => seen.push(value));
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ tokenRequired: true, authenticated: true, session: true }), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(loginWithToken("  s3cret ")).resolves.toBe("session");
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "s3cret" }),
+    });
+    expect(getToken()).toBe("");
+    expect(localStorage.getItem("foxdashToken")).toBeNull();
+    expect(hasSession()).toBe(true);
+    expect(hasCredential()).toBe(true);
+    expect(credentialKey()).toBe("session");
+    expect(seen).toEqual([""]);
+    off();
+  });
+
+  it("reports rejected and rate-limited logins without storing the token", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    await expect(loginWithToken("wrong")).resolves.toBe("rejected");
+    expect(hasSession()).toBe(false);
+    expect(getToken()).toBe("");
+
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 429 })));
+    await expect(loginWithToken("wrong")).resolves.toBe("rateLimited");
+    expect(hasSession()).toBe(false);
+    expect(getToken()).toBe("");
+  });
+
+  it("falls back to a local bearer token when the exchange endpoint is unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 404 })));
+    await expect(loginWithToken("legacy")).resolves.toBe("local");
+    expect(getToken()).toBe("legacy");
+    expect(hasSession()).toBe(false);
+    expect(credentialKey()).toBe("token:legacy");
+  });
+
+  it("logout clears both the cookie session and any local token", async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === "/api/auth/login") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      if (url === "/api/auth/logout") return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await loginWithToken("s3cret");
+    expect(hasSession()).toBe(true);
+    setToken("local-extra");
+
+    await logoutSession();
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
+    expect(hasSession()).toBe(false);
+    expect(getToken()).toBe("");
+    expect(hasCredential()).toBe(false);
+    expect(credentialKey()).toBe("none");
+  });
+
+  it("confirms an existing cookie session when status answers without a local token", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ tokenRequired: true, authenticated: true }), { status: 200 })
+      )
+    );
+    await fetchAuthStatus();
+    expect(getToken()).toBe("");
+    expect(hasSession()).toBe(true);
+    expect(hasCredential()).toBe(true);
   });
 });

@@ -1092,7 +1092,7 @@ ssh -N -L 5555:127.0.0.1:5555 user@foxdash-host
 
 Then open `http://127.0.0.1:5555` on that computer. For shared access, use an authenticated TLS reverse proxy, Tailscale Serve, or set `BIND_HOST=0.0.0.0` **and** `FOXDASH_TOKEN`. A direct LAN bind without a token is **open by default**: anyone who can reach the port can change settings and power units off, and the header shows an **Open access** warning. Set `FOXDASH_TOKEN` to require a token, or `FOXDASH_ALLOW_OPEN_REMOTE=0` to make a tokenless LAN bind refuse to start.
 
-When the server has `FOXDASH_TOKEN` set, the dashboard asks for it: the first request or live-telemetry connection the server turns away opens an **Access token** dialog. Enter the token once; it is checked against the server, stored in this browser only, and the live connection reconnects with it — no reload, no devtools. **Settings → Access token** shows whether one is stored and lets you change or clear it.
+When the server has `FOXDASH_TOKEN` set, the dashboard asks for it: the first request or live-telemetry connection the server turns away opens an **Access token** dialog. Enter the token once; it is checked against the server and exchanged for an **HttpOnly, SameSite=Strict session cookie** (derived from the token, valid for 30 days and invalidated when `FOXDASH_TOKEN` changes), so the token itself is not kept in localStorage or readable by page scripts. The live connection reconnects with the cookie — no reload, no devtools. **Settings → Access token** shows whether a session is active and lets you change it or log out; the sidebar rail also has a **Log out** button while signed in. Bearer tokens remain supported for API clients (`Authorization: Bearer …`), and failed credential guesses are rate-limited per client (10 failures in 5 minutes, then `429` with `Retry-After`).
 
 For development with Docker (source-mounted, HMR):
 ```bash
@@ -1224,6 +1224,7 @@ foxDash/
 | DELETE | `/api/events` · `/api/fleet-energy` | Clear Activity or Fleet energy: everything, or only entries older than `?olderThanMs=` |
 | DELETE | `/api/llm-token-totals` | Reset Token totals (all Sparks, or one with `?sparkId=`) |
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
+| POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |
 | GET · PUT · DELETE | `/api/sparks/:id/gpu-clock` | GPU clock cap on a Spark unit: status, apply (`maxMHz`, `persist`), remove (see [GPU clock cap](#gpu-clock-cap)) |
 | POST | `/api/sparks/gpu-clock-all` | GPU clock cap on every Spark at once: `{ maxMHz, persist? }`, or `{ reset: true }`; one result per unit (see [GPU clock cap](#gpu-clock-cap)) |
@@ -1355,7 +1356,7 @@ Copy `.env.example` to `.env` if needed:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BIND_HOST` | `127.0.0.1` | HTTP and WebSocket listen address. A non-loopback bind without `FOXDASH_TOKEN` is open to anyone who can reach it (see `FOXDASH_ALLOW_OPEN_REMOTE`). |
-| `FOXDASH_TOKEN` | _(empty)_ | Bearer token. When set, it is required for every mutation and WebSocket connection, and for REST reads on a non-loopback bind. The browser prompts for it when needed (Settings → Access token to change it). |
+| `FOXDASH_TOKEN` | _(empty)_ | Bearer token. When set, it is required for every mutation and WebSocket connection, and for REST reads on a non-loopback bind. The browser prompts for it when needed and exchanges it for an HttpOnly session cookie (Settings → Access token to change it or log out); API clients can keep sending `Authorization: Bearer`. |
 | `FOXDASH_ALLOW_OPEN_REMOTE` | `1` | Unset, empty, or `1`: a non-loopback bind without `FOXDASH_TOKEN` stays open. `0`: refuse to start without a token (fail closed). |
 | `FOXDASH_ALLOWED_HOSTS` | _(empty)_ | Only for a reverse proxy on a custom domain: comma-separated names a loopback bind should also answer to. `localhost`, IP addresses, this machine's hostname and its Tailscale name work without it. |
 | `FOXDASH_UPDATE_CHECK` | _(empty)_ | Set to `off` (`0`, `false`, `no` also work) to disable the dashboard's outbound check for a newer upstream version. Unset keeps the check on. |
@@ -1577,7 +1578,7 @@ Choice is stored in `localStorage`.
 - **Target validation** rejects clearly unsafe IPv4 targets (link-local `169.254.0.0/16`, `0.0.0.0/8`, multicast/reserved ≥ 224). Private, loopback, and public addresses are allowed so LAN and remote Sparks work.
 - SSH and HTTP probes use short timeouts (about 5 s SSH connect, 3 s HTTP) so a hung host cannot stall the poll loop.
 - Prefer **SSH keys** over passwords. In Docker, mount the private key into `/root/.ssh` (see Quick start); passwords are the only SSH secret the app stores itself.
-- Loopback installs remain local-trust. A remote bind (`BIND_HOST` not loopback) **without** `FOXDASH_TOKEN` is open by default: anyone who can reach the port can read telemetry, change settings and power units off, and the header shows an **Open access** warning (dismissible per browser). Set `FOXDASH_TOKEN` to require a bearer token for mutations and remote telemetry/WebSocket, and `FOXDASH_ALLOW_OPEN_REMOTE=0` to refuse to start a remote bind without one. `GET /api/health` reports which applies as `authMode`: `loopback-open`, `bearer`, `open-remote`, or `required-missing`.
+- Loopback installs remain local-trust. A remote bind (`BIND_HOST` not loopback) **without** `FOXDASH_TOKEN` is open by default: anyone who can reach the port can read telemetry, change settings and power units off, and the header shows an **Open access** warning (dismissible per browser). Set `FOXDASH_TOKEN` to require a bearer token for mutations and remote telemetry/WebSocket, and `FOXDASH_ALLOW_OPEN_REMOTE=0` to refuse to start a remote bind without one. The browser exchanges that token for an HttpOnly, SameSite=Strict session cookie; API clients can keep using bearer tokens. Failed credential guesses are limited to 10 per client in 5 minutes (`429` with `Retry-After`). `GET /api/health` reports which applies as `authMode`: `loopback-open`, `bearer`, `open-remote`, or `required-missing`.
 - One-off remote benchmark hosts must be listed in `FOXDASH_BENCH_HOSTS`.
 - Tested operator capacity for this remediation: **12 units**.
 

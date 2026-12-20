@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import type { AlertInstance, SparkSnapshot, WsSnapshot } from "../api/types";
 import { ingestSnapshots } from "./metricsStore";
 import { initialActiveId } from "../constants";
-import { fetchAuthStatus, getToken, onTokenChange, reportAuthRequired } from "../api/authToken";
+import { credentialKey, fetchAuthStatus, getToken, onTokenChange, reportAuthRequired } from "../api/authToken";
 
 export const RECONNECT_BASE_MS = 1000;
 export const RECONNECT_CAP_MS = 30_000;
@@ -52,11 +52,12 @@ export function useSnapshot() {
   // token is the reason, and if so let the app prompt for one.
   const checkAuthAfterRefusal = useCallback(() => {
     const token = getToken();
-    if (authCheckedFor.current === token) return;
-    authCheckedFor.current = token;
+    const key = credentialKey();
+    if (authCheckedFor.current === key) return;
+    authCheckedFor.current = key;
     fetchAuthStatus(token)
       .then((status) => {
-        if (!shouldReconnect.current || getToken() !== token) return;
+        if (!shouldReconnect.current || credentialKey() !== key) return;
         if (status.tokenRequired && !status.authenticated) reportAuthRequired();
       })
       .catch(() => {
@@ -187,6 +188,7 @@ export function useSnapshot() {
   useEffect(
     () =>
       onTokenChange(() => {
+        authCheckedFor.current = null;
         reconnectAttempt.current = 0;
         setNextRetryAt(null);
         clearTimeout(reconnectTimer.current);

@@ -104,6 +104,18 @@ describe("AppSidebar", () => {
     expect(props.onSelect).toHaveBeenCalledWith(TRAINING_ID);
   });
 
+  it("shows a visible logout control in the rail only while signed in", () => {
+    const onLogout = vi.fn();
+    const props = { sparks: [], activeId: null, onSelect: vi.fn(), onAdd: vi.fn(), onOpenSettings: vi.fn(), onOpenSearch: vi.fn(), connected: true };
+    const off = render(<AppSidebar {...props} onLogout={onLogout} />);
+    expect(off.container.querySelector('button[title="Log out"]')).toBeNull();
+    const on = render(<AppSidebar {...props} signedIn onLogout={onLogout} />);
+    const button = on.container.querySelector<HTMLButtonElement>('button[title="Log out"]')!;
+    expect(button.textContent).toContain("Log out");
+    act(() => button.click());
+    expect(onLogout).toHaveBeenCalledOnce();
+  });
+
   it("links the Temps page with a deep-linkable href", () => {
     const { container } = render(
       <AppSidebar sparks={[]} activeId={null} onSelect={() => {}} onAdd={() => {}} onOpenSettings={() => {}} onOpenSearch={() => {}} connected />

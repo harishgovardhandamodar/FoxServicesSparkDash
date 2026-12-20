@@ -32,7 +32,22 @@ import {
   validateDecodeContextBudget,
   validatePrefillBudget,
 } from "./validate.js";
-import { authStatus, authorizeUpgrade, createAuthMiddleware, createHostGuardMiddleware, isLoopbackBind, setTailscaleName } from "./auth.js";
+import {
+  authRateLimited,
+  authStatus,
+  authorizeUpgrade,
+  clearAuthFailures,
+  clearSessionCookie,
+  configuredToken,
+  createAuthMiddleware,
+  createHostGuardMiddleware,
+  hasSuppliedCredential,
+  isLoopbackBind,
+  recordAuthFailure,
+  sessionCookie,
+  setTailscaleName,
+  verifyToken,
+} from "./auth.js";
 import { inspectHealth } from "./health.js";
 import { getSettings, updateSettings, loadSettings } from "./settings.js";
 import { MqttPublisher } from "./mqtt/MqttPublisher.js";
@@ -625,9 +640,42 @@ app.use((req, res, next) => {
   next();
 });
 // Registered ahead of the auth middleware: a remote browser holding no token
-// (or a stale one) must still be able to learn that it needs one.
+// (or a stale one) must still be able to learn that it needs one, exchange a
+// token for an HttpOnly session cookie, and log out.
 app.get("/api/auth/status", createHostGuardMiddleware(), (req, res) => {
-  res.json(authStatus(req));
+  const status = authStatus(req);
+  if (status.authenticated) {
+    clearAuthFailures(req);
+    return res.json(status);
+  }
+  if (!hasSuppliedCredential(req)) return res.json(status);
+  const limit = authRateLimited(req);
+  if (limit.limited) {
+    res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: "Too many failed authentication attempts. Try again later.", retryAfterSeconds: limit.retryAfterSeconds });
+  }
+  recordAuthFailure(req);
+  return res.json(status);
+});
+app.post("/api/auth/login", createHostGuardMiddleware(), (req, res) => {
+  const candidate = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (!configuredToken()) return res.json({ tokenRequired: false, authenticated: true, session: false });
+  const limit = authRateLimited(req);
+  if (limit.limited) {
+    res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: "Too many failed authentication attempts. Try again later.", retryAfterSeconds: limit.retryAfterSeconds });
+  }
+  if (!verifyToken(candidate)) {
+    if (candidate) recordAuthFailure(req);
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  clearAuthFailures(req);
+  res.setHeader("Set-Cookie", sessionCookie(req));
+  return res.json({ tokenRequired: true, authenticated: true, session: true });
+});
+app.post("/api/auth/logout", createHostGuardMiddleware(), (req, res) => {
+  res.setHeader("Set-Cookie", clearSessionCookie(req));
+  res.json({ ok: true });
 });
 app.use(createAuthMiddleware());
 occupancy.register(app);

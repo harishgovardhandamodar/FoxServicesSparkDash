@@ -47,7 +47,9 @@
     "livePoll": "实时 · 每 {{seconds}} 秒轮询",
     "reconnecting": "正在重连…",
     "credit": "Fox-Dash",
-    "github": "GitHub 上的 Fox-Dash"
+    "github": "GitHub 上的 Fox-Dash",
+    "logOut": "退出登录",
+    "account": "账户"
   },
   "mobile": {
     "primary": "主导航",

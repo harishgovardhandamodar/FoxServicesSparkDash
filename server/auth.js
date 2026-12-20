@@ -1,6 +1,13 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import os from "node:os";
+
+export const SESSION_COOKIE = "foxdash_session";
+const SESSION_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+
+/** Failed token attempts allowed per client inside the sliding window. */
+const FAILED_AUTH_LIMIT = 10;
+const FAILED_AUTH_WINDOW_MS = 5 * 60 * 1000;
 
 export function configuredToken() {
   const token = process.env.FOXDASH_TOKEN || process.env.DASHBOARD_TOKEN || "";
@@ -106,6 +113,134 @@ function tokensEqual(left, right) {
   return timingSafeEqual(a, b);
 }
 
+/** Check a candidate against FOXDASH_TOKEN (independent of how it was supplied). */
+export function verifyToken(candidate) {
+  const expected = configuredToken();
+  if (!expected) return true;
+  const value = typeof candidate === "string" ? candidate.trim() : "";
+  return Boolean(value) && tokensEqual(value, expected);
+}
+
+/**
+ * Stateless session cookie value derived from the configured token: changing
+ * FOXDASH_TOKEN invalidates every browser session without a server-side store.
+ */
+export function sessionValue(token = configuredToken()) {
+  if (!token) return "";
+  return createHmac("sha256", token).update("foxdash-session-v1").digest("base64url");
+}
+
+function parseCookies(header) {
+  const cookies = {};
+  if (typeof header !== "string" || !header) return cookies;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const name = part.slice(0, eq).trim();
+    if (!name || name in cookies) continue;
+    let value = part.slice(eq + 1).trim();
+    if (value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
+    try {
+      cookies[name] = decodeURIComponent(value);
+    } catch {
+      cookies[name] = value;
+    }
+  }
+  return cookies;
+}
+
+function requestIsHttps(req) {
+  if (req.secure) return true;
+  const forwarded = req.headers?.["x-forwarded-proto"];
+  return String(forwarded || "").split(",")[0].trim().toLowerCase() === "https";
+}
+
+/** Set-Cookie value for a browser session. HttpOnly keeps the token out of page scripts. */
+export function sessionCookie(req, token = configuredToken()) {
+  const value = sessionValue(token);
+  if (!value) return "";
+  const parts = [
+    `${SESSION_COOKIE}=${value}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
+  ];
+  if (requestIsHttps(req)) parts.push("Secure");
+  return parts.join("; ");
+}
+
+/** Set-Cookie value that removes the browser session cookie. */
+export function clearSessionCookie(req) {
+  const parts = [
+    `${SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Strict",
+    "Max-Age=0",
+  ];
+  if (requestIsHttps(req)) parts.push("Secure");
+  return parts.join("; ");
+}
+
+function sessionCookieFromReq(req) {
+  return parseCookies(req.headers?.cookie || "")[SESSION_COOKIE] || "";
+}
+
+function sessionMatches(req) {
+  const expected = configuredToken();
+  if (!expected) return false;
+  const provided = sessionCookieFromReq(req);
+  if (!provided) return false;
+  const wanted = sessionValue(expected);
+  return Boolean(wanted) && tokensEqual(provided, wanted);
+}
+
+function clientAddress(req) {
+  return req?.ip || req?.socket?.remoteAddress || req?.connection?.remoteAddress || "unknown";
+}
+
+const failedAuth = new Map();
+
+/** Wipe failed-auth counters (tests and token rotation). */
+export function resetAuthRateLimits() {
+  failedAuth.clear();
+}
+
+function pruneFailedAuth(now) {
+  for (const [key, entry] of failedAuth) {
+    if (entry.resetAt <= now) failedAuth.delete(key);
+  }
+}
+
+/** Whether this client is currently blocked from trying more credentials. */
+export function authRateLimited(req, now = Date.now()) {
+  const entry = failedAuth.get(clientAddress(req));
+  if (!entry) return { limited: false, retryAfterSeconds: 0 };
+  if (entry.resetAt <= now) {
+    failedAuth.delete(clientAddress(req));
+    return { limited: false, retryAfterSeconds: 0 };
+  }
+  if (entry.count < FAILED_AUTH_LIMIT) return { limited: false, retryAfterSeconds: 0 };
+  return { limited: true, retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+}
+
+export function recordAuthFailure(req, now = Date.now()) {
+  if (failedAuth.size >= 500) pruneFailedAuth(now);
+  const key = clientAddress(req);
+  let entry = failedAuth.get(key);
+  if (!entry || entry.resetAt <= now) {
+    entry = { count: 0, resetAt: now + FAILED_AUTH_WINDOW_MS };
+    failedAuth.set(key, entry);
+  }
+  entry.count += 1;
+  return entry.count;
+}
+
+export function clearAuthFailures(req) {
+  failedAuth.delete(clientAddress(req));
+}
+
 export function extractBearer(req) {
   const header = req.headers?.authorization || "";
   const match = /^Bearer\s+(.+)$/i.exec(header);
@@ -113,6 +248,12 @@ export function extractBearer(req) {
   const query = req.query ? req.query.token : queryTokenFromUrl(req.url);
   return typeof query === "string" ? query.trim() : "";
 }
+
+/** True when the request carried any credential worth counting as a failed guess. */
+export function hasSuppliedCredential(req) {
+  return Boolean(extractBearer(req) || sessionCookieFromReq(req));
+}
+const suppliedCredential = hasSuppliedCredential;
 
 /**
  * The WebSocket upgrade hands verifyClient a raw IncomingMessage — Express has
@@ -132,10 +273,26 @@ export function authenticate(req) {
   const expected = configuredToken();
   if (!expected) return { ok: true, mode: "open-loopback" };
   const provided = extractBearer(req);
-  if (!provided || !tokensEqual(provided, expected)) {
+  if (provided) {
+    if (tokensEqual(provided, expected)) return { ok: true, mode: "bearer" };
     return { ok: false, status: 401, error: "Authentication required" };
   }
-  return { ok: true, mode: "bearer" };
+  if (sessionMatches(req)) return { ok: true, mode: "cookie" };
+  return { ok: false, status: 401, error: "Authentication required" };
+}
+
+function rejectUnauthenticated(req, res, result) {
+  if (!suppliedCredential(req)) return res.status(result.status).json({ error: result.error });
+  const limit = authRateLimited(req);
+  if (limit.limited) {
+    res.setHeader?.("Retry-After", String(limit.retryAfterSeconds));
+    return res.status(429).json({
+      error: "Too many failed authentication attempts. Try again later.",
+      retryAfterSeconds: limit.retryAfterSeconds,
+    });
+  }
+  recordAuthFailure(req);
+  return res.status(result.status).json({ error: result.error });
 }
 
 /**
@@ -171,7 +328,8 @@ export function createAuthMiddleware() {
     // Case-insensitive, like Express routing: /API/sparks reaches the same handler as /api/sparks.
     if (!mutating && !/^\/(api|ws|metrics)(\/|$)/i.test(req.path || "")) return next();
     const result = authenticate(req);
-    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    if (!result.ok) return rejectUnauthenticated(req, res, result);
+    clearAuthFailures(req);
     next();
   };
 }
@@ -197,5 +355,13 @@ export function authorizeUpgrade(req) {
   }
   const remote = requireRemoteAuth(process.env.BIND_HOST || "127.0.0.1");
   if (!remote && !configuredToken()) return true;
-  return authenticate(req).ok;
+  const result = authenticate(req);
+  if (result.ok) {
+    clearAuthFailures(req);
+    return true;
+  }
+  if (suppliedCredential(req)) {
+    if (!authRateLimited(req).limited) recordAuthFailure(req);
+  }
+  return false;
 }

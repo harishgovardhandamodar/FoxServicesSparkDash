@@ -4,7 +4,7 @@ import { isValidTimeZone, listTimeZones } from "../shared/timeZone";
 import { reloadPage } from "../shared/reloadPage";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
-import { clearToken, getToken, onTokenChange, requestTokenPrompt } from "../api/authToken";
+import { hasCredential, logoutSession, onTokenChange, requestTokenPrompt } from "../api/authToken";
 import type { Settings } from "../api/types";
 import { useModalPresence } from "../hooks/useModalPresence";
 import { useOverlayClose } from "../hooks/useOverlayClose";
@@ -160,7 +160,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const fleetClock = useRef<FleetGpuClockApi | null>(null);
   const [fleetClockPending, setFleetClockPending] = useState(false);
   const [theme, setTheme] = useState<ThemeId>(readTheme);
-  const [tokenSet, setTokenSet] = useState(() => getToken() !== "");
+  const [tokenSet, setTokenSet] = useState(() => hasCredential());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
   // when they load, so changing it takes a reload to show.
@@ -172,7 +172,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   }, [showAlerts, onClose]);
   useEscape(closeOnEscape);
 
-  useEffect(() => onTokenChange((token) => setTokenSet(token !== "")), []);
+  useEffect(() => onTokenChange(() => setTokenSet(hasCredential())), []);
 
   // Opened at a section: bring it into view once the settings have loaded, and focus its main field.
   const settingsReady = open && !loading && settings != null;
@@ -763,8 +763,8 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 {tokenSet ? t("accessToken.change") : t("accessToken.add")}
               </button>
               {tokenSet ? (
-                <button type="button" className="btn btn--sm btn--ghost" onClick={() => clearToken()}>
-                  {t("accessToken.clear")}
+                <button type="button" className="btn btn--sm btn--ghost" onClick={() => void logoutSession()}>
+                  {t("accessToken.logout")}
                 </button>
               ) : null}
             </div>
