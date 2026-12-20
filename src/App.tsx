@@ -91,6 +91,7 @@ import { BENCH_SPARK_KEY, NAV_BENCH_TYPES } from "./components/bench/benchCatalo
 import type { AuthMode, Settings, SparkSnapshot } from "./api/types";
 import { AccessTokenPrompt } from "./components/AccessTokenDialog";
 import { fetchAuthStatus, getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, type AuthRole } from "./api/authToken";
+import { PREFS_APPLIED_EVENT, initPreferencesSync } from "./api/preferencesSync";
 import { isWorkerSpark } from "./api/sparkRole";
 import { mergeTabOrderKeepingHidden } from "./api/tabOrder";
 import { clearSettingsHash, useSettingsHash } from "./hooks/settingsLink";
@@ -389,6 +390,22 @@ function DashboardApp() {
   }, []);
 
   useEffect(() => onRoleChange(setRole), []);
+
+  // Sync this browser's preferences with the server copy (best-effort).
+  useEffect(() => initPreferencesSync(), []);
+
+  // A synced sidebar preference applies live; the rest apply on next mount.
+  useEffect(() => {
+    const onApplied = () => {
+      try {
+        setSideHidden(localStorage.getItem("foxdash.sidebar.hidden") === "1");
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    window.addEventListener(PREFS_APPLIED_EVENT, onApplied);
+    return () => window.removeEventListener(PREFS_APPLIED_EVENT, onApplied);
+  }, []);
 
   // Confirm an existing HttpOnly cookie session after a page reload.
   useEffect(() => {

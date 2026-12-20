@@ -1310,6 +1310,7 @@ Gear icon in the header, or `GET`/`PUT` `/api/settings`:
 | Show Fleet Energy | true | Overview card with rolling fleet power estimates (the Fleet energy page is always in the sidebar) |
 | Electricity price / currency | not set / `$` | Per kWh, for the estimated cost on the Fleet energy page; empty hides cost |
 | Monthly energy budget | _(empty)_ | Target kWh for the month (`energyBudgetMonthlyKwh`): the monthly panel shows usage vs budget with a pace-based month-end projection, and the `energy-budget` alert rule warns at 80% and goes critical at 100% |
+| Browser preferences sync | _(local)_ | Theme (+schedule), hour cycle, sidebar, page ranges and Cost-compare models sync across browsers via `GET/PUT /api/preferences` (last-write-wins, stored in `config/browser-prefs.json`); localStorage remains the working copy |
 | Show LLM Token Totals | true | Overview card with cumulative tokens per model |
 | Show Recent activity | true | Overview card with the latest health and kernel events (the Activity page is always in the sidebar) |
 | Show Fleet decode / Fleet power / Memory in use / Tokens in last 24 hours tile | true | Each of the four Overview tiles can be hidden on its own; the rest share the row (Tokens in last 24 hours also covers the Online count that replaces it when no tokens are tracked) |

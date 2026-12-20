@@ -152,6 +152,7 @@ async function settle() {
 }
 
 beforeEach(() => {
+  localStorage.removeItem("foxdash.range.energy");
   resetPowerMeterStatusCache();
   vi.mocked(fetchMonthlyEnergy).mockResolvedValue(monthly([]));
 });

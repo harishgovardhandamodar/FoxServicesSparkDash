@@ -1,6 +1,7 @@
 import { RestartButton } from "../ui/RestartButton";
 import { activeTimeZone } from "../../shared/timeZone";
 import { formatClockTime } from "../../shared/dateFormat";
+import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -135,7 +136,13 @@ export function EnergyPage({
   const [history, setHistory] = useState<EnergyHistory | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [live, setLive] = useState<FleetEnergy | null>(null);
-  const [range, setRange] = useState<EnergyRange>("24h");
+  const [range, setRangeState] = useState<EnergyRange>(() =>
+    readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "31d"] as const, "24h")
+  );
+  const setRange = (next: EnergyRange) => {
+    setRangeState(next);
+    storeRange(RANGE_STORAGE_KEYS.rangeEnergy, next);
+  };
   const [monthlyReload, setMonthlyReload] = useState(0);
   const [sort, setSort] = useState<{ key: NodeSortKey; dir: "asc" | "desc" }>({ key: "kwh", dir: "desc" });
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");

@@ -106,7 +106,8 @@ import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
-import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
+import { registerPreferencesRoute } from "./preferences.js";
+import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, SPARKS_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
 import { EventLog } from "./events/EventLog.js";
@@ -796,6 +797,9 @@ const modelPricesHandler = createModelPricesHandler();
 app.get("/api/model-prices", modelPricesHandler);
 // Manual refresh from the Cost compare page; same handler bypasses the TTL.
 app.post("/api/model-prices/refresh", modelPricesHandler);
+registerPreferencesRoute(app, {
+  filePath: path.join(path.dirname(SPARKS_JSON_PATH), "browser-prefs.json"),
+});
 registerDataSourcesRoute(app, {
   foxServices: foxServicesTokenRuntime.source,
   openCode: openCodeUsageTokenRuntime.source,

@@ -20,6 +20,7 @@ const button = (container: HTMLElement, text: string) => [...container.querySele
 const geometry = (container: HTMLElement) => [...container.querySelectorAll(".chart svg rect")].map((n) => ["x", "y", "width", "height"].map((a) => n.getAttribute(a)));
 
 beforeEach(async () => {
+  localStorage.removeItem("foxdash.range.tokens");
   resetTokenUsageForTests();
   const now = Date.now();
   const history: TokenHistory = {

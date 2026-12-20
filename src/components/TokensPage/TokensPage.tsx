@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useTranslation } from "react-i18next";
 import { resetTokenTotals } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
+import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
 import { PanelState } from "../ui/PanelState";
@@ -64,7 +65,13 @@ const GROUP_COLORS = ["var(--color-accent)", "var(--color-info)", "var(--color-v
 
 export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t, i18n } = useTranslation("statistics");
-  const [range, setRange] = useState<RangeKey>("7d");
+  const [range, setRangeState] = useState<RangeKey>(() =>
+    readStoredRange(RANGE_STORAGE_KEYS.rangeTokens, RANGES.map((r) => r.key), "7d")
+  );
+  const setRange = (next: RangeKey) => {
+    setRangeState(next);
+    storeRange(RANGE_STORAGE_KEYS.rangeTokens, next);
+  };
   const [groupBy, setGroupBy] = useState<GroupBy>("type");
   const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
   const [query, setQuery] = useState("");

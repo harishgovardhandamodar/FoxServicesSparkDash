@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTokenUsage } from "../../api/sharedQueries";
+import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
@@ -79,7 +80,13 @@ interface Prices {
 export function CostPage() {
   const { t, i18n } = useTranslation("statistics");
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
-  const [range, setRange] = useState<RangeKey>("7d");
+  const [range, setRangeState] = useState<RangeKey>(() =>
+    readStoredRange(RANGE_STORAGE_KEYS.rangeCost, RANGES.map((r) => r.key), "7d")
+  );
+  const setRange = (next: RangeKey) => {
+    setRangeState(next);
+    storeRange(RANGE_STORAGE_KEYS.rangeCost, next);
+  };
 
   const [prices, setPrices] = useState<Prices | null>(null);
   const [pricesError, setPricesError] = useState<string | null>(null);
