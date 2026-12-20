@@ -46,6 +46,7 @@ import {
   recordAuthFailure,
   sessionCookie,
   setTailscaleName,
+  tokenRole,
   verifyToken,
 } from "./auth.js";
 import { inspectHealth } from "./health.js";
@@ -661,19 +662,20 @@ app.get("/api/auth/status", createHostGuardMiddleware(), (req, res) => {
 });
 app.post("/api/auth/login", createHostGuardMiddleware(), (req, res) => {
   const candidate = typeof req.body?.token === "string" ? req.body.token.trim() : "";
-  if (!configuredToken()) return res.json({ tokenRequired: false, authenticated: true, session: false });
+  if (!configuredToken()) return res.json({ tokenRequired: false, authenticated: true, session: false, role: "admin" });
   const limit = authRateLimited(req);
   if (limit.limited) {
     res.setHeader("Retry-After", String(limit.retryAfterSeconds));
     return res.status(429).json({ error: "Too many failed authentication attempts. Try again later.", retryAfterSeconds: limit.retryAfterSeconds });
   }
-  if (!verifyToken(candidate)) {
+  const role = tokenRole(candidate);
+  if (!role || !verifyToken(candidate)) {
     if (candidate) recordAuthFailure(req);
     return res.status(401).json({ error: "Authentication required" });
   }
   clearAuthFailures(req);
-  res.setHeader("Set-Cookie", sessionCookie(req));
-  return res.json({ tokenRequired: true, authenticated: true, session: true });
+  res.setHeader("Set-Cookie", sessionCookie(req, candidate));
+  return res.json({ tokenRequired: true, authenticated: true, session: true, role });
 });
 app.post("/api/auth/logout", createHostGuardMiddleware(), (req, res) => {
   res.setHeader("Set-Cookie", clearSessionCookie(req));

@@ -55,7 +55,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 ## Security, operations, developer experience
 
 - [x] **33. Harden auth and add visible logout** `[P1·M]` — Support an HttpOnly/SameSite cookie session or token exchange so the token isn't only in `localStorage`; add logout, clear-token UX, and failed-auth rate limiting while keeping bearer tokens for API clients.
-- [ ] **34. Scoped read-only tokens/roles** `[P1·M]` — Separate admin actions from read-only viewer tokens for Kiosk, Home Assistant, and Glance; show the current role in the UI.
+- [x] **34. Scoped read-only tokens/roles** `[P1·M]` — Separate admin actions from read-only viewer tokens for Kiosk, Home Assistant, and Glance; show the current role in the UI.
 - [ ] **35. Config export/import backup** `[P2·M]` — Download a redacted configuration bundle (settings, sparks, tariffs, alert rules) and import with validation/preview; never include secrets by default.
 - [x] **36. Diagnostics/self-check page** `[P1·M]` — Collector timings, last successes/errors, state-write failures, event-loop lag, config-directory disk usage, and a copyable diagnostics JSON.
 - [ ] **37. Complete mutation audit trail** `[P2·M]` — Record edits/deletes, settings changes, resets/clears, imports, restarts, and token actions in Activity with source context.

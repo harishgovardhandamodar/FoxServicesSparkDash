@@ -22,7 +22,7 @@ import {
 } from "../auth.js";
 import { isolatedConfigEnv } from "./isolatedEnv.js";
 
-const ENV_KEYS = ["FOXDASH_TOKEN", "DASHBOARD_TOKEN", "BIND_HOST", "FOXDASH_ALLOW_OPEN_REMOTE", "FOXDASH_ALLOWED_HOSTS"];
+const ENV_KEYS = ["FOXDASH_TOKEN", "DASHBOARD_TOKEN", "FOXDASH_READONLY_TOKEN", "BIND_HOST", "FOXDASH_ALLOW_OPEN_REMOTE", "FOXDASH_ALLOWED_HOSTS"];
 
 function withEnv(env, fn) {
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
@@ -111,7 +111,7 @@ test("cookie session authenticates REST and WebSocket requests, and a token chan
     const cookie = `${SESSION_COOKIE}=${value}`;
 
     assert.equal(authenticate(req({ cookie })).mode, "cookie");
-    assert.deepEqual(authStatus(req({ cookie })), { tokenRequired: true, authenticated: true });
+    assert.deepEqual(authStatus(req({ cookie })), { tokenRequired: true, authenticated: true, role: "admin" });
     assert.equal(attempt(req({ cookie })).passed, true);
     assert.equal(authorizeUpgrade({ url: "/ws", headers: { cookie } }), true);
 
@@ -230,7 +230,7 @@ test("server exposes token exchange, HttpOnly cookie auth, logout and login rate
     body: JSON.stringify({ token }),
   });
   assert.equal(login.status, 200);
-  assert.deepEqual(await login.json(), { tokenRequired: true, authenticated: true, session: true });
+  assert.deepEqual(await login.json(), { tokenRequired: true, authenticated: true, session: true, role: "admin" });
   const setCookie = login.headers.get("set-cookie");
   assert.ok(setCookie, "login must set a cookie");
   assert.match(setCookie, /\bHttpOnly\b/);
@@ -240,7 +240,7 @@ test("server exposes token exchange, HttpOnly cookie auth, logout and login rate
   const cookieHeader = { Cookie: pair };
 
   const status = await (await fetch(`${base}/api/auth/status`, { headers: cookieHeader })).json();
-  assert.deepEqual(status, { tokenRequired: true, authenticated: true });
+  assert.deepEqual(status, { tokenRequired: true, authenticated: true, role: "admin" });
   const api = await fetch(`${base}/api/sparks`, { headers: cookieHeader });
   assert.equal(api.status, 200);
   assert.deepEqual(await api.json(), { sparks: [] });

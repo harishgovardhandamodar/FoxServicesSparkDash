@@ -148,11 +148,8 @@ export function DiagnosticsPage() {
       setConfirmClearId(null);
       setNow(Date.now());
     } catch (e) {
-      setSourcesError(
-        t(kind === "sync" ? "sources.syncFailed" : "sources.clearFailed", {
-          error: e instanceof Error ? e.message : String(e),
-        })
-      );
+      const detail = e instanceof Error ? e.message : String(e);
+      setSourcesError(kind === "sync" ? t("sources.syncFailed", { error: detail }) : t("sources.clearFailed", { error: detail }));
     } finally {
       setBusySource(null);
     }

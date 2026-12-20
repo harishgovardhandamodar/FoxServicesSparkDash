@@ -22,6 +22,20 @@ const STORAGE_KEY = "foxdashToken";
 /** True after a successful token→cookie exchange (or when status confirms one). */
 let sessionActive = false;
 
+/** Role of the current credential ("admin" | "readonly"), once the server has told us. */
+export type AuthRole = "admin" | "readonly";
+let currentRole: AuthRole | null = null;
+
+export function getRole(): AuthRole | null {
+  return currentRole;
+}
+
+function setRole(role: AuthRole | null): void {
+  if (role === currentRole) return;
+  currentRole = role;
+  emit(roleListeners, role);
+}
+
 export function getToken(): string {
   try {
     return (typeof localStorage !== "undefined" && localStorage.getItem(STORAGE_KEY)) || "";
@@ -63,6 +77,7 @@ export function setToken(token: string): void {
     return;
   }
   if (next === getToken()) return;
+  setRole(null);
   try {
     localStorage.setItem(STORAGE_KEY, next);
   } catch {
@@ -73,7 +88,10 @@ export function setToken(token: string): void {
 
 export function clearToken(): void {
   const had = removeStoredToken();
-  if (had) emit(tokenListeners, "");
+  if (had) {
+    setRole(null);
+    emit(tokenListeners, "");
+  }
 }
 
 export function authHeaders(token: string = getToken()): Record<string, string> {
@@ -113,6 +131,8 @@ export async function loginWithToken(token: string): Promise<LoginOutcome> {
     return "local";
   }
   sessionActive = true;
+  const body = (await res.json().catch(() => null)) as { role?: string } | null;
+  setRole(body?.role === "readonly" ? "readonly" : "admin");
   removeStoredToken();
   emit(tokenListeners, getToken());
   return "session";
@@ -121,6 +141,7 @@ export async function loginWithToken(token: string): Promise<LoginOutcome> {
 /** Clear both the HttpOnly cookie session and any local token copy. */
 export async function logoutSession(): Promise<void> {
   sessionActive = false;
+  setRole(null);
   removeStoredToken();
   try {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -137,6 +158,7 @@ export type AuthPromptReason = "rejected" | "manual";
 
 type Listener<T> = (value: T) => void;
 const tokenListeners = new Set<Listener<string>>();
+const roleListeners = new Set<Listener<AuthRole | null>>();
 const authRequiredListeners = new Set<Listener<AuthPromptReason>>();
 
 function emit<T>(listeners: Set<Listener<T>>, value: T) {
@@ -152,6 +174,10 @@ function subscribe<T>(listeners: Set<Listener<T>>, listener: Listener<T>): () =>
 
 export function onTokenChange(listener: Listener<string>): () => void {
   return subscribe(tokenListeners, listener);
+}
+
+export function onRoleChange(listener: Listener<AuthRole | null>): () => void {
+  return subscribe(roleListeners, listener);
 }
 
 export function onAuthRequired(listener: Listener<AuthPromptReason>): () => void {
@@ -175,6 +201,8 @@ export interface AuthStatus {
   tokenRequired: boolean;
   /** The credentials sent with this request would pass. */
   authenticated: boolean;
+  /** Role of the credential sent: full admin, or read-only viewer. */
+  role: AuthRole | null;
 }
 
 /**
@@ -187,7 +215,16 @@ export async function fetchAuthStatus(token: string = getToken()): Promise<AuthS
   const res = await fetch("/api/auth/status", { headers: authHeaders(token) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as Partial<AuthStatus>;
-  const status = { tokenRequired: Boolean(body.tokenRequired), authenticated: Boolean(body.authenticated) };
+  const status: AuthStatus = {
+    tokenRequired: Boolean(body.tokenRequired),
+    authenticated: Boolean(body.authenticated),
+    role: body.role === "readonly" ? "readonly" : body.role === "admin" ? "admin" : null,
+  };
   if (!token && status.tokenRequired) sessionActive = status.authenticated;
+  // Only a check of the *current* credential (stored token or cookie session)
+  // may move the tracked role; candidate checks from the dialog must not.
+  if (token === getToken()) {
+    setRole(status.authenticated ? (status.role ?? "admin") : null);
+  }
   return status;
 }

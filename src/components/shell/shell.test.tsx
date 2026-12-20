@@ -116,6 +116,14 @@ describe("AppSidebar", () => {
     expect(onLogout).toHaveBeenCalledOnce();
   });
 
+  it("tags a read-only session in the rail account area", () => {
+    const props = { sparks: [], activeId: null, onSelect: vi.fn(), onAdd: vi.fn(), onOpenSettings: vi.fn(), onOpenSearch: vi.fn(), connected: true };
+    const admin = render(<AppSidebar {...props} signedIn onLogout={() => {}} />);
+    expect(admin.container.textContent).not.toContain("Read-only");
+    const viewer = render(<AppSidebar {...props} signedIn role="readonly" onLogout={() => {}} />);
+    expect(viewer.container.querySelector("button[title=\"Log out\"]")?.textContent).toContain("Read-only");
+  });
+
   it("prefetches a split route when its navigation link is hovered or focused", () => {
     const onPrefetch = vi.fn();
     const { container } = render(

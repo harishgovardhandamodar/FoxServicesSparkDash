@@ -14,6 +14,28 @@ export function configuredToken() {
   return token.trim();
 }
 
+/**
+ * Optional read-only token (FOXDASH_READONLY_TOKEN): authenticates reads and
+ * the live socket for kiosk/Home Assistant/Glance viewers, but mutations are
+ * refused with 403. Only meaningful alongside an admin FOXDASH_TOKEN; on its
+ * own it is ignored (there would be no admin left to mutate with).
+ */
+export function configuredReadonlyToken() {
+  return String(process.env.FOXDASH_READONLY_TOKEN || "").trim();
+}
+
+/** Role for a candidate token: "admin", "readonly", or null. Admin wins ties. */
+export function tokenRole(candidate) {
+  const expected = configuredToken();
+  if (!expected) return "admin";
+  const value = typeof candidate === "string" ? candidate.trim() : "";
+  if (!value) return null;
+  if (tokensEqual(value, expected)) return "admin";
+  const readonly = configuredReadonlyToken();
+  if (readonly && tokensEqual(value, readonly)) return "readonly";
+  return null;
+}
+
 export function isLoopbackBind(host) {
   return host === "localhost" || host === "::1" || /^127\./.test(host);
 }
@@ -115,10 +137,8 @@ function tokensEqual(left, right) {
 
 /** Check a candidate against FOXDASH_TOKEN (independent of how it was supplied). */
 export function verifyToken(candidate) {
-  const expected = configuredToken();
-  if (!expected) return true;
-  const value = typeof candidate === "string" ? candidate.trim() : "";
-  return Boolean(value) && tokensEqual(value, expected);
+  if (!configuredToken()) return true;
+  return tokenRole(candidate) !== null;
 }
 
 /**
@@ -187,8 +207,7 @@ function sessionCookieFromReq(req) {
   return parseCookies(req.headers?.cookie || "")[SESSION_COOKIE] || "";
 }
 
-function sessionMatches(req) {
-  const expected = configuredToken();
+function sessionMatches(req, expected = configuredToken()) {
   if (!expected) return false;
   const provided = sessionCookieFromReq(req);
   if (!provided) return false;
@@ -271,13 +290,16 @@ function queryTokenFromUrl(url) {
 
 export function authenticate(req) {
   const expected = configuredToken();
-  if (!expected) return { ok: true, mode: "open-loopback" };
+  if (!expected) return { ok: true, mode: "open-loopback", role: "admin" };
   const provided = extractBearer(req);
   if (provided) {
-    if (tokensEqual(provided, expected)) return { ok: true, mode: "bearer" };
+    const role = tokenRole(provided);
+    if (role) return { ok: true, mode: "bearer", role };
     return { ok: false, status: 401, error: "Authentication required" };
   }
-  if (sessionMatches(req)) return { ok: true, mode: "cookie" };
+  if (sessionMatches(req)) return { ok: true, mode: "cookie", role: "admin" };
+  const readonly = configuredReadonlyToken();
+  if (readonly && sessionMatches(req, readonly)) return { ok: true, mode: "cookie", role: "readonly" };
   return { ok: false, status: 401, error: "Authentication required" };
 }
 
@@ -330,6 +352,9 @@ export function createAuthMiddleware() {
     const result = authenticate(req);
     if (!result.ok) return rejectUnauthenticated(req, res, result);
     clearAuthFailures(req);
+    if (mutating && result.role === "readonly") {
+      return res.status(403).json({ error: "This token is read-only: mutations require FOXDASH_TOKEN" });
+    }
     next();
   };
 }
@@ -344,7 +369,12 @@ export function createAuthMiddleware() {
  */
 export function authStatus(req) {
   const tokenRequired = Boolean(configuredToken());
-  return { tokenRequired, authenticated: authenticate(req).ok };
+  const auth = authenticate(req);
+  return {
+    tokenRequired,
+    authenticated: auth.ok,
+    role: auth.ok ? (auth.role ?? "admin") : null,
+  };
 }
 
 export function authorizeUpgrade(req) {

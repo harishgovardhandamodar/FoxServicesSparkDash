@@ -4,12 +4,14 @@ import {
   clearToken,
   credentialKey,
   fetchAuthStatus,
+  getRole,
   getToken,
   hasCredential,
   hasSession,
   loginWithToken,
   logoutSession,
   onAuthRequired,
+  onRoleChange,
   onTokenChange,
   reportAuthRequired,
   requestTokenPrompt,
@@ -104,7 +106,7 @@ describe("authToken signals and status", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(fetchAuthStatus("candidate")).resolves.toEqual({ tokenRequired: true, authenticated: true });
+    await expect(fetchAuthStatus("candidate")).resolves.toEqual({ tokenRequired: true, authenticated: true, role: null });
     expect(fetchMock).toHaveBeenCalledWith("/api/auth/status", {
       headers: { Authorization: "Bearer candidate" },
     });
@@ -187,5 +189,51 @@ describe("authToken signals and status", () => {
     expect(getToken()).toBe("");
     expect(hasSession()).toBe(true);
     expect(hasCredential()).toBe(true);
+  });
+
+  it("tracks the read-only role from login and status, and clears it on logout", async () => {
+    const roles: Array<string | null> = [];
+    const off = onRoleChange((r) => roles.push(r));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url === "/api/auth/login"
+          ? new Response(JSON.stringify({ tokenRequired: true, authenticated: true, session: true, role: "readonly" }), { status: 200 })
+          : new Response(JSON.stringify({ tokenRequired: true, authenticated: true, role: "readonly" }), { status: 200 })
+      )
+    );
+
+    await loginWithToken("viewer-secret");
+    expect(getRole()).toBe("readonly");
+
+    const status = await fetchAuthStatus();
+    expect(status.role).toBe("readonly");
+    expect(getRole()).toBe("readonly");
+
+    await logoutSession();
+    expect(getRole()).toBeNull();
+    expect(roles).toContain("readonly");
+    expect(roles[roles.length - 1]).toBeNull();
+    off();
+  });
+
+  it("does not let a candidate-token check overwrite the tracked role", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ tokenRequired: true, authenticated: true, role: "admin" }), { status: 200 })
+      )
+    );
+    await fetchAuthStatus();
+    expect(getRole()).toBe("admin");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ tokenRequired: true, authenticated: true, role: "readonly" }), { status: 200 })
+      )
+    );
+    await fetchAuthStatus("some-other-token");
+    expect(getRole()).toBe("admin");
   });
 });

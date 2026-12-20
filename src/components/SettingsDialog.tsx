@@ -17,7 +17,7 @@ import {
 import { reloadPage } from "../shared/reloadPage";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
-import { hasCredential, logoutSession, onTokenChange, requestTokenPrompt } from "../api/authToken";
+import { getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, requestTokenPrompt, type AuthRole } from "../api/authToken";
 import type { Settings } from "../api/types";
 import { useModalPresence } from "../hooks/useModalPresence";
 import { useOverlayClose } from "../hooks/useOverlayClose";
@@ -159,6 +159,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const [themeSchedule, setThemeSchedule] = useState<boolean>(readThemeSchedule);
   const [hourCycle, setHourCycle] = useState<HourCyclePreference>(readHourCyclePreference);
   const [tokenSet, setTokenSet] = useState(() => hasCredential());
+  const [role, setRole] = useState<AuthRole | null>(() => getRole());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
   // when they load, so changing it takes a reload to show.
@@ -171,6 +172,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   useEscape(closeOnEscape);
 
   useEffect(() => onTokenChange(() => setTokenSet(hasCredential())), []);
+  useEffect(() => onRoleChange(setRole), []);
 
   // Opened at a section: bring it into view once the settings have loaded, and focus its main field.
   const settingsReady = open && !loading && settings != null;
@@ -805,7 +807,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
             <div className="set-token">
               <span className={`set-token__state${tokenSet ? " is-set" : ""}`} data-testid="access-token-state">
                 <i aria-hidden />
-                {tokenSet ? t("accessToken.set") : t("accessToken.notSet")}
+                {tokenSet ? (role === "readonly" ? t("accessToken.readonly") : t("accessToken.set")) : t("accessToken.notSet")}
               </span>
               <button type="button" className="btn btn--sm" onClick={() => requestTokenPrompt()}>
                 {tokenSet ? t("accessToken.change") : t("accessToken.add")}

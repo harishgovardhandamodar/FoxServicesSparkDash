@@ -89,7 +89,7 @@ import { ActivityPage } from "./components/ActivityPage/ActivityPage";
 import { BENCH_SPARK_KEY, NAV_BENCH_TYPES } from "./components/bench/benchCatalog";
 import type { AuthMode, Settings, SparkSnapshot } from "./api/types";
 import { AccessTokenPrompt } from "./components/AccessTokenDialog";
-import { fetchAuthStatus, hasCredential, logoutSession, onTokenChange } from "./api/authToken";
+import { fetchAuthStatus, getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, type AuthRole } from "./api/authToken";
 import { isWorkerSpark } from "./api/sparkRole";
 import { mergeTabOrderKeepingHidden } from "./api/tabOrder";
 import { clearSettingsHash, useSettingsHash } from "./hooks/settingsLink";
@@ -260,6 +260,7 @@ function DashboardApp() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
   const [signedIn, setSignedIn] = useState(() => hasCredential());
+  const [role, setRole] = useState<AuthRole | null>(() => getRole());
   /** Version the running server reports; Settings falls back to this page's own build. */
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   /** Upstream comparison from the server; null until the one-shot request settles. */
@@ -385,6 +386,8 @@ function DashboardApp() {
       void load(true);
     });
   }, []);
+
+  useEffect(() => onRoleChange(setRole), []);
 
   // Confirm an existing HttpOnly cookie session after a page reload.
   useEffect(() => {
@@ -649,6 +652,7 @@ function DashboardApp() {
           refreshInterval={refreshInterval}
           authMode={authMode}
           signedIn={signedIn}
+          role={role}
           onLogout={() => void logoutSession()}
           showApiKeys={apiKeysEnabled}
           showTraining={trainingEnabled}

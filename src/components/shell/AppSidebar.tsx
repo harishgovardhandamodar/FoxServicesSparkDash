@@ -49,6 +49,8 @@ interface AppSidebarProps {
   authMode?: AuthMode | null;
   /** A token or cookie session is active for this browser; shows the visible logout control. */
   signedIn?: boolean;
+  /** Current credential role; a read-only viewer gets a tag next to Log out. */
+  role?: "admin" | "readonly" | null;
   onLogout?: () => void;
   /** Hide the sidebar (a strip with a show button stays behind). */
   onCollapse?: () => void;
@@ -195,6 +197,7 @@ export function AppSidebar({
   refreshInterval,
   authMode = null,
   signedIn = false,
+  role = null,
   onLogout,
   onCollapse,
   showApiKeys = false,
@@ -542,6 +545,7 @@ export function AppSidebar({
             <button type="button" className="rail-item" onClick={onLogout} title={t("sidebar.logOut")}>
               <PowerOffIcon className="h-4 w-4" />
               <span className="rail-item__name">{t("sidebar.logOut")}</span>
+              {role === "readonly" ? <span className="tag tag--warn">{t("sidebar.readOnly")}</span> : null}
             </button>
           </nav>
         ) : null}
