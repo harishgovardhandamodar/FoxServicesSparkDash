@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   blendedPerMillion,
   buildCostCsv,
+  cheapestIndex,
+  monthlyProjection,
   costBuckets,
   costOf,
   filterModels,
@@ -110,6 +112,10 @@ describe("formatting", () => {
   it("blends cost over tokens", () => {
     expect(blendedPerMillion(2.28, 1_100_000)).toBeCloseTo(2.0727, 3);
     expect(blendedPerMillion(5, 0)).toBeNull();
+    expect(monthlyProjection(62, 31)).toBeCloseTo(60);
+    expect(monthlyProjection(10, 0)).toBeNull();
+    expect(cheapestIndex([5, 2, 9])).toBe(1);
+    expect(cheapestIndex([])).toBe(-1);
   });
 });
 

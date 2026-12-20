@@ -167,6 +167,20 @@ export function blendedPerMillion(totalCost: number, totalTokens: number): numbe
   return totalTokens > 0 ? (totalCost / totalTokens) * 1_000_000 : null;
 }
 
+/** Month-end projection from the range pace: total cost spread over `days`, times 30. */
+export function monthlyProjection(totalCost: number, days: number): number | null {
+  return days > 0 && Number.isFinite(totalCost) && totalCost >= 0 ? (totalCost / days) * 30 : null;
+}
+
+/** Index of the lowest total cost, or -1 when there is nothing to compare. */
+export function cheapestIndex(totalCosts: readonly number[]): number {
+  let best = -1;
+  for (let i = 0; i < totalCosts.length; i++) {
+    if (best === -1 || totalCosts[i] < totalCosts[best]) best = i;
+  }
+  return best;
+}
+
 // ─── CSV ────────────────────────────────────────────────
 
 function csvCell(v: string | number): string {

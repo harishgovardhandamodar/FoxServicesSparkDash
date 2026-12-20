@@ -218,3 +218,41 @@ it("disables refresh and explains why when the server has outbound refresh off",
   expect(container.textContent).toContain("Outbound catalog refresh is off on the server");
   expect(container.textContent).toContain("MODEL_PRICES_FETCH=1");
 });
+
+it("compares up to four selected models side by side with cheapest delta and monthly projection", async () => {
+  history.day = [dayRow({ promptTokens: 1_000_000, completionTokens: 0 })];
+  vi.mocked(fetchModelPrices).mockResolvedValueOnce({
+    source: "fixture",
+    fetchedAt: Date.now(),
+    stale: false,
+    refreshEnabled: true,
+    models: [
+      pricing("cheap-model", "test", { inputCostPerToken: 1e-7, outputCostPerToken: 2e-7 }),
+      pricing("pricey-model", "test", { inputCostPerToken: 1e-6, outputCostPerToken: 2e-6 }),
+    ],
+  } as never);
+  localStorage.setItem("foxdash.cost.models", JSON.stringify(["pricey-model", "cheap-model"]));
+  const { container } = render(<CostPage />);
+  await flush();
+
+  expect(container.textContent).toContain("Side-by-side comparison");
+  expect(container.textContent).toContain("2 models selected");
+  expect(container.textContent).toContain("Cheapest");
+  // 1M prompt tokens: pricey $1.00 vs cheap $0.10 over the 7-day range.
+  expect(container.textContent).toContain("$1.00");
+  expect(container.textContent).toContain("$0.10");
+  expect(container.textContent).toContain("+$0.90");
+  // Monthly pace over 7 days: $1.00 -> $4.29, $0.10 -> $0.43.
+  expect(container.textContent).toContain("$4.29");
+  expect(container.textContent).toContain("$0.43");
+  expect(JSON.parse(localStorage.getItem("foxdash.cost.models")!)).toEqual(["pricey-model", "cheap-model"]);
+
+  // Toggling a model off in the picker drops the comparison back to single-model.
+  act(() => (container.querySelector(".cp-toggle") as HTMLButtonElement).click());
+  await flush();
+  const pricey = [...container.querySelectorAll<HTMLButtonElement>(".cp-item")].find((b) => b.querySelector(".cp-item__id")?.textContent === "pricey-model")!;
+  act(() => pricey.click());
+  await flush();
+  expect(container.textContent).not.toContain("Side-by-side comparison");
+  expect(JSON.parse(localStorage.getItem("foxdash.cost.models")!)).toEqual(["cheap-model"]);
+});
