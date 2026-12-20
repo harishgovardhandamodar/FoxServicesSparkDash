@@ -47,8 +47,8 @@
     },
     "filters": {
       "aria": "筛选集群设备",
-      "searchPlaceholder": "最多搜索 12 台设备",
-      "searchAria": "按名称搜索设备",
+      "searchPlaceholder": "搜索名称、IP、模型、角色…",
+      "searchAria": "搜索设备",
       "statusAria": "按状态筛选设备",
       "all": "所有状态",
       "online": "在线",

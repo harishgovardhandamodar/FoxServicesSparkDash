@@ -51,8 +51,8 @@
     },
     "filters": {
       "aria": "Filter fleet units",
-      "searchPlaceholder": "Search up to 12 units",
-      "searchAria": "Search units by name",
+      "searchPlaceholder": "Search name, IP, model, role…",
+      "searchAria": "Search fleet units",
       "statusAria": "Filter units by status",
       "all": "All status",
       "online": "Online",

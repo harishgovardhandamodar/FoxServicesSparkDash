@@ -1,3 +1,4 @@
+import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { OverviewPage } from "./OverviewPage";
 import { render } from "../../testing/render";
@@ -108,5 +109,51 @@ describe("Overview panels can be hidden", () => {
     );
     expect(container.querySelector('[aria-label="Recent activity"]')).toBeNull();
     expect(container.querySelector(".ov-side")).toBeNull();
+  });
+});
+
+describe("Overview search and issues filter", () => {
+  function setNativeValue(el: HTMLInputElement | HTMLSelectElement, value: string) {
+    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+  }
+  const change = (el: HTMLInputElement | HTMLSelectElement, value: string) => {
+    act(() => {
+      setNativeValue(el, value);
+      el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    });
+  };
+
+  it("matches units by model, IP, role, and kind", () => {
+    const alpha = { ...host(), id: "alpha", name: "Alpha", lanIp: "10.0.0.8", role: "head" } as SparkSnapshot;
+    alpha.metrics.network = { primaryInterface: "eth0", linkSpeedMbps: 10000, interfaces: [{ name: "eth0", ip: "10.0.0.8", rxSpeed: 0, txSpeed: 0, operstate: "up" }] };
+    const beta = { ...host(), id: "beta", name: "Beta", kind: "nas", metrics: { ...host().metrics, llm: [{ available: true, backend: "ollama", modelId: "llama3", generationTps: 0, prefillTps: 0 }] } } as SparkSnapshot;
+    const { container } = render(<OverviewPage sparks={[alpha, beta]} showOverviewSearch />);
+    const input = container.querySelector('input[aria-label="Search fleet units"]') as HTMLInputElement;
+    const cardText = () => container.querySelector(".ov-sparks")?.textContent ?? "";
+    change(input, "qwen38");
+    expect(cardText()).toContain("Alpha");
+    expect(cardText()).not.toContain("Beta");
+    change(input, "10.0.0.8");
+    expect(cardText()).toContain("Alpha");
+    change(input, "nas");
+    expect(cardText()).toContain("Beta");
+    expect(cardText()).not.toContain("Alpha");
+  });
+
+  it("includes health findings and non-disk exceptions in Issues", () => {
+    const healthy = host();
+    const highDisk = { ...host(), id: "disk", name: "Disk", metrics: { ...host().metrics, storage: [{ ...host().metrics.storage[0], percentage: 95 }] } } as SparkSnapshot;
+    const llmDown = { ...host(), id: "llm", name: "LLM down", metrics: { ...host().metrics, llm: [{ available: false }] } } as SparkSnapshot;
+    const health = { ...host(), id: "health", name: "Health", health: [{ id: "thermal", severity: "warn", title: "Hot", detail: "85°C", hint: "" }] } as unknown as SparkSnapshot;
+    const { container } = render(<OverviewPage sparks={[healthy, highDisk, llmDown, health]} showOverviewSearch />);
+    const select = container.querySelector('select[aria-label="Filter units by status"]') as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    change(select, "issues");
+    const text = container.querySelector(".ov-sparks")?.textContent ?? "";
+    expect(text).toContain("Disk");
+    expect(text).toContain("LLM down");
+    expect(text).toContain("Health");
+    expect(text).not.toContain("RTX PRO 6000");
   });
 });
