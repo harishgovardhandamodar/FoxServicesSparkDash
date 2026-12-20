@@ -1,0 +1,47 @@
+/* Diagnostics self-check page (server process, collector polls, state files). */
+.diag .diag-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0;
+}
+.diag .diag-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.diag .diag-stats dt {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.diag .diag-stats dd {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-text-strong);
+}
+.diag .diag-subhead {
+  margin-top: 18px;
+}
+.diag .diag-generated {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.diag .diag-copymsg {
+  font-size: 12px;
+  color: var(--color-success);
+  min-height: 1em;
+}
+.diag .diag-error {
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+.diag .diag-err-when {
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.diag .diag-filename {
+  color: var(--color-muted);
+  font-size: 12px;
+}

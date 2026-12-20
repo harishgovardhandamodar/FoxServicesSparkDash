@@ -22,7 +22,8 @@
     "showSidebarTitle": "Show sidebar (Ctrl+B)",
     "apiKeys": "API Keys",
     "llmServers": "LLM Servers",
-    "training": "Training"
+    "training": "Training",
+    "diagnostics": "Diagnostics"
   },
   "sidebar": {
     "sortable": "sortable",

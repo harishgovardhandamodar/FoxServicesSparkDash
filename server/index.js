@@ -102,6 +102,7 @@ import { createOpenCodeUsageTokenRuntime } from "./llmtokens/OpenCodeUsageTokens
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
+import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
@@ -745,6 +746,8 @@ app.post("/api/restart", (_req, res) => {
 app.get("/api/health", (_req, res) => {
   res.json({ ...inspectHealth(process.env.BIND_HOST || "127.0.0.1"), version: SERVER_VERSION });
 });
+
+registerDiagnosticsRoute(app, { monitors, version: SERVER_VERSION });
 
 // Read-only and silent on failure: the dashboard shows a notice only when the
 // answer is a definite "upstream is newer".

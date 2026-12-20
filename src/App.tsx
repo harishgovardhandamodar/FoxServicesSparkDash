@@ -51,6 +51,7 @@ import {
   ExpandIcon,
   KeyIcon,
   DiskIcon,
+  WrenchIcon,
 } from "./components/ui/icons";
 import { ConnectionBanner } from "./components/ui/ConnectionBanner";
 import { FreshnessStrip } from "./components/ui/FreshnessStrip";
@@ -64,6 +65,7 @@ import {
   TEMPS_ID,
   TOKENS_ID,
   COST_ID,
+  DIAGNOSTICS_ID,
   KIOSK_ID,
   API_KEYS_ID,
   LLM_SERVERS_ID,
@@ -78,6 +80,7 @@ import {
 } from "./constants";
 import { TokensPage } from "./components/TokensPage/TokensPage";
 import { CostPage } from "./components/CostPage/CostPage";
+import { DiagnosticsPage } from "./components/DiagnosticsPage/DiagnosticsPage";
 import { ApiKeysPage } from "./components/ApiKeysPage/ApiKeysPage";
 import { TrainingPage } from "./components/TrainingPage/TrainingPage";
 import { EnergyPage } from "./components/EnergyPage/EnergyPage";
@@ -580,6 +583,7 @@ function DashboardApp() {
       { id: "nav:activity", group: t("commands.goTo"), label: t("nav.activity"), hint: t("commands.page"), icon: <ListIcon className="h-4 w-4" />, keywords: "Activity events log history recent", run: () => navigate(ACTIVITY_ID) },
       { id: "nav:kiosk", group: t("commands.goTo"), label: t("nav.kiosk"), hint: t("commands.wallDisplay"), icon: <ExpandIcon className="h-4 w-4" />, keywords: "Kiosk wall tv display fullscreen full screen", run: () => window.location.assign(idToPath(KIOSK_ID)) },
       { id: "nav:storage", group: t("commands.goTo"), label: t("nav.storageManager"), hint: t("commands.page"), icon: <DiskIcon className="h-4 w-4" />, keywords: "storage disk space folders files docker images delete clean cleanup du", run: () => navigate(STORAGE_ID) },
+      { id: "nav:diagnostics", group: t("commands.goTo"), label: t("nav.diagnostics"), hint: t("commands.page"), icon: <WrenchIcon className="h-4 w-4" />, keywords: "diagnostics self-check health collectors event loop lag state files sizes process memory", run: () => navigate(DIAGNOSTICS_ID) },
     );
     for (const s of displaySparks) {
       cmds.push({
@@ -740,6 +744,8 @@ function DashboardApp() {
                 <TempsPage sparks={displaySparks} onSelectSpark={navigate} />
               ) : activeId === ACTIVITY_ID ? (
                 <ActivityPage sparks={displaySparks} onSelectSpark={navigate} />
+              ) : activeId === DIAGNOSTICS_ID ? (
+                <DiagnosticsPage />
               ) : activeId === STORAGE_ID ? (
                 <LazyStoragePage sparks={displaySparks} />
               ) : activeId === SHOWCASE_ID ? (

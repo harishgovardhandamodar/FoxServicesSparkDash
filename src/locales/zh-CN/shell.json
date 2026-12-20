@@ -22,7 +22,8 @@
     "showSidebarTitle": "显示侧边栏 (Ctrl+B)",
     "apiKeys": "API 密钥",
     "llmServers": "LLM 服务器",
-    "training": "训练"
+    "training": "训练",
+    "diagnostics": "诊断"
   },
   "sidebar": {
     "sortable": "可排序",

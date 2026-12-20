@@ -21,9 +21,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { AuthMode, SparkSnapshot } from "../../api/types";
 import { isWorkerSpark } from "../../api/sparkRole";
-import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID } from "../../constants";
+import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
 import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
-import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon } from "../ui/icons";
+import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { OpenAccessChip } from "../OpenAccessChip";
 import { ThemeSwitch } from "../ThemeSwitch";
 import { isThrottling, railSubLabel } from "./sparkSummary";
@@ -471,6 +471,15 @@ export function AppSidebar({
           >
             <TerminalIcon className="h-4 w-4" />
             <span className="rail-item__name">{t("nav.showcase")}</span>
+          </a>
+          <a
+            href={idToPath(DIAGNOSTICS_ID)}
+            className={`rail-item ${activeId === DIAGNOSTICS_ID ? "is-active" : ""}`}
+            onClick={inApp(() => onSelect(DIAGNOSTICS_ID))}
+            aria-current={activeId === DIAGNOSTICS_ID ? "page" : undefined}
+          >
+            <WrenchIcon className="h-4 w-4" />
+            <span className="rail-item__name">{t("nav.diagnostics")}</span>
           </a>
           <a href={idToPath(KIOSK_ID)} className="rail-item" title={t("sidebar.kioskTitle")}>
             <ExpandIcon className="h-4 w-4" />

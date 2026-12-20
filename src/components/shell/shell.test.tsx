@@ -348,7 +348,7 @@ describe("MobileTabBar sheet", () => {
     expect(props.onSelect).toHaveBeenCalledWith(TRAINING_ID);
   });
 
-  it("Stats opens Token totals, Fleet energy, Temps, Activity and Storage; Sparks lists Storage under Benchs & Tools; Showcase follows Prefill", () => {
+  it("Stats opens Token totals, Fleet energy, Temps, Activity, Storage and Diagnostics; Sparks lists Storage under Benchs & Tools; Showcase follows Prefill", () => {
     const onSelect = vi.fn();
     const { container } = render(
       <MobileTabBar sparks={[makeSpark("a")]} activeId={null} onSelect={onSelect} onAdd={() => {}} onOpenSettings={() => {}} />
@@ -357,7 +357,7 @@ describe("MobileTabBar sheet", () => {
     expect(tab("Search")).toBeUndefined();
     act(() => tab("Stats").click());
     let names = [...document.querySelectorAll(".sheet .rail-item__name")].map((n) => n.textContent);
-    expect(names).toEqual(["Token totals", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage"]);
+    expect(names).toEqual(["Token totals", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage", "Diagnostics"]);
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });

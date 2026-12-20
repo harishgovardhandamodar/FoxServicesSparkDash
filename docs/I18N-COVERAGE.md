@@ -6,6 +6,10 @@ The optional JSON training-report slice adds a `training` namespace and gated na
 
 **Snapshot baseline:** `main` at `7c2b9638b025cd39fb43f95c225de62980f130ee` on 2026-11-03. This is an inventory and update checklist, not a completion metric: passing tests or a successful build do not establish that a page is localized.
 
+## Diagnostics page
+
+The self-check page adds a standalone `diagnostics` namespace (plus `nav.diagnostics` shell labels) in English and Simplified Chinese. Headings, stat labels, collector domain names, finite status labels, state-file labels and empty/error feedback switch immediately. Unit names, file basenames, version/platform strings, raw collector error messages and the copied JSON payload remain data. Locale changes retain the loaded snapshot and do not request data again.
+
 ## API Keys follow-up (2026-11-11)
 
 Review [#372](https://github.com/foxservices/foxDash/pull/372) is pending upstream. The November 11 maintainer feedback accepts the localization structure and asks for the obsolete Overview build workaround to be removed.

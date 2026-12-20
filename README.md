@@ -1224,6 +1224,7 @@ foxDash/
 | DELETE | `/api/events` · `/api/fleet-energy` | Clear Activity or Fleet energy: everything, or only entries older than `?olderThanMs=` |
 | DELETE | `/api/llm-token-totals` | Reset Token totals (all Sparks, or one with `?sparkId=`) |
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
+| GET | `/api/diagnostics` | Self-check snapshot for the Diagnostics page: process/event-loop health, per-collector poll status, state-file sizes |
 | POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
 | GET · POST | `/api/model-prices` · `/api/model-prices/refresh` | Hosted-model price catalog for Cost compare; `POST` forces an upstream refresh when `MODEL_PRICES_FETCH=1` |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |
@@ -1570,6 +1571,10 @@ Choose a theme in **Settings → Appearance** (or the sun / moon button in the s
 
 Choice is stored in `localStorage` (the schedule flag under `foxdash-theme-schedule`); the sidebar button cycles through all five preferences and shows the theme Auto currently resolves to.
 
+### Diagnostics
+
+**Diagnostics** (`/diagnostics`) is the server self-check page: process uptime/memory and event-loop lag, each unit's collector domains with last success/poll ages, last poll duration and last error, the state files on disk with their sizes and modification times, and recent state-write failures recorded by the shared atomic-write helpers (in memory since server start; basenames and sanitized messages only). It refreshes every 15 seconds, keeps the last snapshot visible when a refresh fails, and **Copy JSON** copies the whole `GET /api/diagnostics` payload for bug reports. File entries expose only basenames, never host paths; collector error messages are shown verbatim as diagnostics.
+
 ---
 
 ## Security
@@ -1723,7 +1728,7 @@ Known API responses, health findings and activity summaries also carry optional 
 
 Heavy routes — Storage, Showcase, and the benchmark pages — are code-split with `React.lazy` in `src/lazyRoutes.ts` and each benchmark type loads its own chunk from `src/components/bench/benchLoaders.ts`; hovering or focusing those sidebar links prefetches the chunk. `npm run bundle:budget` enforces the gzip budgets in `scripts/bundle-size.mjs` (also run in CI), and `npm run bundle:analyze` prints the per-file breakdown.
 
-`src/i18n/index.ts` owns one i18next/react-i18next instance, initialized by `src/main.tsx` before React mounts. The `settings`, `language`, `shell`, `overview`, `spark`, `activity`, `statistics`, `devices`, `hardware`, `shareCards`, `toolMessages`, `tooleval`, `benchmarks`, `showcase`, `apiKeys`, `training`, `storage` and `serverMessages` catalogs are bundled eagerly. English JSON in `src/locales/en/` is the source of truth and fallback; `src/locales/zh-CN/` mirrors each page or namespace. Add future namespace imports and resources to this same loader.
+`src/i18n/index.ts` owns one i18next/react-i18next instance, initialized by `src/main.tsx` before React mounts. The `settings`, `language`, `shell`, `overview`, `spark`, `activity`, `statistics`, `devices`, `hardware`, `shareCards`, `toolMessages`, `tooleval`, `benchmarks`, `showcase`, `apiKeys`, `training`, `storage`, `diagnostics` and `serverMessages` catalogs are bundled eagerly. English JSON in `src/locales/en/` is the source of truth and fallback; `src/locales/zh-CN/` mirrors each page or namespace. Add future namespace imports and resources to this same loader.
 
 Use `const { t } = useTranslation("settings")` with static keys such as `t("dialog.save")`. Add the English entry first, then its translation. Use plain i18next interpolation (`"Hello, {{name}}"`) and ordinary plural keys (`items_one` / `items_other` with a numeric `count`); there is no ICU plugin or `intl-messageformat`. React escapes rendered text. Keep IDs, settings values and raw diagnostics separate from display text, and store stable message reasons rather than translated strings so feedback updates on language changes.
 

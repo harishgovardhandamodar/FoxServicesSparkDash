@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
 
-const SETTINGS_PATH =
+export const SETTINGS_PATH =
   process.env.SETTINGS_JSON_PATH || path.join(ROOT, "config", "settings.json");
 
 const DEFAULTS = Object.freeze({

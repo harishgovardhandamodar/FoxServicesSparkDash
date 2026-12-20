@@ -16,6 +16,8 @@ export const KIOSK_ID = "__kiosk__";
 export const API_KEYS_ID = "__apikeys__";
 /** Read-only JSON training progress; present only when the server capability is enabled. */
 export const TRAINING_ID = "__training__:json";
+/** Server self-check: process, collector polls and state files. */
+export const DIAGNOSTICS_ID = "__diagnostics__";
 /** Benchmark pages: the active id is this prefix + the benchmark type (decode, tool-eval, …). */
 export const BENCH_PREFIX = "__bench__:";
 /** LLM Servers: the list page, and a detail page per Spark via this prefix. */
@@ -45,6 +47,7 @@ const FIXED_PATHS: Record<string, string> = {
   [API_KEYS_ID]: "/api-keys",
   [LLM_SERVERS_ID]: "/llm",
   [TRAINING_ID]: "/training",
+  [DIAGNOSTICS_ID]: "/diagnostics",
 };
 
 export function benchId(type: string): string {
