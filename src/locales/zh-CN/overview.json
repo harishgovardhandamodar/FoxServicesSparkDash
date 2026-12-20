@@ -40,7 +40,11 @@
     "cameOnline": "现已在线：{{names}}",
     "wentOffline": "现已离线：{{names}}",
     "tokens": "今日 Token：{{delta}}",
-    "energy": "能耗（滚动 24 小时）：{{delta}} 千瓦时"
+    "energy": "能耗（滚动 24 小时）：{{delta}} 千瓦时",
+    "tokensTrend": "今日 Token：自上次访问 {{delta}}（对比前 24 小时 {{trend}}）",
+    "tokensTrendOnly": "Token（滚动 24 小时）：对比前 24 小时 {{trend}}",
+    "energyTrend": "能耗（滚动 24 小时）：自上次访问 {{delta}} 千瓦时（对比前 24 小时 {{trend}} 千瓦时）",
+    "energyTrendOnly": "能耗（滚动 24 小时）：对比前 24 小时 {{trend}} 千瓦时"
   },
   "report": {
     "button": "周报",

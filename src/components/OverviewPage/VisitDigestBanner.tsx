@@ -25,8 +25,24 @@ export function VisitDigestBanner({ digest, onDismiss }: { digest: VisitDigest; 
   if (digest.resolvedAlertLabels.length > 0) lines.push(t("digest.resolvedAlerts", { count: digest.resolvedAlertLabels.length, labels: digest.resolvedAlertLabels.join(", ") }));
   if (digest.cameOnline.length > 0) lines.push(t("digest.cameOnline", { names: digest.cameOnline.join(", ") }));
   if (digest.wentOffline.length > 0) lines.push(t("digest.wentOffline", { names: digest.wentOffline.join(", ") }));
-  if (digest.tokenDelta != null && digest.tokenDelta !== 0) lines.push(t("digest.tokens", { delta: signedTokens(digest.tokenDelta) }));
-  if (digest.energyDeltaKwh != null && Math.abs(digest.energyDeltaKwh) >= 0.01) lines.push(t("digest.energy", { delta: signedKwh(digest.energyDeltaKwh) }));
+  const tokenDelta = digest.tokenDelta;
+  const tokenTrend = digest.tokenTrendDelta;
+  if (tokenDelta != null && tokenDelta !== 0 && tokenTrend != null) {
+    lines.push(t("digest.tokensTrend", { delta: signedTokens(tokenDelta), trend: signedTokens(tokenTrend) }));
+  } else if (tokenDelta != null && tokenDelta !== 0) {
+    lines.push(t("digest.tokens", { delta: signedTokens(tokenDelta) }));
+  } else if (tokenTrend != null && tokenTrend !== 0) {
+    lines.push(t("digest.tokensTrendOnly", { trend: signedTokens(tokenTrend) }));
+  }
+  const energyDelta = digest.energyDeltaKwh;
+  const energyTrend = digest.energyTrendDeltaKwh;
+  if (energyDelta != null && Math.abs(energyDelta) >= 0.01 && energyTrend != null) {
+    lines.push(t("digest.energyTrend", { delta: signedKwh(energyDelta), trend: signedKwh(energyTrend) }));
+  } else if (energyDelta != null && Math.abs(energyDelta) >= 0.01) {
+    lines.push(t("digest.energy", { delta: signedKwh(energyDelta) }));
+  } else if (energyTrend != null && Math.abs(energyTrend) >= 0.01) {
+    lines.push(t("digest.energyTrendOnly", { trend: signedKwh(energyTrend) }));
+  }
 
   return (
     <section className="panel ov-digest" aria-labelledby="ov-digest-title">

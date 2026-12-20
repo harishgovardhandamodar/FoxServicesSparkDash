@@ -40,7 +40,11 @@
     "cameOnline": "Now online: {{names}}",
     "wentOffline": "Now offline: {{names}}",
     "tokens": "Tokens today: {{delta}}",
-    "energy": "Energy (rolling 24 h): {{delta}} kWh"
+    "energy": "Energy (rolling 24 h): {{delta}} kWh",
+    "tokensTrend": "Tokens today: {{delta}} since last visit ({{trend}} vs previous 24 h)",
+    "tokensTrendOnly": "Tokens (rolling 24 h): {{trend}} vs previous 24 h",
+    "energyTrend": "Energy (rolling 24 h): {{delta}} kWh since last visit ({{trend}} kWh vs previous 24 h)",
+    "energyTrendOnly": "Energy (rolling 24 h): {{trend}} kWh vs previous 24 h"
   },
   "report": {
     "button": "Weekly report",
