@@ -124,6 +124,7 @@ export function createModelPricesHandler(opts = {}) {
   let disk = null; // parsed disk fallback — served stale, never promoted to fresh
   let lastAttempt = 0; // ms timestamp of the last refresh attempt
   let inflight = null; // shared refresh promise
+  let lastError = null; // { message, at } of the last failed refresh
 
   const persist = (payload) => {
     try {
@@ -149,13 +150,14 @@ export function createModelPricesHandler(opts = {}) {
     if (models.length === 0) throw new Error("price source had no usable entries");
     const payload = { models, fetchedAt: at, source: LITELLM_PRICES_URL, stale: false };
     mem = { at, payload };
+    lastError = null;
     persist(payload);
     return payload;
   };
 
   const respond = (res, payload) => res.json({ ...payload, refreshEnabled: enabled });
 
-  return async (req, res) => {
+  const handler = async (req, res) => {
     const at = now();
     const forced = String(req?.method || "GET").toUpperCase() === "POST";
     if (forced && !enabled) {
@@ -177,6 +179,7 @@ export function createModelPricesHandler(opts = {}) {
         lastAttempt = at;
         inflight = refresh(at)
           .catch((error) => {
+            lastError = { message: String(error?.message || error), at: now() };
             log.warn?.(
               `[Fox-Dash] model price refresh failed (${error?.message || error}); serving cached prices`
             );
@@ -211,4 +214,33 @@ export function createModelPricesHandler(opts = {}) {
       error: "Could not fetch the model price catalog. Try again shortly.",
     });
   };
+
+  /** Catalog status for /api/data-sources (no network, no fetch side effects). */
+  handler.status = () => {
+    const payload = mem?.payload ?? loadDisk();
+    const fresh = Boolean(mem && now() - mem.at < ttlMs);
+    return {
+      refreshEnabled: enabled,
+      source: LITELLM_PRICES_URL,
+      fetchedAt: payload?.fetchedAt ?? null,
+      stale: payload ? !fresh : false,
+      models: Array.isArray(payload?.models) ? payload.models.length : 0,
+      lastError: lastError ? { ...lastError } : null,
+    };
+  };
+
+  /** Forget the cached catalog (memory + disk); the next read re-fetches or serves empty. */
+  handler.clearCache = () => {
+    const existed = (() => { try { return fs.existsSync(cachePath); } catch { return false; } })();
+    mem = null;
+    disk = null;
+    try {
+      fs.rmSync(cachePath, { force: true });
+    } catch {
+      /* best-effort */
+    }
+    return { removed: existed };
+  };
+
+  return handler;
 }

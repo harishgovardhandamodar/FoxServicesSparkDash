@@ -194,6 +194,10 @@ export class OpenCodeUsageTokenSource {
     this.state = this._loadState();
     this._inflight = false;
     this._lastErrorAt = 0;
+    this._lastPollAt = null;
+    this._lastSuccessAt = null;
+    this._lastImportAt = null;
+    this._lastError = null;
   }
 
   _loadState() {
@@ -234,18 +238,46 @@ export class OpenCodeUsageTokenSource {
     this._log(message);
   }
 
+  /** Import status for /api/data-sources: file, snapshot hash fingerprint, last outcomes. */
+  status() {
+    return {
+      configured: Boolean(this.csvPath),
+      fileName: this.csvPath ? path.basename(this.csvPath) : null,
+      hashPrefix: this.state.hash ? String(this.state.hash).slice(0, 12) : null,
+      lastPollAt: this._lastPollAt,
+      lastSuccessAt: this._lastSuccessAt,
+      lastImportAt: this._lastImportAt,
+      lastError: this._lastError ? { ...this._lastError } : null,
+    };
+  }
+
+  /** Forget the imported series + snapshot hash (next poll re-imports the CSV). */
+  clear() {
+    if (typeof this.ledger?.reset === "function") {
+      this.ledger.reset({ sparkId: OPENCODE_SOURCE_ID });
+    }
+    this.state.hash = null;
+    this._saveState();
+    this._lastImportAt = null;
+    return true;
+  }
+
   /** Read the configured CSV once; when its content changed, rebuild the series. */
   async poll() {
     if (!this.csvPath || this._inflight) return false;
     this._inflight = true;
+    this._lastPollAt = this.now();
     try {
       let text;
       try {
         text = this.readFile(this.csvPath);
       } catch (err) {
+        this._lastError = { message: `read failed: ${err?.message || err}`, at: this.now() };
         this._logError(`read failed: ${err?.message || err}`);
         return false;
       }
+      this._lastSuccessAt = this.now();
+      this._lastError = null;
       const hash = this.hash(String(text ?? ""));
       if (hash === this.state.hash) return false;
 
@@ -270,6 +302,7 @@ export class OpenCodeUsageTokenSource {
       this.state.hash = hash;
       this._saveState();
       this._lastErrorAt = 0;
+      this._lastImportAt = this.now();
       return true;
     } finally {
       this._inflight = false;

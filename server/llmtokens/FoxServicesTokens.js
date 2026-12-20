@@ -301,6 +301,8 @@ export class FoxServicesTokenSource {
     this.state = this._loadState();
     this._inflight = false;
     this._lastErrorAt = new Map();
+    /** url → { lastPollAt, lastSuccessAt, lastError } for /api/data-sources. */
+    this._pollStatus = new Map();
   }
 
   _loadState() {
@@ -367,10 +369,16 @@ export class FoxServicesTokenSource {
     let changed = false;
     try {
       for (const src of this.sources) {
+        const status = this._pollStatus.get(src.url) || { lastPollAt: null, lastSuccessAt: null, lastError: null };
+        status.lastPollAt = this.now();
+        this._pollStatus.set(src.url, status);
         try {
           if (await this._pollSource(src)) changed = true;
+          status.lastSuccessAt = this.now();
+          status.lastError = null;
           this._lastErrorAt.delete(src.url);
         } catch (err) {
+          status.lastError = { message: String(err?.message || err), at: this.now() };
           this._logErrorFor(src.url, err);
         }
       }
@@ -378,6 +386,42 @@ export class FoxServicesTokenSource {
     } finally {
       this._inflight = false;
     }
+  }
+
+  /** Per-gateway status for /api/data-sources: cursor + last poll outcome. */
+  status() {
+    return this.sources.map((src) => {
+      const st = this._pollStatus.get(src.url);
+      const saved = this.state.sources[src.url];
+      const cursor = Number(saved?.lastId);
+      return {
+        sourceId: src.sourceId,
+        label: src.label,
+        port: src.port,
+        cursor: Number.isFinite(cursor) ? cursor : null,
+        lastPollAt: st?.lastPollAt ?? null,
+        lastSuccessAt: st?.lastSuccessAt ?? null,
+        lastError: st?.lastError ? { ...st.lastError } : null,
+      };
+    });
+  }
+
+  /** Forget every imported series + cursor for these gateways (next poll re-imports). */
+  clear() {
+    let cleared = 0;
+    for (const src of this.sources) {
+      try {
+        this.ledger.reset({ sparkId: src.sourceId });
+        cleared += 1;
+      } catch {
+        /* keep clearing the remaining gateways */
+      }
+      delete this.state.sources[src.url];
+      const st = this._pollStatus.get(src.url);
+      if (st) st.lastError = null;
+    }
+    this._saveState();
+    return cleared;
   }
 
   async _pollSource(src) {

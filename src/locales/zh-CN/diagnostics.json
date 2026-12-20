@@ -85,5 +85,30 @@
     "metricsHistory": "指标历史",
     "alerts": "告警",
     "modelPrices": "模型价格目录"
+  },
+  "sources": {
+    "title": "数据源",
+    "sync": "立即同步",
+    "clear": "清除",
+    "confirmClear": "确认清除",
+    "cancel": "取消",
+    "configured": "已配置",
+    "notConfigured": "未配置",
+    "cursor": "游标",
+    "hash": "快照",
+    "lastSuccess": "最近成功同步",
+    "lastImport": "最近导入",
+    "lastPoll": "最近轮询",
+    "fetched": "目录获取时间",
+    "models": "{{count}} 个模型",
+    "stale": "已过期",
+    "refreshDisabled": "在线刷新已关闭 (MODEL_PRICES_FETCH)",
+    "syncFailed": "同步失败：{{error}}",
+    "clearFailed": "清除失败：{{error}}",
+    "foxServices": "Fox-services 网关",
+    "openCode": "OpenCode 使用量 CSV",
+    "litellm": "LiteLLM 价格目录",
+    "retention": "保留：Token 历史 {{hours}} 小时 / {{days}} 天；指标历史 {{tiers}}，另见下方状态文件。",
+    "noEntries": "尚未导入任何内容。"
   }
 }

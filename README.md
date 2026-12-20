@@ -1225,6 +1225,7 @@ foxDash/
 | DELETE | `/api/llm-token-totals` | Reset Token totals (all Sparks, or one with `?sparkId=`) |
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
 | GET | `/api/diagnostics` | Self-check snapshot for the Diagnostics page: process/event-loop health, per-collector poll status, state-file sizes |
+| GET · POST | `/api/data-sources` · `/api/data-sources/:id/sync|clear` | Import status (Fox-services cursors, OpenCode snapshot, LiteLLM catalog) + retention windows; sync/clear one source |
 | POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
 | GET · POST | `/api/model-prices` · `/api/model-prices/refresh` | Hosted-model price catalog for Cost compare; `POST` forces an upstream refresh when `MODEL_PRICES_FETCH=1` |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |
@@ -1575,7 +1576,7 @@ Choice is stored in `localStorage` (the schedule flag under `foxdash-theme-sched
 
 ### Diagnostics
 
-**Diagnostics** (`/diagnostics`) is the server self-check page: process uptime/memory and event-loop lag, each unit's collector domains with last success/poll ages, last poll duration and last error, the state files on disk with their sizes and modification times, and recent state-write failures recorded by the shared atomic-write helpers (in memory since server start; basenames and sanitized messages only). It refreshes every 15 seconds, keeps the last snapshot visible when a refresh fails, and **Copy JSON** copies the whole `GET /api/diagnostics` payload for bug reports. File entries expose only basenames, never host paths; collector error messages are shown verbatim as diagnostics.
+**Diagnostics** (`/diagnostics`) is the server self-check page: process uptime/memory and event-loop lag, each unit's collector domains with last success/poll ages, last poll duration and last error, the state files on disk with their sizes and modification times, and recent state-write failures recorded by the shared atomic-write helpers (in memory since server start; basenames and sanitized messages only). Its **Data sources** section shows the Fox-services import cursors, the OpenCode CSV snapshot fingerprint and last import, and the LiteLLM catalog's fetch age/count — each with **Sync now** and a two-step **Clear** (`POST /api/data-sources/:id/sync|clear`, mutations token-gated like the rest of the API) — plus the token/metrics retention windows. It refreshes every 15 seconds, keeps the last snapshot visible when a refresh fails, and **Copy JSON** copies the whole `GET /api/diagnostics` payload for bug reports. File entries expose only basenames, never host paths; collector error messages are shown verbatim as diagnostics.
 
 ---
 

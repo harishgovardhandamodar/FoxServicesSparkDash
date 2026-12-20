@@ -2,9 +2,15 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DiagnosticsPage } from "./DiagnosticsPage";
 import { fetchDiagnostics, type Diagnostics } from "../../api/diagnosticsClient";
+import { clearDataSource, fetchDataSources, syncDataSource, type DataSources } from "../../api/dataSourcesClient";
 import { flush, render } from "../../testing/render";
 
 vi.mock("../../api/diagnosticsClient", () => ({ fetchDiagnostics: vi.fn() }));
+vi.mock("../../api/dataSourcesClient", () => ({
+  fetchDataSources: vi.fn(),
+  syncDataSource: vi.fn(),
+  clearDataSource: vi.fn(),
+}));
 
 const now = Date.now();
 const FIXTURE: Diagnostics = {
@@ -54,12 +60,50 @@ const FIXTURE: Diagnostics = {
   writeFailures: [{ name: "settings.json", message: "EACCES: permission denied, open './x.tmp'", at: now - 1000 }],
 };
 
+const SOURCES: DataSources = {
+  generatedAt: now,
+  retention: {
+    tokenHistoryHours: 72,
+    tokenHistoryDays: 35,
+    metricsTiers: [
+      { stepMinutes: 1, retentionHours: 48 },
+      { stepMinutes: 15, retentionHours: 720 },
+    ],
+  },
+  sources: [
+    {
+      id: "fox-services",
+      configured: true,
+      entries: [
+        { key: "fox-services@gw.local", label: "Fox-services (gw.local:8123)", port: 8123, cursor: 41, lastPollAt: now - 1000, lastSuccessAt: now - 1000, lastError: null },
+      ],
+    },
+    {
+      id: "opencode",
+      configured: true,
+      entries: [
+        { key: "opencode-usage", label: "OpenCode usage", detail: "usage.csv", hashPrefix: "abc123abc123", lastPollAt: now - 2000, lastSuccessAt: now - 2000, lastImportAt: now - 86_400_000, lastError: null },
+      ],
+    },
+    {
+      id: "litellm",
+      configured: false,
+      entries: [
+        { key: "litellm-catalog", label: "LiteLLM catalog", fetchedAt: now - 7200_000, stale: true, models: 3, lastError: null },
+      ],
+    },
+  ],
+};
+
 const buttonByText = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text)!;
 
 describe("DiagnosticsPage", () => {
   beforeEach(() => {
     vi.mocked(fetchDiagnostics).mockReset().mockResolvedValue(FIXTURE);
+    vi.mocked(fetchDataSources).mockReset().mockResolvedValue(SOURCES);
+    vi.mocked(syncDataSource).mockReset().mockResolvedValue(SOURCES);
+    vi.mocked(clearDataSource).mockReset().mockResolvedValue(SOURCES);
   });
 
   afterEach(() => {
@@ -118,6 +162,44 @@ describe("DiagnosticsPage", () => {
     // The previous snapshot stays visible behind the banner.
     expect(container.textContent).toContain("Spark One");
     expect(container.textContent).toContain("ssh timed out");
+  });
+
+  it("shows data-source status with cursors, imports and retention", async () => {
+    const { container } = render(<DiagnosticsPage />);
+    await flush();
+
+    expect(container.textContent).toContain("Data sources");
+    expect(container.textContent).toContain("Retention: token history 72h / 35d; metrics history 1m/48h");
+    expect(container.textContent).toContain("Fox-services (gw.local:8123)");
+    expect(container.textContent).toContain("Cursor");
+    expect(container.textContent).toContain("41");
+    expect(container.textContent).toContain("abc123abc123");
+    expect(container.textContent).toContain("3 models");
+    expect(container.textContent).toContain("stale");
+    expect(container.textContent).toContain("Outbound refresh is off (MODEL_PRICES_FETCH)");
+  });
+
+  it("syncs a source and clears only after an explicit confirm", async () => {
+    const { container } = render(<DiagnosticsPage />);
+    await flush();
+
+    const buttons = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent?.trim() === label);
+    act(() => buttons("Sync now")[0].click());
+    await flush();
+    expect(syncDataSource).toHaveBeenCalledWith("fox-services");
+
+    act(() => buttons("Clear")[0].click());
+    await flush();
+    expect(clearDataSource).not.toHaveBeenCalled();
+
+    act(() => buttons("Cancel")[0].click());
+    await flush();
+    expect(clearDataSource).not.toHaveBeenCalled();
+
+    act(() => buttons("Clear")[0].click());
+    act(() => buttons("Confirm clear")[0].click());
+    await flush();
+    expect(clearDataSource).toHaveBeenCalledWith("fox-services");
   });
 
   it("shows an error state when the first load fails", async () => {

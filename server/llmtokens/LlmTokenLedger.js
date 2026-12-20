@@ -50,9 +50,9 @@ const FLUSH_MS = 30_000;
 const MAX_MODELS_PER_SERIES = 100;
 const MAX_SERIES = 200;
 /** Daily per-model buckets retained for range queries (covers "last month" + margin). */
-const MAX_DAILY_DAYS = 35;
+export const MAX_DAILY_DAYS = 35;
 /** Hourly per-model buckets (UTC hour keys) kept for the detailed token page's "last 24 h" view. */
-const MAX_HOURLY_HOURS = 72;
+export const MAX_HOURLY_HOURS = 72;
 /** Any per-sample delta above this is a counter anomaly, not real traffic. */
 const MAX_CREDITABLE_DELTA = 1e9;
 const UNKNOWN_MODEL = "unknown";

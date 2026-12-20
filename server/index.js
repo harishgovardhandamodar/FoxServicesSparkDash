@@ -103,6 +103,7 @@ import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
+import { registerDataSourcesRoute } from "./dataSources.js";
 import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
@@ -778,6 +779,11 @@ const modelPricesHandler = createModelPricesHandler();
 app.get("/api/model-prices", modelPricesHandler);
 // Manual refresh from the Cost compare page; same handler bypasses the TTL.
 app.post("/api/model-prices/refresh", modelPricesHandler);
+registerDataSourcesRoute(app, {
+  foxServices: foxServicesTokenRuntime.source,
+  openCode: openCodeUsageTokenRuntime.source,
+  modelPrices: modelPricesHandler,
+});
 registerAlertRoutes(app, alertsRuntime);
 
 // Never return SSH passwords in any response

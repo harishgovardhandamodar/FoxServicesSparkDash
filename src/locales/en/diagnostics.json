@@ -85,5 +85,30 @@
     "metricsHistory": "Metrics history",
     "alerts": "Alerts",
     "modelPrices": "Model price catalog"
+  },
+  "sources": {
+    "title": "Data sources",
+    "sync": "Sync now",
+    "clear": "Clear",
+    "confirmClear": "Confirm clear",
+    "cancel": "Cancel",
+    "configured": "configured",
+    "notConfigured": "not configured",
+    "cursor": "Cursor",
+    "hash": "Snapshot",
+    "lastSuccess": "Last successful sync",
+    "lastImport": "Last import",
+    "lastPoll": "Last poll",
+    "fetched": "Catalog fetched",
+    "models": "{{count}} models",
+    "stale": "stale",
+    "refreshDisabled": "Outbound refresh is off (MODEL_PRICES_FETCH)",
+    "syncFailed": "Sync failed: {{error}}",
+    "clearFailed": "Clear failed: {{error}}",
+    "foxServices": "Fox-services gateways",
+    "openCode": "OpenCode usage CSV",
+    "litellm": "LiteLLM price catalog",
+    "retention": "Retention: token history {{hours}}h / {{days}}d; metrics history {{tiers}} plus the state files below.",
+    "noEntries": "Nothing imported yet."
   }
 }

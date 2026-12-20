@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchDiagnostics, type Diagnostics } from "../../api/diagnosticsClient";
+import { clearDataSource, fetchDataSources, syncDataSource, type DataSources } from "../../api/dataSourcesClient";
 import { PanelState } from "../ui/PanelState";
 import { Tag } from "../ui/Tag";
 import { formatBytes } from "../../shared/formatBytes";
@@ -93,6 +94,10 @@ export function DiagnosticsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState<"ok" | "fail" | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [sources, setSources] = useState<DataSources | null>(null);
+  const [busySource, setBusySource] = useState<string | null>(null);
+  const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
 
   const load = useCallback(async () => {
@@ -107,6 +112,12 @@ export function DiagnosticsPage() {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRefreshing(false);
+    }
+    // Data-source status refreshes on the same cadence but never blocks the snapshot above.
+    try {
+      setSources(await fetchDataSources());
+    } catch {
+      /* keep the last source status */
     }
   }, []);
 
@@ -127,6 +138,28 @@ export function DiagnosticsPage() {
     window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopied(null), 2000);
   };
+
+  const actOnSource = async (id: string, kind: "sync" | "clear") => {
+    setBusySource(id);
+    setSourcesError(null);
+    try {
+      const next = kind === "sync" ? await syncDataSource(id) : await clearDataSource(id);
+      setSources(next);
+      setConfirmClearId(null);
+      setNow(Date.now());
+    } catch (e) {
+      setSourcesError(
+        t(kind === "sync" ? "sources.syncFailed" : "sources.clearFailed", {
+          error: e instanceof Error ? e.message : String(e),
+        })
+      );
+    } finally {
+      setBusySource(null);
+    }
+  };
+
+  const sourceTitle = (id: string) =>
+    id === "fox-services" ? t("sources.foxServices") : id === "opencode" ? t("sources.openCode") : t("sources.litellm");
 
   const statusLabel = (status: string) =>
     status === "ok" ? t("collectors.statusOk") : status === "error" ? t("collectors.statusError") : t("collectors.statusUnknown");
@@ -282,6 +315,137 @@ export function DiagnosticsPage() {
               </section>
             ))
           )}
+
+          {sources ? (
+            <section className="panel tk-card" aria-labelledby="diag-sources-title">
+              <h2 id="diag-sources-title" className="tk-card__title">
+                {t("sources.title")}
+              </h2>
+              <p className="tk-card__sub">
+                {t("sources.retention", {
+                  hours: sources.retention.tokenHistoryHours,
+                  days: sources.retention.tokenHistoryDays,
+                  tiers: sources.retention.metricsTiers.map((tier) => `${tier.stepMinutes}m/${tier.retentionHours}h`).join(" · "),
+                })}
+              </p>
+              {sourcesError ? (
+                <p className="diag-error" role="alert">
+                  {sourcesError}
+                </p>
+              ) : null}
+              {sources.sources.map((source) => (
+                <div key={source.id} className="diag-source">
+                  <div className="tk-card__head">
+                    <div>
+                      <h3 className="tk-card__title">{sourceTitle(source.id)}</h3>
+                      <span className="diag-source__state">
+                        <Tag tone={source.configured ? "good" : "neutral"}>
+                          {source.configured ? t("sources.configured") : t("sources.notConfigured")}
+                        </Tag>
+                      </span>
+                    </div>
+                    <div className="diag-source__actions">
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        disabled={busySource === source.id}
+                        onClick={() => void actOnSource(source.id, "sync")}
+                      >
+                        {t("sources.sync")}
+                      </button>
+                      {confirmClearId === source.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn--sm diag-danger"
+                            disabled={busySource === source.id}
+                            onClick={() => void actOnSource(source.id, "clear")}
+                          >
+                            {t("sources.confirmClear")}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--ghost"
+                            disabled={busySource === source.id}
+                            onClick={() => setConfirmClearId(null)}
+                          >
+                            {t("sources.cancel")}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn--sm btn--ghost"
+                          disabled={busySource === source.id}
+                          onClick={() => setConfirmClearId(source.id)}
+                        >
+                          {t("sources.clear")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {source.entries.length === 0 ? (
+                    <p className="tk-card__sub">{t("sources.noEntries")}</p>
+                  ) : (
+                    <ul className="diag-source__entries">
+                      {source.entries.map((entry) => (
+                        <li key={entry.key}>
+                          <span className="mono">{entry.label}</span>
+                          {entry.detail ? <span className="diag-filename"> · {entry.detail}</span> : null}
+                          {entry.cursor != null ? (
+                            <span>
+                              {" · "}
+                              {t("sources.cursor")}: <span className="mono">{entry.cursor}</span>
+                            </span>
+                          ) : null}
+                          {entry.hashPrefix ? (
+                            <span>
+                              {" · "}
+                              {t("sources.hash")}: <span className="mono">{entry.hashPrefix}</span>
+                            </span>
+                          ) : null}
+                          {entry.fetchedAt != null ? (
+                            <span>
+                              {" · "}
+                              {t("sources.fetched")}: <span className="mono">{ageText(t, entry.fetchedAt, now)}</span>
+                            </span>
+                          ) : null}
+                          {entry.models != null ? <span> · {t("sources.models", { count: entry.models })}</span> : null}
+                          {entry.stale ? <span className="diag-error"> · {t("sources.stale")}</span> : null}
+                          {entry.lastImportAt != null ? (
+                            <span>
+                              {" · "}
+                              {t("sources.lastImport")}: <span className="mono">{ageText(t, entry.lastImportAt, now)}</span>
+                            </span>
+                          ) : null}
+                          {entry.lastSuccessAt != null ? (
+                            <span>
+                              {" · "}
+                              {t("sources.lastSuccess")}: <span className="mono">{ageText(t, entry.lastSuccessAt, now)}</span>
+                            </span>
+                          ) : entry.lastPollAt != null ? (
+                            <span>
+                              {" · "}
+                              {t("sources.lastPoll")}: <span className="mono">{ageText(t, entry.lastPollAt, now)}</span>
+                            </span>
+                          ) : null}
+                          {entry.lastError ? (
+                            <span className="diag-error">
+                              {" · "}
+                              {entry.lastError.message} <span className="mono diag-err-when">{ageText(t, entry.lastError.at, now)}</span>
+                            </span>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {source.id === "litellm" && !source.configured ? (
+                    <p className="tk-card__sub diag-error">{t("sources.refreshDisabled")}</p>
+                  ) : null}
+                </div>
+              ))}
+            </section>
+          ) : null}
 
           <section className="panel tk-card" aria-labelledby="diag-files-title">
             <h2 id="diag-files-title" className="tk-card__title">
