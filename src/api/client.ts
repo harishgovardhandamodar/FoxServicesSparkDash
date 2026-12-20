@@ -901,6 +901,27 @@ export function clearSparkMaintenance(id: string): Promise<{ id: string; mainten
   return apiFetch(`/api/sparks/${encodeURIComponent(id)}/maintenance`, { method: "DELETE" });
 }
 
+export interface QuickTestResult {
+  content: string;
+  modelId: string;
+  port: number;
+  via: string;
+  latencyMs: number;
+  finishReason: string | null;
+  usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+}
+
+/** One chat completion against a Spark's LLM port (direct or SSH-tunnelled by the server). */
+export function quickTestLlm(
+  id: string,
+  body: { port?: number; modelId?: string; prompt: string; system?: string; maxTokens?: number; temperature?: number }
+): Promise<QuickTestResult> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/llm/quick-test`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Send a Wake-on-LAN magic packet to a single Spark. */
 export function wakeSpark(id: string): Promise<PowerResult> {
   return apiFetch(`/api/sparks/${id}/wake`, { method: "POST" });

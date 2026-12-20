@@ -1115,6 +1115,95 @@ app.post("/api/sparks/:id/runtime-control/:action", async (req, res) => {
   }
 });
 
+// Quick LLM test: one chat completion against a configured port's OpenAI-
+// compatible endpoint (reached directly or over the usual SSH tunnel).
+app.post("/api/sparks/:id/llm/quick-test", async (req, res) => {
+  if (!allowDestructive(principalKey(req)) || !allowGlobalDestructive(clientKey(req))) {
+    return rejectLimited(res, "Too many quick-test requests; try again shortly");
+  }
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  const body = req.body || {};
+  const configuredPorts = Array.isArray(spark.llmPorts) && spark.llmPorts.length ? spark.llmPorts : [spark.llmPort].filter(Boolean);
+  const port = body.port != null ? Number(body.port) : configuredPorts[0];
+  if (!Number.isInteger(port) || !configuredPorts.includes(port)) {
+    return res.status(400).json({ error: "port is not configured for this Spark" });
+  }
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt) return res.status(400).json({ error: "prompt is required" });
+  if (prompt.length > 4000) return res.status(400).json({ error: "prompt is too long (max 4000 characters)" });
+  const system = typeof body.system === "string" ? body.system.trim().slice(0, 1000) : "";
+  const maxTokens = Number.isFinite(Number(body.maxTokens)) ? Math.min(2048, Math.max(1, Math.round(Number(body.maxTokens)))) : 256;
+  const temperature = Number.isFinite(Number(body.temperature)) ? Math.min(2, Math.max(0, Number(body.temperature))) : 0.7;
+  const apiKey = resolveLlmApiKey(spark, port);
+
+  let target = null;
+  const startedAt = Date.now();
+  try {
+    target = await resolveLlmHttpTarget(spark, port, { apiKey });
+    const base = `http://${target.host}:${target.port}`;
+    const headers = { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
+    const call = async (url, init) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60_000);
+      timer.unref?.();
+      try {
+        return await fetch(url, { ...init, headers, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let modelId = typeof body.modelId === "string" ? body.modelId.trim() : "";
+    if (!modelId) {
+      const modelsRes = await call(`${base}/v1/models`, { method: "GET" });
+      if (!modelsRes.ok) throw new Error(`Model list request failed (HTTP ${modelsRes.status})`);
+      const models = await modelsRes.json().catch(() => null);
+      modelId = models?.data?.[0]?.id || "";
+      if (!modelId) return res.status(400).json({ error: "No model is served on this port" });
+    }
+
+    const completionRes = await call(`${base}/v1/chat/completions`, {
+      method: "POST",
+      body: JSON.stringify({
+        model: modelId,
+        messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
+        max_tokens: maxTokens,
+        temperature,
+        stream: false,
+      }),
+    });
+    const payload = await completionRes.json().catch(() => null);
+    if (!completionRes.ok) {
+      const detail = payload?.error?.message || payload?.error || `HTTP ${completionRes.status}`;
+      return res.status(502).json({ error: `Model endpoint returned ${String(detail).slice(0, 300)}` });
+    }
+    const rawContent = payload?.choices?.[0]?.message?.content;
+    const content = Array.isArray(rawContent)
+      ? rawContent.map((part) => (typeof part?.text === "string" ? part.text : "")).join("")
+      : typeof rawContent === "string"
+        ? rawContent
+        : "";
+    return res.json({
+      content,
+      modelId,
+      port,
+      via: target.via,
+      latencyMs: Date.now() - startedAt,
+      finishReason: payload?.choices?.[0]?.finish_reason ?? null,
+      usage: payload?.usage ?? null,
+    });
+  } catch (err) {
+    return res.status(502).json({ error: String(err?.message || err).slice(0, 300) });
+  } finally {
+    try {
+      target?.close?.();
+    } catch {
+      /* ignore */
+    }
+  }
+});
+
 // Test SSH + LLM connectivity for a registered Spark.
 // Optional body.ssh.password is ALWAYS saved (even if the host is down).
 app.post("/api/sparks/:id/test", async (req, res) => {

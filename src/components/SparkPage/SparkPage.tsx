@@ -17,6 +17,7 @@ import { NetworkPanel } from "./NetworkPanel";
 import { TailscalePanel } from "./TailscalePanel";
 import { AtticPanel } from "./AtticPanel";
 import { LlmPanel } from "./LlmPanel";
+import { QuickTestPanel } from "./QuickTestPanel";
 import { ComfyPanel } from "./ComfyPanel";
 import { RuntimesPanel } from "../ui/RuntimeChips";
 import { LlmModelsPanel } from "./LlmModelsPanel";
@@ -384,6 +385,11 @@ export function SparkPage({
                   {renderLlmPanel(port, j + 1)}
                 </Item>
               ))}
+            {view === "all" && showSvc && llmOn && primaryPort != null && (
+              <Item order={25}>
+                <QuickTestPanel spark={spark} />
+              </Item>
+            )}
             {view === "all" && showSvc && addPort && <Item order={30}>{addPort}</Item>}
             {spark.kind === "nas" && metrics.nas?.ups && (
               <Item order={6}>
