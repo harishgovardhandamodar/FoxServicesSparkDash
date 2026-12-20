@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { labelIndexes, niceScale } from "./chartScale";
 import { useElementWidth } from "./useElementWidth";
 import "../../styles/charts.css";
@@ -78,6 +78,15 @@ export function StackedBarChart({
 }: StackedBarChartProps) {
   const [ref, width] = useElementWidth();
   const [hover, setHover] = useState<number | null>(null);
+  // Roving tabindex: one bucket is tabbable; arrows/Home/End move within the chart.
+  const [focusIdx, setFocusIdx] = useState(0);
+  const slotRefs = useRef<Array<SVGRectElement | null>>([]);
+  const focusBucket = (i: number) => {
+    const clamped = Math.max(0, Math.min(i, buckets.length - 1));
+    setFocusIdx(clamped);
+    setHover(clamped);
+    slotRefs.current[clamped]?.focus();
+  };
 
   const totals = useMemo(
     () => buckets.map((b) => series.reduce((sum, s) => sum + (b.values[s.id] || 0), 0)),
@@ -133,28 +142,45 @@ export function StackedBarChart({
             <g key={b.key}>
               {/* wide invisible hit area so thin bars are easy to hover */}
               <rect
+                ref={(el) => {
+                  slotRefs.current[i] = el;
+                }}
                 x={PAD.l + slot * i}
                 y={PAD.t}
                 width={slot}
                 height={ih}
                 fill="transparent"
-                tabIndex={0}
+                tabIndex={i === Math.min(focusIdx, buckets.length - 1) ? 0 : -1}
                 aria-label={`${b.title}: ${format(totals[i])}${unit ? ` ${unit}` : ""}`}
                 style={onBucketClick ? { cursor: "pointer" } : undefined}
                 onMouseEnter={() => setHover(i)}
-                onFocus={() => setHover(i)}
+                onFocus={() => {
+                  setHover(i);
+                  setFocusIdx(i);
+                }}
                 onBlur={() => setHover(null)}
                 onClick={onBucketClick ? () => onBucketClick(b) : undefined}
-                onKeyDown={
-                  onBucketClick
-                    ? (e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          onBucketClick(b);
-                        }
-                      }
-                    : undefined
-                }
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    focusBucket(i + 1);
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    focusBucket(i - 1);
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    focusBucket(0);
+                  } else if (e.key === "End") {
+                    e.preventDefault();
+                    focusBucket(buckets.length - 1);
+                  } else if (e.key === "Escape") {
+                    setHover(null);
+                    slotRefs.current[i]?.blur();
+                  } else if (onBucketClick && (e.key === "Enter" || e.key === " ")) {
+                    e.preventDefault();
+                    onBucketClick(b);
+                  }
+                }}
               />
               {hover === i ? <rect x={PAD.l + slot * i} y={PAD.t} width={slot} height={ih} className="chart__hover" pointerEvents="none" /> : null}
               {series.map((s) => {
@@ -200,6 +226,36 @@ export function StackedBarChart({
           </g>
         ) : null}
       </svg>
+      {hasData ? (
+        <table className="sr-only">
+          <caption>{ariaLabel}</caption>
+          <thead>
+            <tr>
+              <th scope="col" aria-hidden="true" />
+              {series.map((s) => (
+                <th key={s.id} scope="col">
+                  {s.label}
+                </th>
+              ))}
+              <th scope="col">{totalLabel}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {buckets.map((b, i) => (
+              <tr key={b.key}>
+                <th scope="row">{b.title}</th>
+                {series.map((s) => (
+                  <td key={s.id}>{format(b.values[s.id] || 0)}</td>
+                ))}
+                <td>
+                  {format(totals[i])}
+                  {unit ? ` ${unit}` : ""}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
       {!hasData ? <p className="chart__empty">{empty}</p> : null}
       {hovered && hover != null ? (
         <div
