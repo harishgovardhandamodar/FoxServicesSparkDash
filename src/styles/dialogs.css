@@ -1843,6 +1843,21 @@
 .set-token__state.is-set i {
   background: var(--color-success);
 }
+.set-backup-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  font-size: 12.5px;
+  color: var(--color-muted-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-backup-preview p {
+  margin: 0;
+}
 
 /* Fleet-wide GPU clock cap (Settings). */
 .set-fleetcap {

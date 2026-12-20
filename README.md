@@ -1228,6 +1228,7 @@ foxDash/
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
 | GET | `/api/diagnostics` | Self-check snapshot for the Diagnostics page: process/event-loop health, per-collector poll status, state-file sizes |
 | GET · POST | `/api/data-sources` · `/api/data-sources/:id/sync|clear` | Import status (Fox-services cursors, OpenCode snapshot, LiteLLM catalog) + retention windows; sync/clear one source |
+| GET · POST | `/api/config/export` · `/api/config/import/preview` · `/api/config/import` | Redacted configuration bundle (settings, public unit configs, alert rules; never secrets) and validated import with preview |
 | POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
 | GET · POST | `/api/model-prices` · `/api/model-prices/refresh` | Hosted-model price catalog for Cost compare; `POST` forces an upstream refresh when `MODEL_PRICES_FETCH=1` |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |

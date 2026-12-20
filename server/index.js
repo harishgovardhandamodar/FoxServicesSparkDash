@@ -107,6 +107,7 @@ import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
 import { registerPreferencesRoute } from "./preferences.js";
+import { registerConfigBackupRoute } from "./configBackup.js";
 import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, SPARKS_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
@@ -799,6 +800,17 @@ app.get("/api/model-prices", modelPricesHandler);
 app.post("/api/model-prices/refresh", modelPricesHandler);
 registerPreferencesRoute(app, {
   filePath: path.join(path.dirname(SPARKS_JSON_PATH), "browser-prefs.json"),
+});
+registerConfigBackupRoute(app, {
+  registry,
+  getSettings,
+  updateSettings,
+  alertsRuntime,
+  onSettingsApplied: (newSettings) => {
+    for (const monitor of monitors.values()) monitor.setPollInterval(newSettings.pollIntervalMs);
+    restartBroadcast();
+    mqttPublisher.applySettings();
+  },
 });
 registerDataSourcesRoute(app, {
   foxServices: foxServicesTokenRuntime.source,

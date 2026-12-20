@@ -15,6 +15,8 @@ import {
   type HourCyclePreference,
 } from "../shared/dateFormat";
 import { reloadPage } from "../shared/reloadPage";
+import { downloadText, fileStamp } from "../shared/download";
+import { applyConfigImport, fetchConfigExport, previewConfigImport, type ConfigImportSummary } from "../api/configBackupClient";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
 import { getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, requestTokenPrompt, type AuthRole } from "../api/authToken";
@@ -159,6 +161,11 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const [themeSchedule, setThemeSchedule] = useState<boolean>(readThemeSchedule);
   const [hourCycle, setHourCycle] = useState<HourCyclePreference>(readHourCyclePreference);
   const [tokenSet, setTokenSet] = useState(() => hasCredential());
+  const [backupPreview, setBackupPreview] = useState<ConfigImportSummary | null>(null);
+  const [backupBundle, setBackupBundle] = useState<unknown>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupFileRef = useRef<HTMLInputElement | null>(null);
   const [role, setRole] = useState<AuthRole | null>(() => getRole());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
@@ -300,6 +307,53 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const pickTheme = (next: ThemePreference) => {
     setTheme(next);
     applyTheme(next, themeSchedule);
+  };
+
+  const downloadBackup = async () => {
+    setBackupError(null);
+    try {
+      const bundle = await fetchConfigExport();
+      downloadText(`foxdash-config-${fileStamp()}.json`, JSON.stringify(bundle, null, 2), "application/json;charset=utf-8");
+    } catch (e) {
+      setBackupError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const onBackupFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBackupError(null);
+    setBackupPreview(null);
+    setBackupBundle(null);
+    let bundle: unknown;
+    try {
+      bundle = JSON.parse(await file.text());
+    } catch {
+      setBackupError(t("configBackup.invalidFile"));
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const { summary } = await previewConfigImport(bundle);
+      setBackupBundle(bundle);
+      setBackupPreview(summary);
+    } catch (e) {
+      setBackupError(t("configBackup.previewFailed", { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!backupBundle) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      await applyConfigImport(backupBundle);
+      reloadPage();
+    } catch (e) {
+      setBackupError(t("configBackup.applyFailed", { error: e instanceof Error ? e.message : String(e) }));
+      setBackupBusy(false);
+    }
   };
 
   const pickHourCycle = (next: HourCyclePreference) => {
@@ -818,6 +872,59 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 </button>
               ) : null}
             </div>
+          </SettingRow>
+
+          <SettingRow title={t("configBackup.title")} help={t("configBackup.help")} stack>
+            <div className="set-token">
+              <button type="button" className="btn btn--sm" onClick={() => void downloadBackup()}>
+                {t("configBackup.download")}
+              </button>
+              <input
+                ref={backupFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                aria-label={t("configBackup.import")}
+                onChange={(e) => {
+                  void onBackupFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button type="button" className="btn btn--sm btn--ghost" disabled={backupBusy} onClick={() => backupFileRef.current?.click()}>
+                {t("configBackup.import")}
+              </button>
+            </div>
+            {backupError ? (
+              <p className="field-hint is-warn" role="alert">
+                {backupError}
+              </p>
+            ) : null}
+            {backupPreview ? (
+              <div className="set-backup-preview" role="status">
+                <b>{t("configBackup.previewTitle")}</b>
+                {backupPreview.sparksAdd.length > 0 ? <p>{t("configBackup.sparksAdd", { names: backupPreview.sparksAdd.join(", ") })}</p> : null}
+                {backupPreview.sparksUpdate.length > 0 ? <p>{t("configBackup.sparksUpdate", { names: backupPreview.sparksUpdate.join(", ") })}</p> : null}
+                <p>{t("configBackup.settingsKeys", { count: backupPreview.settingsKeys })}</p>
+                {backupPreview.alertRules > 0 ? <p>{t("configBackup.alertRules", { count: backupPreview.alertRules })}</p> : null}
+                {backupPreview.alertChannelsSkipped > 0 ? <p>{t("configBackup.channelsSkipped", { count: backupPreview.alertChannelsSkipped })}</p> : null}
+                <div className="set-token">
+                  <button type="button" className="btn btn--sm btn--primary" disabled={backupBusy} onClick={() => void confirmImport()}>
+                    {t("configBackup.confirm")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    disabled={backupBusy}
+                    onClick={() => {
+                      setBackupPreview(null);
+                      setBackupBundle(null);
+                    }}
+                  >
+                    {t("configBackup.cancel")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </SettingRow>
 
           <div className="settings-links">
