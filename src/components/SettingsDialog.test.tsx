@@ -132,6 +132,26 @@ describe("SettingsDialog fleet GPU clock and Save", () => {
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
+  it("applies the time-format preference instantly and stores it locally", async () => {
+    localStorage.removeItem("foxdash-hour-cycle");
+    const { container } = render(<SettingsDialog open onClose={vi.fn()} onSaved={vi.fn()} />);
+    await settle();
+
+    const option = (label: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time format"] button')].find((b) => b.textContent?.trim() === label)!;
+    expect(option("24-hour").getAttribute("aria-checked")).toBe("true");
+
+    option("12-hour").click();
+    await settle();
+    expect(localStorage.getItem("foxdash-hour-cycle")).toBe("h12");
+    expect(option("12-hour").getAttribute("aria-checked")).toBe("true");
+
+    option("Auto").click();
+    await settle();
+    expect(localStorage.getItem("foxdash-hour-cycle")).toBe("auto");
+    expect(option("Auto").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("enables Save for a cap pick alone, and saves nothing while the fleet refuses it", async () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();

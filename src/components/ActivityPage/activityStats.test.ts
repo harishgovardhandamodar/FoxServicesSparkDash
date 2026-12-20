@@ -166,6 +166,16 @@ describe("local days", () => {
     expect(formatClock(Date.UTC(2026, 9, 7, 4, 5), NY)).toBe("00:05");
     expect(formatStamp(NOW, TOKYO)).toBe("2026-10-08 00:00:00");
   });
+  it("follows the stored 12-hour preference", () => {
+    localStorage.setItem("foxdash-hour-cycle", "h12");
+    try {
+      expect(formatClock(NOW, NY)).toBe("11:00 AM");
+      expect(formatStamp(NOW, TOKYO)).toBe("2026-10-08 12:00:00 AM");
+    } finally {
+      localStorage.removeItem("foxdash-hour-cycle");
+    }
+    expect(formatClock(NOW, NY)).toBe("11:00");
+  });
   it("groups by local day in first-seen order", () => {
     const events = [
       ev({ id: 4, ts: NOW }),

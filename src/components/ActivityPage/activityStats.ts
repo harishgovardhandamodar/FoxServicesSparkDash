@@ -1,5 +1,6 @@
 import type { ActivityEvent } from "../../api/types";
 import { configuredTimeZone } from "../../shared/timeZone";
+import { resolveHourCycle } from "../../shared/dateFormat";
 
 /** Pure logic for the Activity page: categories, labels, filtering, counts, day grouping, export. */
 
@@ -205,7 +206,7 @@ const dtfCache = new Map<string, Intl.DateTimeFormat>();
 function dtf(key: string, tz: string | undefined, opts: Intl.DateTimeFormatOptions, locale = "en-US"): Intl.DateTimeFormat {
   // No explicit zone: the Settings time zone, else the browser's.
   const zone = tz ?? configuredTimeZone() ?? undefined;
-  const k = `${key}|${zone ?? ""}|${locale}`;
+  const k = `${key}|${zone ?? ""}|${locale}|${opts.hourCycle ?? ""}`;
   let f = dtfCache.get(k);
   if (!f) {
     f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: zone });
@@ -262,16 +263,18 @@ export function dayLabel(key: string, now: number = Date.now(), tz?: string, cop
   return formatDayKey(key, sameYear ? { weekday: "long", month: "short", day: "numeric" } : { weekday: "long", month: "short", day: "numeric", year: "numeric" }, locale);
 }
 
-/** "14:05" 24-hour local time. */
+/** "14:05" (or "2:05 PM" with a 12-hour preference) in `tz` / the Settings zone. */
 export function formatClock(ts: number, tz?: string): string {
-  return dtf("clock", tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ts));
+  return dtf("clock", tz, { hour: "2-digit", minute: "2-digit", hourCycle: resolveHourCycle() }).format(new Date(ts));
 }
 
-/** "2026-10-07 14:05:09" in `tz`. */
+/** "2026-10-07 14:05:09" in `tz` (12-hour preference appends AM/PM). */
 export function formatStamp(ts: number, tz?: string): string {
-  const parts = dtf("stamp", tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts));
+  const cycle = resolveHourCycle();
+  const parts = dtf("stamp", tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: cycle }).formatToParts(new Date(ts));
   const g = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
-  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}`;
+  const dayPeriod = cycle === "h12" ? parts.find((p) => p.type === "dayPeriod")?.value : undefined;
+  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}${dayPeriod ? ` ${dayPeriod}` : ""}`;
 }
 
 export interface DayGroup {

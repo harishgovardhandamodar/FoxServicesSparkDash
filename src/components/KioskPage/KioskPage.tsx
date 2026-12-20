@@ -14,6 +14,7 @@ import { makeHeadResolver } from "../../shared/sparkHead";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { activeTimeZone, setConfiguredTimeZone } from "../../shared/timeZone";
 import { readThemeSchedule, resolveTheme } from "../../shared/theme";
+import { formatClockTime } from "../../shared/dateFormat";
 import { vramContextFor, type VramBreakdownContext } from "../../shared/vramBreakdown";
 import { computeFleetTotals } from "../OverviewPage/fleetStats";
 import { BoltIcon } from "../ui/icons";
@@ -430,7 +431,7 @@ export function KioskPage() {
   const staleAfterMs = Math.max(10_000, 3 * (refreshInterval ?? 2_000));
   const stale = lastValidSnapshotAt != null && now.getTime() - lastValidSnapshotAt > staleAfterMs;
   const tz = activeTimeZone();
-  const clock = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const clock = formatClockTime(now, { hour: "numeric", minute: "2-digit", timeZone: tz });
   const date = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: tz });
 
   return (
@@ -461,7 +462,7 @@ export function KioskPage() {
           {!connected || stale ? (
             <div className="kiosk-clock__stale">
               {lastValidSnapshotAt
-                ? t("kiosk.stale", { time: new Date(lastValidSnapshotAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: tz }) })
+                ? t("kiosk.stale", { time: formatClockTime(lastValidSnapshotAt, { hour: "numeric", minute: "2-digit", timeZone: tz }) })
                 : t("kiosk.connecting")}
             </div>
           ) : null}

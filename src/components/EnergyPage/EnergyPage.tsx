@@ -1,5 +1,6 @@
 import { RestartButton } from "../ui/RestartButton";
 import { activeTimeZone } from "../../shared/timeZone";
+import { formatClockTime } from "../../shared/dateFormat";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -284,7 +285,7 @@ export function EnergyPage({
             {metered ? t("energy.subtitleMetered", { meter: meterLabel }) : t("energy.subtitle")}
             {history ? (
               <span className="mono en-updated">
-                {" "}{t("energy.updated", { time: new Date(history.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: activeTimeZone() }) })}
+                {" "}{t("energy.updated", { time: formatClockTime(history.generatedAt, { hour: "2-digit", minute: "2-digit", timeZone: activeTimeZone() }) })}
                 <MeterChips status={meterStatus} nameOf={nameOf} />
               </span>
             ) : null}

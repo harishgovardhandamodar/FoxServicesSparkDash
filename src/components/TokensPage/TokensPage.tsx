@@ -8,6 +8,7 @@ import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
+import { resolveHourCycle, useHourCyclePreference } from "../../shared/dateFormat";
 import { csvFilename, downloadCsv } from "../../shared/download";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { EndpointTable, ModelTable } from "./TokenTables";
@@ -82,6 +83,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const [error, setError] = useState<LoadError | null>(null);
   const [tick, setTick] = useState(0);
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
+  const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
 
   const toggleIncludeOpenCode = useCallback((checked: boolean) => {
     setIncludeOpenCode(checked);
@@ -184,11 +186,11 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
             totals: view.totals,
             firstKey: view.w.firstKey,
             sparkName,
-            formatBucketTitle: (key, unit, offsetMin) => bucketTitle(key, unit, offsetMin, i18n.language),
+            formatBucketTitle: (key, unit, offsetMin) => bucketTitle(key, unit, offsetMin, i18n.language, hourCycle),
             labels: tokenInsightLabels(t, view.w.spec, view.summary),
           })
         : [],
-    [view, sparkName, t, i18n.language]
+    [view, sparkName, t, i18n.language, hourCycle]
   );
 
   const copyCsv = async () => {
@@ -235,8 +237,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   }));
   const buckets: BarBucket[] = (grouped?.buckets ?? []).map((b) => ({
     key: b.key,
-    label: bucketLabel(b.key, spec.unit, undefined, i18n.language),
-    title: bucketTitle(b.key, spec.unit, undefined, i18n.language),
+    label: bucketLabel(b.key, spec.unit, undefined, i18n.language, hourCycle),
+    title: bucketTitle(b.key, spec.unit, undefined, i18n.language, hourCycle),
     values: b.values,
   }));
   const chartEmpty =
@@ -483,6 +485,7 @@ function Tile({ label, value, unit, sub, delta, title }: { label: string; value:
 
 function Tiles({ s, cmp, spec }: { s: Summary; cmp: Comparison | null; spec: (typeof RANGES)[number] }) {
   const { t, i18n } = useTranslation("statistics");
+  const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
   const per = spec.unit === "hour" ? t("tokens.hour") : t("tokens.day");
   const period = rangePhrase(t, spec.key);
   const count = spec.count ?? 0;
@@ -543,7 +546,7 @@ function Tiles({ s, cmp, spec }: { s: Summary; cmp: Comparison | null; spec: (ty
       <Tile
         label={t("tokens.busiest", { unit: per })}
         value={s.busiest ? fmt(s.busiest.total) : "—"}
-        sub={s.busiest ? bucketTitle(s.busiest.key, spec.unit, undefined, i18n.language).replace(/(?: \((?:UTC|local)\)|（(?:UTC|本地时间)）)$/, "") : t("tokens.noTrafficYet")}
+        sub={s.busiest ? bucketTitle(s.busiest.key, spec.unit, undefined, i18n.language, hourCycle).replace(/(?: \((?:UTC|local)\)|（(?:UTC|本地时间)）)$/, "") : t("tokens.noTrafficYet")}
         title={s.busiest ? s.busiest.total.toLocaleString() : undefined}
       />
     </section>

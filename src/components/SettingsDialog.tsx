@@ -9,6 +9,11 @@ import {
   storeThemeSchedule,
   type ThemePreference,
 } from "../shared/theme";
+import {
+  applyHourCyclePreference,
+  readHourCyclePreference,
+  type HourCyclePreference,
+} from "../shared/dateFormat";
 import { reloadPage } from "../shared/reloadPage";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
@@ -152,6 +157,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const [fleetClockPending, setFleetClockPending] = useState(false);
   const [theme, setTheme] = useState<ThemePreference>(readThemePreference);
   const [themeSchedule, setThemeSchedule] = useState<boolean>(readThemeSchedule);
+  const [hourCycle, setHourCycle] = useState<HourCyclePreference>(readHourCyclePreference);
   const [tokenSet, setTokenSet] = useState(() => hasCredential());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
@@ -187,6 +193,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
     }
     setTheme(readThemePreference());
     setThemeSchedule(readThemeSchedule());
+    setHourCycle(readHourCyclePreference());
     let cancelled = false;
     setLoading(true);
     fetchSettings()
@@ -293,6 +300,11 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
     applyTheme(next, themeSchedule);
   };
 
+  const pickHourCycle = (next: HourCyclePreference) => {
+    setHourCycle(next);
+    applyHourCyclePreference(next);
+  };
+
   const pickThemeSchedule = (next: boolean) => {
     setThemeSchedule(next);
     storeThemeSchedule(next);
@@ -355,6 +367,27 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
               label={t("appearance.scheduleLabel")}
             />
           ) : null}
+
+          <SettingRow title={t("appearance.timeFormat")} help={t("appearance.timeFormatHelp")}>
+            <div className="seg" role="radiogroup" aria-label={t("appearance.timeFormat")}>
+              {([
+                { value: "auto" as const, label: t("appearance.timeAuto") },
+                { value: "h23" as const, label: t("appearance.time24") },
+                { value: "h12" as const, label: t("appearance.time12") },
+              ]).map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={hourCycle === o.value}
+                  className={hourCycle === o.value ? "is-on" : ""}
+                  onClick={() => pickHourCycle(o.value)}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
 
           {settings && !loading && (
             <>

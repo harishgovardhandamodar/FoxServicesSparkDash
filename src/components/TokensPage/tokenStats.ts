@@ -158,10 +158,11 @@ function tzOffset(ms: number, offsetMin?: number): number {
 }
 
 /**
- * Short x-axis label. Days are UTC dates ("7 Oct"); hours are LOCAL clock hours ("14:00").
- * `offsetMin` (minutes east of UTC) overrides the browser's zone — used by tests.
+ * Short x-axis label. Days are UTC dates ("7 Oct"); hours are LOCAL clock hours ("14:00",
+ * or "2:00 PM" when the caller passes a 12-hour cycle). `offsetMin` (minutes east of UTC)
+ * overrides the browser's zone — used by tests.
  */
-export function bucketLabel(key: string, unit: BucketUnit, offsetMin?: number, locale?: string): string {
+export function bucketLabel(key: string, unit: BucketUnit, offsetMin?: number, locale?: string, hourCycle?: "h12" | "h23"): string {
   const ms = parseKey(key);
   if (ms == null) return key;
   if (unit === "day") {
@@ -169,11 +170,17 @@ export function bucketLabel(key: string, unit: BucketUnit, offsetMin?: number, l
     return locale?.startsWith("zh") ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日` : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   }
   const d = new Date(ms + tzOffset(ms, offsetMin) * 60_000);
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return clockHM(d, locale, hourCycle);
+}
+
+/** "14:00" in 24-hour, or the locale's 12-hour form ("2:00 PM" / "下午2:00") when asked. */
+function clockHM(d: Date, locale?: string, hourCycle?: "h12" | "h23"): string {
+  if (hourCycle !== "h12") return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+  return new Intl.DateTimeFormat(locale ?? "en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h12", timeZone: "UTC" }).format(d);
 }
 
 /** Tooltip heading: "Wed 7 Oct 2026 (UTC)" or "Wed 7 Oct, 14:00–15:00 (local)". */
-export function bucketTitle(key: string, unit: BucketUnit, offsetMin?: number, locale?: string): string {
+export function bucketTitle(key: string, unit: BucketUnit, offsetMin?: number, locale?: string, hourCycle?: "h12" | "h23"): string {
   const ms = parseKey(key);
   if (ms == null) return key;
   const zone = (kind: "UTC" | "local") => locale?.startsWith("zh") ? `（${kind === "UTC" ? "UTC" : "本地时间"}）` : ` (${kind})`;
@@ -188,8 +195,7 @@ export function bucketTitle(key: string, unit: BucketUnit, offsetMin?: number, l
   const off = tzOffset(ms, offsetMin);
   const d = new Date(ms + off * 60_000);
   // Hour buckets are UTC hours, so a half-hour zone (India, Nepal...) starts them at :30 or :45.
-  const clock = (t: Date) => `${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
-  return `${date(d, false)}, ${clock(d)}–${clock(new Date(d.getTime() + 3_600_000))}${zone("local")}`;
+  return `${date(d, false)}, ${clockHM(d, locale, hourCycle)}–${clockHM(new Date(d.getTime() + 3_600_000), locale, hourCycle)}${zone("local")}`;
 }
 
 export interface RangeWindow {

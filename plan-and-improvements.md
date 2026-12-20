@@ -49,7 +49,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [ ] **28. Touch-friendly charts and tables** `[P1·M]` — Tap-to-pin chart tooltips, sticky first columns in scrollable tables, and larger mobile hit targets.
 - [x] **29. PWA manifest upgrades** `[P2·S]` — Shortcuts to Tokens/Activity/Kiosk, screenshots, `display_override`, and iOS standalone polish.
 - [x] **30. Follow-system/scheduled theme** `[P2·S]` — Add an "Auto" theme using `prefers-color-scheme` and optionally time-of-day, while keeping the four manual themes.
-- [ ] **31. 12/24-hour and date-format preference** `[P2·S]` — Local formatting preference for Activity, chart ticks, tooltips, and Kiosk, independent of the configured time zone.
+- [x] **31. 12/24-hour and date-format preference** `[P2·S]` — Local formatting preference for Activity, chart ticks, tooltips, and Kiosk, independent of the configured time zone.
 - [ ] **32. Cross-device preference sync** `[P2·M]` — Optionally sync per-browser preferences like theme, default ranges, cost model, and hidden sidebar with server settings.
 
 ## Security, operations, developer experience

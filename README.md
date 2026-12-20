@@ -1571,6 +1571,8 @@ Choose a theme in **Settings → Appearance** (or the sun / moon button in the s
 
 Choice is stored in `localStorage` (the schedule flag under `foxdash-theme-schedule`); the sidebar button cycles through all five preferences and shows the theme Auto currently resolves to.
 
+**Settings → Appearance → Time format** picks the clock style (Auto from the locale, 24-hour, or 12-hour; default 24-hour) for times shown in Activity, chart ticks/tooltips, the kiosk clock and history charts. It is stored only in this browser (`foxdash-hour-cycle`), applies instantly, and is independent of the configured time zone, which still decides the zone itself; dates keep following the interface language.
+
 ### Diagnostics
 
 **Diagnostics** (`/diagnostics`) is the server self-check page: process uptime/memory and event-loop lag, each unit's collector domains with last success/poll ages, last poll duration and last error, the state files on disk with their sizes and modification times, and recent state-write failures recorded by the shared atomic-write helpers (in memory since server start; basenames and sanitized messages only). It refreshes every 15 seconds, keeps the last snapshot visible when a refresh fails, and **Copy JSON** copies the whole `GET /api/diagnostics` payload for bug reports. File entries expose only basenames, never host paths; collector error messages are shown verbatim as diagnostics.

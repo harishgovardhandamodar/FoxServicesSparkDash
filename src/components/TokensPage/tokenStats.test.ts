@@ -142,6 +142,10 @@ describe("keys and labels", () => {
     expect(bucketTitle("2026-10-07T23", "hour", 120)).toBe("Thu 8 Oct, 01:00–02:00 (local)");
     expect(bucketTitle("2026-10-07T23", "hour", 120, "zh-CN")).toBe("2026年10月8日周四, 01:00–02:00（本地时间）");
   });
+  it("labels hours in 12-hour form when the caller asks for it", () => {
+    expect(bucketLabel("2026-10-07T14", "hour", 120, "en-US", "h12")).toBe("4:00 PM");
+    expect(bucketTitle("2026-10-07T23", "hour", 120, "en-US", "h12")).toBe("Thu, Oct 8, 2026, 1:00 AM–2:00 AM (local)");
+  });
   it("shows the minutes of half-hour zones, and follows the Settings time zone", () => {
     expect(bucketLabel("2026-10-07T14", "hour", 330)).toBe("19:30");
     expect(bucketTitle("2026-10-07T14", "hour", 330)).toBe("Wed 7 Oct, 19:30–20:30 (local)");

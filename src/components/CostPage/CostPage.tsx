@@ -7,6 +7,7 @@ import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { formatSince } from "../../shared/formatSince";
+import { resolveHourCycle, useHourCyclePreference } from "../../shared/dateFormat";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { DataStatus } from "../ui/DataStatus";
 import { PanelState } from "../ui/PanelState";
@@ -57,7 +58,8 @@ interface Prices {
 }
 
 export function CostPage() {
-  const { t } = useTranslation("statistics");
+  const { t, i18n } = useTranslation("statistics");
+  const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
   const [range, setRange] = useState<RangeKey>("7d");
   const [usage, setUsage] = useState<Usage | null>(null);
   const [prices, setPrices] = useState<Prices | null>(null);
@@ -190,8 +192,8 @@ export function CostPage() {
   ];
   const chartBuckets: BarBucket[] = (view?.buckets ?? []).map((b) => ({
     key: b.key,
-    label: bucketLabel(b.key, spec.unit),
-    title: bucketTitle(b.key, spec.unit),
+    label: bucketLabel(b.key, spec.unit, undefined, i18n.language, hourCycle),
+    title: bucketTitle(b.key, spec.unit, undefined, i18n.language, hourCycle),
     values: { input: b.input, output: b.output },
   }));
 

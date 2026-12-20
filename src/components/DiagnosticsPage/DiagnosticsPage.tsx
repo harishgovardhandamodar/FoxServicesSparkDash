@@ -6,6 +6,7 @@ import { Tag } from "../ui/Tag";
 import { formatBytes } from "../../shared/formatBytes";
 import { formatDuration } from "../../shared/formatDuration";
 import { formatSince } from "../../shared/formatSince";
+import { formatClockTime } from "../../shared/dateFormat";
 import "../../styles/tokens.css";
 import "../../styles/diagnostics.css";
 
@@ -140,7 +141,7 @@ export function DiagnosticsPage() {
         </div>
         <div className="page-head__tools">
           {data ? (
-            <span className="diag-generated mono">{t("generatedAt", { time: new Date(data.generatedAt).toLocaleTimeString() })}</span>
+            <span className="diag-generated mono">{t("generatedAt", { time: formatClockTime(data.generatedAt, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) })}</span>
           ) : null}
           <button type="button" className="btn btn--sm" onClick={() => void load()} disabled={refreshing}>
             {t("refresh")}
