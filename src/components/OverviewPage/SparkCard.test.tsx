@@ -276,3 +276,15 @@ describe("SparkCard effective prefill rate", () => {
     expect(container.textContent).not.toContain("incl. cached tokens");
   });
 });
+
+describe("SparkCard maintenance", () => {
+  it("tags a unit in its maintenance window and not after it expires", () => {
+    const held = { ...makeSpark("held-1"), maintenanceUntil: Date.now() + 3_600_000 } as SparkSnapshot;
+    const first = render(<SparkCard spark={held} temperatureUnit="celsius" />);
+    expect(first.container.textContent).toContain("Maintenance");
+
+    const expired = { ...makeSpark("held-1"), maintenanceUntil: Date.now() - 1000 } as SparkSnapshot;
+    const second = render(<SparkCard spark={expired} temperatureUnit="celsius" />);
+    expect(second.container.textContent).not.toContain("Maintenance");
+  });
+});

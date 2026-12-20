@@ -1,4 +1,10 @@
 {
+  "actions.maintenance": "Maintenance",
+  "actions.maintenance1h": "1 hour",
+  "actions.maintenance24h": "24 hours",
+  "actions.maintenanceUntil": "Maintenance until {{until}}",
+  "actions.endMaintenance": "End maintenance",
+  "actions.maintenanceFailed": "Could not update maintenance: {{error}}",
   "cacheHistory.notReported": "not reported",
   "cacheHistory.quantileOpen": "above {{lower}} s (open upper bound)",
   "cacheHistory.quantile": "≈ {{value}} s (bucket upper bound {{upper}} s)",

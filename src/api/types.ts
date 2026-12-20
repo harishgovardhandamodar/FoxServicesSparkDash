@@ -118,6 +118,8 @@ export interface SparkConfig {
   atticMonitoring?: boolean;
   /** When true, storage is only updated on manual refresh, not auto-polled. */
   storagePollDisabled?: boolean;
+  /** Maintenance window end (epoch ms) while alerting is suppressed; null/absent = not in maintenance. */
+  maintenanceUntil?: number | null;
 }
 
 export type SparkRole = "head" | "worker" | "standalone";
@@ -1511,6 +1513,8 @@ export interface AlertsResponse {
   active: AlertInstance[];
   pending: AlertInstance[];
   recent: AlertEvent[];
+  /** Global snooze deadline (epoch ms) while alert evaluation is paused, else null/absent. */
+  snoozedUntil?: number | null;
 }
 
 /** A rule as GET /api/alerts/config describes it: where it comes from, on/off and `for`. */

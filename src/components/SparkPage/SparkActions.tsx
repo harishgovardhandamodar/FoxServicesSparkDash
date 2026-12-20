@@ -3,10 +3,12 @@ import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useServerMessage, type ServerMessageDescriptor } from "../../i18n/serverMessages";
 import type { SparkSnapshot } from "../../api/types";
-import { ApiError, shutdownSpark, wakeSpark } from "../../api/client";
+import { ApiError, clearSparkMaintenance, setSparkMaintenance, shutdownSpark, wakeSpark } from "../../api/client";
 import { ConfirmShutdownDialog } from "../ConfirmShutdownDialog";
 import { openHermesUpdateDialog } from "../../hooks/useHermesUpdateDialog";
-import { EditIcon, PowerOffIcon, PowerOnIcon, RotateIcon } from "../ui/icons";
+import { EditIcon, PowerOffIcon, PowerOnIcon, RotateIcon, WrenchIcon } from "../ui/icons";
+import { isInMaintenance, maintenanceUntilOf } from "../../shared/fleetExceptions";
+import { formatClockTime } from "../../shared/dateFormat";
 
 interface SparkActionsProps {
   spark: SparkSnapshot;
@@ -52,6 +54,37 @@ export function SparkActions({ spark, onEdit, className }: SparkActionsProps) {
   const [powerLoading, setPowerLoading] = useState(false);
   const [powerMsg, setPowerMsg] = useState<{ text: string; meta?: ServerMessageDescriptor; kind: "shutdownOk" | "shutdownError" | "wakeOk" | "wakeError"; tone: "ok" | "err" } | null>(null);
   const [shutdownOpen, setShutdownOpen] = useState(false);
+  const [maintOpen, setMaintOpen] = useState(false);
+  const [maintBusy, setMaintBusy] = useState(false);
+  const [maintError, setMaintError] = useState<string | null>(null);
+  const inMaintenance = isInMaintenance(spark);
+  const maintenanceUntil = maintenanceUntilOf(spark);
+
+  async function handleMaintenance(minutes: number) {
+    setMaintBusy(true);
+    setMaintError(null);
+    try {
+      await setSparkMaintenance(spark.id, minutes);
+      setMaintOpen(false);
+    } catch (err) {
+      setMaintError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMaintBusy(false);
+    }
+  }
+
+  async function handleEndMaintenance() {
+    setMaintBusy(true);
+    setMaintError(null);
+    try {
+      await clearSparkMaintenance(spark.id);
+      setMaintOpen(false);
+    } catch (err) {
+      setMaintError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMaintBusy(false);
+    }
+  }
 
   const hermes = spark.hermes;
   const hermesRunning = hermes?.status === "running";
@@ -154,6 +187,16 @@ export function SparkActions({ spark, onEdit, className }: SparkActionsProps) {
             )}
           </button>
         )}
+        <button
+          type="button"
+          onClick={() => setMaintOpen((v) => !v)}
+          aria-expanded={maintOpen}
+          className={`btn ${inMaintenance ? "btn--warn" : ""}`}
+          title={inMaintenance && maintenanceUntil ? t("actions.maintenanceUntil", { until: formatClockTime(maintenanceUntil, { hour: "numeric", minute: "2-digit" }) }) : undefined}
+        >
+          <WrenchIcon className="h-3.5 w-3.5" />
+          {t("actions.maintenance")}
+        </button>
         {onEdit && (
           <button type="button" onClick={onEdit} className="btn">
             <EditIcon className="h-3.5 w-3.5" />
@@ -191,6 +234,33 @@ export function SparkActions({ spark, onEdit, className }: SparkActionsProps) {
           </span>
         )}
       </div>
+
+      {maintOpen ? (
+        <div className="sp-maint" role="group" aria-label={t("actions.maintenance")}>
+          {inMaintenance && maintenanceUntil ? (
+            <>
+              <span>{t("actions.maintenanceUntil", { until: formatClockTime(maintenanceUntil, { hour: "numeric", minute: "2-digit" }) })}</span>
+              <button type="button" className="btn btn--sm" disabled={maintBusy} onClick={() => void handleEndMaintenance()}>
+                {t("actions.endMaintenance")}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn--sm" disabled={maintBusy} onClick={() => void handleMaintenance(60)}>
+                {t("actions.maintenance1h")}
+              </button>
+              <button type="button" className="btn btn--sm" disabled={maintBusy} onClick={() => void handleMaintenance(1440)}>
+                {t("actions.maintenance24h")}
+              </button>
+            </>
+          )}
+          {maintError ? (
+            <span className="sp-flash text-danger" role="alert">
+              {t("actions.maintenanceFailed", { error: maintError })}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <ConfirmShutdownDialog
         open={shutdownOpen}

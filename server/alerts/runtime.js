@@ -97,6 +97,8 @@ export function createAlertsRuntime(opts) {
   let restored = false;
   let wasEnabled = false;
   const lastTestAt = new Map();
+  /** Global notification snooze deadline (epoch ms); 0 = not snoozed. In-memory only. */
+  let snoozedUntil = 0;
 
   // ─── Channel URLs from the secrets store (+ migration) ──
   let urls = new Map();
@@ -202,6 +204,9 @@ export function createAlertsRuntime(opts) {
     /** One evaluation over the fleet snapshot. Never throws. */
     tick(snapshots) {
       if (!started) return;
+      // Snoozed: freeze evaluation entirely — no new firings, no resolutions,
+      // no sends. Alerts resume judging when the window expires.
+      if (snoozedUntil && now() < snoozedUntil) return;
       if (!enabled()) {
         if (wasEnabled) engine.reset();
         wasEnabled = false;
@@ -238,7 +243,21 @@ export function createAlertsRuntime(opts) {
         active: on ? engine.active() : [],
         pending: on ? engine.pending() : [],
         recent: engine.recent(),
+        snoozedUntil: snoozedUntil && now() < snoozedUntil ? snoozedUntil : null,
       };
+    },
+
+    /** Pause all alert evaluation/notifications for `minutes` (1..10080). */
+    snooze(minutes) {
+      const n = Math.round(Number(minutes));
+      if (!Number.isFinite(n) || n < 1 || n > 10080) throw new ValidationError("Snooze minutes must be between 1 and 10080");
+      snoozedUntil = now() + n * 60_000;
+      return { snoozedUntil };
+    },
+
+    clearSnooze() {
+      snoozedUntil = 0;
+      return { snoozedUntil: null };
     },
 
     publicConfig() {
@@ -299,6 +318,19 @@ export function registerAlertRoutes(app, runtime) {
       if (!known) console.error("[alerts] saving the alert settings failed:", err?.message);
       res.status(known ? err.status : 500).json({ error: known ? err.message : "Could not save the alert settings" });
     }
+  });
+
+  app.post("/api/alerts/snooze", (req, res) => {
+    try {
+      res.json(runtime.snooze(req.body?.minutes));
+    } catch (err) {
+      const known = err instanceof ValidationError;
+      res.status(known ? err.status || 400 : 500).json({ error: known ? err.message : "Could not snooze alerts" });
+    }
+  });
+
+  app.delete("/api/alerts/snooze", (_req, res) => {
+    res.json(runtime.clearSnooze());
   });
 
   app.post("/api/alerts/test", async (req, res) => {

@@ -706,7 +706,7 @@ Nothing new is detected here. The conditions are the ones foxDash already shows,
 
 Each can be switched off, and given its own wait. Timing works like Prometheus: a condition has to hold for its wait before it fires (until then it is *pending*), and a firing alert clears only after the condition has stayed clear for the same wait (at least 30 s), so a reading hovering on a threshold does not notify on every crossing. An offline unit keeps its other alerts as they are instead of clearing them. The firing set is saved, so a restart neither repeats a notification nor resets a duration.
 
-The Activity log keeps recording what happened, as before; on top, every notification sent or failed is an `alert.notify.sent` / `alert.notify.failed` event (category *Alert notifications*), which names the channel and the alert — never the URL, never what the server answered.
+The Activity log keeps recording what happened, as before; on top, every notification sent or failed is an `alert.notify.sent` / `alert.notify.failed` event (category *Alert notifications*), which names the channel and the alert — never the URL, never what the server answered. **Maintenance windows** and a global **snooze** pause the alarming without stopping collection: a unit's Maintenance button (unit page, 1 h or 24 h) suppresses its Overview exceptions and alert notifications until the window ends or is cleared, and **Settings → Alerts → Snooze notifications** freezes all alert evaluation for 1 h or 24 h (cancel anytime).
 
 ### Channels
 

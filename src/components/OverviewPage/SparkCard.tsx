@@ -21,6 +21,8 @@ import { MacPhysicalMemoryBar } from "../ui/MacPhysicalMemoryBar";
 import { HEADROOM_THRESHOLDS_MB, computeVramBreakdown, memoryModelFor, type VramBreakdownContext } from "../../shared/vramBreakdown";
 import { ImageIcon, PowerOnIcon } from "../ui/icons";
 import { formatCtx } from "./fleetStats";
+import { isInMaintenance, maintenanceUntilOf } from "../../shared/fleetExceptions";
+import { formatClockTime } from "../../shared/dateFormat";
 import { ModelLauncher } from "./ModelLauncher";
 
 type Unit = "celsius" | "fahrenheit";
@@ -418,6 +420,11 @@ function SparkCardImpl({
 
   const chips = (
     <div className="ov-chips">
+      {isInMaintenance(spark) ? (
+        <Tag tone="warn" title={t("card.maintenanceUntil", { until: formatClockTime(maintenanceUntilOf(spark) ?? 0, { hour: "numeric", minute: "2-digit" }) })}>
+          {t("card.maintenance")}
+        </Tag>
+      ) : null}
       {online && nasArrayChip ? <Tag tone={nasArrayChip.tone}>{nasArrayChip.text}</Tag> : null}
       {online && nasDrivesChip ? <Tag tone={nasDrivesChip.tone}>{nasDrivesChip.text}</Tag> : null}
       {online && nasUpsChip ? <Tag tone={nasUpsChip.tone}>{nasUpsChip.text}</Tag> : null}

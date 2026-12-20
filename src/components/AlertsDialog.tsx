@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { fetchAlerts, fetchAlertsConfig, testAlertChannel, updateAlertsConfig, updateSettings } from "../api/client";
+import { clearAlertsSnooze, fetchAlerts, fetchAlertsConfig, snoozeAlerts, testAlertChannel, updateAlertsConfig, updateSettings } from "../api/client";
+import { formatClockTime } from "../shared/dateFormat";
 import type { AlertChannel, AlertChannelType, AlertEvent, AlertInstance, AlertRule, AlertSeverity, AlertsConfig, Settings } from "../api/types";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import { useModalPresence } from "../hooks/useModalPresence";
@@ -78,6 +79,9 @@ export function AlertsDialog({ open, onClose, onSettingsSaved }: AlertsDialogPro
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [snoozedUntil, setSnoozedUntil] = useState<number | null>(null);
+  const [snoozeBusy, setSnoozeBusy] = useState(false);
+  const [snoozeError, setSnoozeError] = useState<string | null>(null);
 
   const applyConfig = useCallback((c: AlertsConfig) => {
     setConfig(c);
@@ -88,11 +92,26 @@ export function AlertsDialog({ open, onClose, onSettingsSaved }: AlertsDialogPro
     setDirty(false);
   }, []);
 
+  const actSnooze = async (start: boolean, minutes: number) => {
+    setSnoozeBusy(true);
+    setSnoozeError(null);
+    try {
+      const res = start ? await snoozeAlerts(minutes) : await clearAlertsSnooze();
+      setSnoozedUntil(res.snoozedUntil ?? null);
+      setNow(Date.now());
+    } catch (e) {
+      setSnoozeError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSnoozeBusy(false);
+    }
+  };
+
   const loadStatus = useCallback(() => {
     fetchAlerts()
       .then((s) => {
         setRecent(s.recent);
         setActive(s.active);
+        setSnoozedUntil(s.snoozedUntil ?? null);
         setNow(Date.now());
       })
       .catch(() => {
@@ -408,6 +427,36 @@ export function AlertsDialog({ open, onClose, onSettingsSaved }: AlertsDialogPro
                       </option>
                     ))}
                   </select>
+                </SettingRow>
+
+                <SettingRow title={t("alerts.snoozeTitle")} help={t("alerts.snoozeHelp")}>
+                  {snoozedUntil && snoozedUntil > now ? (
+                    <span className="set-token">
+                      <span>{t("alerts.snoozedUntil", { until: formatClockTime(snoozedUntil, { hour: "numeric", minute: "2-digit" }) })}</span>
+                      <button
+                        type="button"
+                        className="btn btn--sm btn--ghost"
+                        disabled={snoozeBusy}
+                        onClick={() => void actSnooze(false, 0)}
+                      >
+                        {t("alerts.cancelSnooze")}
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="set-token">
+                      <button type="button" className="btn btn--sm" disabled={snoozeBusy} onClick={() => void actSnooze(true, 60)}>
+                        {t("alerts.snooze1h")}
+                      </button>
+                      <button type="button" className="btn btn--sm" disabled={snoozeBusy} onClick={() => void actSnooze(true, 1440)}>
+                        {t("alerts.snooze24h")}
+                      </button>
+                    </span>
+                  )}
+                  {snoozeError ? (
+                    <span className="field-hint is-warn" role="alert">
+                      {t("alerts.snoozeFailed", { error: snoozeError })}
+                    </span>
+                  ) : null}
                 </SettingRow>
               </fieldset>
 

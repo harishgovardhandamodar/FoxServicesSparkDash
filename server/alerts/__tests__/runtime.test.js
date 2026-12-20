@@ -165,3 +165,30 @@ test("notificationEvent: one alert names it, a group counts it, reminders and te
   assert.equal(two.sparkId, null);
   assert.deepEqual(two.data, { channelId: "c", channelType: "discord", test: false, reminder: true, firing: 1, resolved: 1, reason: "HTTP 404" });
 });
+
+test("snooze freezes evaluation until the window expires, then alerts resume", async () => {
+  const { rt, now, fetchImpl } = setup();
+  await rt.updateConfig({ rules: { thermal: { forSec: 0 } }, channels: [CHANNEL] });
+
+  const { snoozedUntil } = rt.snooze(60);
+  assert.equal(snoozedUntil, 1_800_000_000_000 + 60 * 60_000);
+  assert.equal(rt.status().snoozedUntil, snoozedUntil);
+
+  rt.tick([hotUnit(91)]);
+  assert.equal(rt.engine.pending().length, 0);
+  assert.equal(rt.engine.active().length, 0);
+  assert.equal(fetchImpl.calls.length, 0);
+
+  now.advance(61 * 60_000);
+  assert.equal(rt.status().snoozedUntil, null);
+  rt.tick([hotUnit(91)]);
+  assert.equal(rt.engine.active().length, 1);
+  await settle();
+  assert.ok(fetchImpl.calls.length >= 1, "alert resumed and notified after snooze expiry");
+
+  // Clearing a snooze resumes immediately; invalid durations are refused.
+  rt.snooze(60);
+  assert.deepEqual(rt.clearSnooze(), { snoozedUntil: null });
+  assert.throws(() => rt.snooze(0), /between 1 and 10080/);
+  assert.throws(() => rt.snooze(99999), /between 1 and 10080/);
+});

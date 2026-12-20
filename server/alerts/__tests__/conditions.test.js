@@ -138,3 +138,16 @@ test("monthly energy budget: warning at 80%, critical at 100%, judged only on th
   assert.equal(rule.source, "fleet");
   assert.deepEqual(rule.defaults, { enabled: true, forSec: 0 });
 });
+
+test("a unit in maintenance is not judged and raises no conditions", () => {
+  const future = Date.now() + 3_600_000;
+  const held = unit({ online: false, offlineReason: "ssh down", maintenanceUntil: future });
+  const r = collectConditions(held);
+  assert.deepEqual(r.conditions, []);
+  assert.equal(r.judged("offline"), false);
+  assert.equal(r.judged("thermal"), false);
+
+  // An expired window judges normally again.
+  const expired = unit({ online: false, offlineReason: "ssh down", maintenanceUntil: Date.now() - 1000 });
+  assert.deepEqual(collectConditions(expired).conditions.map((c) => c.ruleId), ["offline"]);
+});

@@ -15,7 +15,7 @@
  * The per-rule settings below are only on/off and the `for` duration; thresholds
  * belong to the sources.
  */
-import { fleetExceptions } from "../../src/shared/fleetExceptions.js";
+import { fleetExceptions, isInMaintenance } from "../../src/shared/fleetExceptions.js";
 import { MAX_NAME_CHARS, capText } from "./text.js";
 import { budgetAlertLevel } from "../../src/shared/energyBudget.js";
 
@@ -109,6 +109,9 @@ export function collectConditions(unit) {
     }
     return { judged: (ruleId) => ruleId === "energy-budget", conditions };
   }
+  // A unit in maintenance keeps collecting but must not alarm anyone:
+  // nothing is judged, so existing alerts freeze instead of resolving/firing.
+  if (isInMaintenance(unit)) return { judged: () => false, conditions };
   const checked = unit.online || unit.offlineReason != null;
   if (!checked) return { judged: () => false, conditions };
 

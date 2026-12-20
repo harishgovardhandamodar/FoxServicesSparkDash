@@ -16,9 +16,24 @@ export function formatTemperature(c, unit = "celsius") {
  * @param {"celsius"|"fahrenheit"} [unit]
  * @returns {Array<{ id: "offline"|"throttle"|"disk"|"llm"|"tailnet", label: string, detail?: string, severity: "critical"|"warning" }>}
  */
-export function fleetExceptions(spark, unit = "celsius") {
+/** Epoch ms until which a unit is in a maintenance window, or null. */
+export function maintenanceUntilOf(spark) {
+  const v = Number(spark?.maintenanceUntil);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/** True while the unit's maintenance window is active (exceptions/alerts suppressed). */
+export function isInMaintenance(spark, nowMs = Date.now()) {
+  const until = maintenanceUntilOf(spark);
+  return until != null && until > nowMs;
+}
+
+export function fleetExceptions(spark, unit = "celsius", nowMs = Date.now()) {
   const out = [];
   if (!spark) return out;
+  // Planned maintenance silences the strip (and, server-side, notifications):
+  // metrics keep collecting, the unit just stops alarming anyone.
+  if (isInMaintenance(spark, nowMs)) return out;
   const metrics = spark.metrics || {};
   if (!spark.online) out.push({ id: "offline", label: "Host unreachable", severity: "critical" });
   const th = metrics.gpu?.throttle;

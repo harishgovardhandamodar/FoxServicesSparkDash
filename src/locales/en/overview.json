@@ -150,6 +150,8 @@
     "submitting": "Shutting down…"
   },
   "card": {
+    "maintenance": "Maintenance",
+    "maintenanceUntil": "Maintenance until {{until}}",
     "workerAnswersOnPort": "{{name}} answers on port {{port}}",
     "loadUnavailable": "load —",
     "load": "{{value}}% load",

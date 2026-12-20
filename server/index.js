@@ -1012,6 +1012,36 @@ app.put("/api/sparks/order", (req, res) => {
   }
 });
 
+// ─── Per-unit maintenance windows ─────────────────────────
+// While active, the unit keeps collecting metrics but its exceptions and
+// alert notifications are suppressed (see fleetExceptions/conditions).
+app.post("/api/sparks/:id/maintenance", (req, res) => {
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  const minutes = Math.round(Number(req.body?.minutes));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) {
+    return res.status(400).json({ error: "minutes must be between 1 and 10080" });
+  }
+  const maintenanceUntil = Date.now() + minutes * 60_000;
+  try {
+    registry.updateSpark(req.params.id, { maintenanceUntil });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  return res.json({ id: req.params.id, maintenanceUntil });
+});
+
+app.delete("/api/sparks/:id/maintenance", (req, res) => {
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  try {
+    registry.updateSpark(req.params.id, { maintenanceUntil: null });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  return res.json({ id: req.params.id, maintenanceUntil: null });
+});
+
 // ─── Global settings ──────────────────────────────────────
 app.get("/api/settings", (_req, res) => {
   res.json({ ...getSettings(), inferenceActivityEnabled: inferenceActivity.enabled, trainingProgressEnabled: trainingProgress.enabled });

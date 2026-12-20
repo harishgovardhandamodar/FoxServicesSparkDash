@@ -694,6 +694,11 @@ export class SparkRegistry {
       cx7Ip: config.cx7Ip || null,
       /** Optional user override for Wake-on-LAN. Empty → use detectedMacAddress. */
       macAddress: config.macAddress || null,
+      /** Maintenance window end (epoch ms); alert exceptions suppressed until then. */
+      maintenanceUntil:
+        Number.isFinite(Number(config.maintenanceUntil)) && Number(config.maintenanceUntil) > 0
+          ? Math.round(Number(config.maintenanceUntil))
+          : null,
       /** Last MAC seen on enP7s7 (auto; not set via public PATCH). */
       detectedMacAddress: config.detectedMacAddress || null,
       // A Windows PC is always reached over SSH (the local collectors read /proc).

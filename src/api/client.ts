@@ -856,6 +856,19 @@ export function shutdownSpark(id: string): Promise<PowerResult> {
   return apiFetch(`/api/sparks/${id}/shutdown`, { method: "POST" });
 }
 
+/** Suppress this unit's alerts/exceptions for `minutes` (maintenance window). */
+export function setSparkMaintenance(id: string, minutes: number): Promise<{ id: string; maintenanceUntil: number }> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/maintenance`, {
+    method: "POST",
+    body: JSON.stringify({ minutes }),
+  });
+}
+
+/** End a unit's maintenance window now. */
+export function clearSparkMaintenance(id: string): Promise<{ id: string; maintenanceUntil: null }> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/maintenance`, { method: "DELETE" });
+}
+
 /** Send a Wake-on-LAN magic packet to a single Spark. */
 export function wakeSpark(id: string): Promise<PowerResult> {
   return apiFetch(`/api/sparks/${id}/wake`, { method: "POST" });
@@ -1084,6 +1097,15 @@ export function updateSettings(patch: Partial<Settings>): Promise<Settings> {
 // ─── Alert notifications ─────────────────────────────────
 export function fetchAlerts(): Promise<AlertsResponse> {
   return apiFetch("/api/alerts");
+}
+
+/** Pause all alert evaluation/notifications for `minutes` (global snooze). */
+export function snoozeAlerts(minutes: number): Promise<{ snoozedUntil: number }> {
+  return apiFetch("/api/alerts/snooze", { method: "POST", body: JSON.stringify({ minutes }) });
+}
+
+export function clearAlertsSnooze(): Promise<{ snoozedUntil: null }> {
+  return apiFetch("/api/alerts/snooze", { method: "DELETE" });
 }
 
 export function fetchAlertsConfig(): Promise<AlertsConfig> {
