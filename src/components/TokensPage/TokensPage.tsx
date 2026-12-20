@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { resetTokenTotals } from "../../api/client";
+import { fetchTokenChart, resetTokenTotals, type TokenChartData } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
@@ -191,10 +191,35 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     return { w, unit, history, inRange, tally, totals, summary, comparison, models, endpoints, at, hasRetainedHistory, useLifetime };
   }, [data, range, includeOpenCode, customRange]);
 
-  const grouped = useMemo(
-    () => (view ? groupBuckets(view.inRange, view.w.keys, groupBy, { sparkName }) : null),
-    [view, groupBy, sparkName]
-  );
+  const [serverChart, setServerChart] = useState<TokenChartData | null>(null);
+  useEffect(() => {
+    if (!data || typeof fetchTokenChart !== "function") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const chart = await fetchTokenChart({
+          range,
+          groupBy,
+          start: range === "custom" ? customRange.start : undefined,
+          end: range === "custom" ? customRange.end : undefined,
+        });
+        if (!cancelled) setServerChart(chart);
+      } catch {
+        if (!cancelled) setServerChart(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data, range, groupBy, customRange]);
+
+  const grouped = useMemo(() => {
+    if (!view) return null;
+    if (serverChart && serverChart.range === range && serverChart.groupBy === groupBy) {
+      return { buckets: serverChart.buckets, series: serverChart.series };
+    }
+    return groupBuckets(view.inRange, view.w.keys, groupBy, { sparkName });
+  }, [view, groupBy, sparkName, serverChart, range]);
 
   // Drill-down rows: an optional chart-bucket focus scopes the tables to that
   // bucket's retained rows, then the search text filters models/endpoints.

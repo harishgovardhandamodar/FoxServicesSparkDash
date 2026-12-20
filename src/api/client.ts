@@ -293,6 +293,34 @@ export function fetchTokenHistory(): Promise<TokenHistory> {
   return apiFetchConditional("/api/llm-token-totals/history");
 }
 
+export interface TokenChartBucket {
+  key: string;
+  total: number;
+  values: Record<string, number>;
+}
+
+export interface TokenChartData {
+  generatedAt: number;
+  range: string;
+  groupBy: string;
+  unit: "hour" | "day";
+  buckets: TokenChartBucket[];
+  series: Array<{ id: string; label: string; total: number }>;
+}
+
+/** Server-aggregated chart buckets for a range/grouping (no full row payload). */
+export function fetchTokenChart(params: {
+  range: string;
+  groupBy: string;
+  start?: string;
+  end?: string;
+}): Promise<TokenChartData> {
+  const q = new URLSearchParams({ range: params.range, groupBy: params.groupBy });
+  if (params.start) q.set("start", params.start);
+  if (params.end) q.set("end", params.end);
+  return apiFetchConditional(`/api/llm-token-totals/chart?${q.toString()}`);
+}
+
 /** Hourly fleet energy for up to 31 days, per node. */
 export function fetchEnergyHistory(): Promise<EnergyHistory> {
   return apiFetchConditional("/api/fleet-energy/history");

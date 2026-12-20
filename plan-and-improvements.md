@@ -29,7 +29,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **14. Unified efficiency KPIs** `[P2·M]` — Combine token, energy, and cost data for Wh per 1M generated tokens and $/1M tokens, with coverage/unknown caveats.
 - [x] **15. Activity markers on charts** `[P2·L]` — Overlay alert, benchmark, deploy, and maintenance events on token/energy/temperature charts; click a marker to jump to the event.
 - [x] **16. Data source and retention status panel** `[P1·M]` — Show last Fox-services/OpenCode/LiteLLM imports, cursors, errors, state-file sizes, and retention windows, with manual sync/clear per source.
-- [ ] **17. Server-side history querying** `[P2·M]` — Query range/filter/grouping server-side with ETags/deltas so custom ranges and longer history don't inflate browser payloads.
+- [x] **17. Server-side history querying** `[P2·M]` — Query range/filter/grouping server-side with ETags/deltas so custom ranges and longer history don't inflate browser payloads.
 
 ## Real-time, reliability, performance
 

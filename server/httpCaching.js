@@ -262,4 +262,5 @@ export const HISTORY_CONDITIONAL_PATHS = [
   /^\/api\/fleet-energy\/history$/,
   /^\/api\/fleet-energy\/monthly$/,
   /^\/api\/llm-token-totals\/history$/,
+  /^\/api\/llm-token-totals\/chart$/,
 ];

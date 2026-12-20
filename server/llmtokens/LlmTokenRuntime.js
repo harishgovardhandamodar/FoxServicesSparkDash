@@ -24,8 +24,21 @@ export function createLlmTokenTotalsHandler(ledger) {
 }
 
 /** Register the read-only token-totals endpoints (lifetime/range totals + the detailed history). */
-export function registerLlmTokenTotalsRoute(app, ledger) {
+export function registerLlmTokenTotalsRoute(app, ledger, { now = Date.now } = {}) {
   app.get("/api/llm-token-totals/history", (_req, res) => res.json(ledger.history()));
+  app.get("/api/llm-token-totals/chart", (req, res) => {
+    const range = String(req.query.range || "7d");
+    const groupBy = ["type", "model", "spark"].includes(String(req.query.groupBy)) ? String(req.query.groupBy) : "type";
+    res.json(
+      ledger.chartData({
+        range,
+        groupBy,
+        startKey: typeof req.query.start === "string" ? req.query.start : null,
+        endKey: typeof req.query.end === "string" ? req.query.end : null,
+        nowMs: now(),
+      })
+    );
+  });
   // Reset the counted totals and history; optional ?sparkId= limits it to one Spark.
   app.delete("/api/llm-token-totals", (req, res) => {
     const sparkId = typeof req.query?.sparkId === "string" && req.query.sparkId ? req.query.sparkId : undefined;

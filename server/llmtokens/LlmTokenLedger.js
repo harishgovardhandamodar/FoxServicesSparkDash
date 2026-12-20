@@ -826,6 +826,105 @@ export class LlmTokenLedger {
  * `day` rows are UTC dates ("2026-10-07"), `hour` rows UTC hours ("2026-10-07T14").
  * Only buckets with traffic exist, so absent buckets mean "no tokens".
  */
+/**
+ * Server-side chart aggregation for GET /api/llm-token-totals/chart: bucketed
+ * per-series token totals over a window, so the browser does not need the
+ * full retained row set to draw the Tokens chart. Grouping mirrors the
+ * frontend: type splits (generated/cached/computed/unreported), or total
+ * tokens per model/spark with the tail folded into "__other".
+ */
+LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy = "type", startKey = null, endKey = null, nowMs = Date.now() } = {}) {
+  const DAY_MS = 86_400_000;
+  const HOUR_MS = 3_600_000;
+  const isCustom = range === "custom";
+  const unit = !isCustom && range === "24h" ? "hour" : "day";
+  let keys = [];
+  if (isCustom) {
+    const start = Date.parse(`${startKey}T00:00:00Z`);
+    const end = Date.parse(`${endKey}T00:00:00Z`);
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+      for (let t = start; t <= end && keys.length < 366; t += DAY_MS) keys.push(utcDateKey(t));
+    }
+  } else if (range === "all") {
+    const present = new Set();
+    for (const s of Object.values(this._data.series)) {
+      for (const k of Object.keys(s.daily || {})) present.add(k);
+    }
+    keys = [...present].sort().slice(-MAX_DAILY_DAYS);
+    if (keys.length === 0) keys = [utcDateKey(nowMs)];
+  } else if (unit === "hour") {
+    const last = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+    for (let i = 23; i >= 0; i--) keys.push(utcHourKey(last - i * HOUR_MS));
+  } else {
+    const count = rangeDayCount(range) ?? 7;
+    const last = Math.floor(nowMs / DAY_MS) * DAY_MS;
+    for (let i = count - 1; i >= 0; i--) keys.push(utcDateKey(last - i * DAY_MS));
+  }
+
+  const wanted = new Set(keys);
+  const perBucket = new Map(keys.map((k) => [k, new Map()]));
+  const sparkLabels = new Map();
+  for (const [key, s] of Object.entries(this._data.series)) {
+    const sep = key.lastIndexOf(":");
+    if (sep <= 0) continue;
+    const sparkId = key.slice(0, sep);
+    if (s.label && !sparkLabels.has(sparkId)) sparkLabels.set(sparkId, s.label);
+    const buckets = unit === "hour" ? s.hourly || {} : s.daily || {};
+    for (const [bucketKey, models] of Object.entries(buckets)) {
+      if (!wanted.has(bucketKey)) continue;
+      const into = perBucket.get(bucketKey);
+      for (const [modelId, r] of Object.entries(models || {})) {
+        const generated = Math.max(0, Math.round(Number(r.completionTokens) || 0));
+        const prompt = Math.max(0, Math.round(Number(r.promptTokens) || 0));
+        const cached = Math.min(prompt, Math.max(0, Math.round(Number(r.cachedTokens) || 0)));
+        const unreported = Math.min(Math.max(0, prompt - cached), Math.max(0, Math.round(Number(r.unreportedPromptTokens) || 0)));
+        const computed = Math.max(0, prompt - cached - unreported);
+        const add = (seriesId, value) => {
+          if (value > 0) into.set(seriesId, (into.get(seriesId) || 0) + value);
+        };
+        if (groupBy === "model") add(modelId, generated + prompt);
+        else if (groupBy === "spark") add(sparkId, generated + prompt);
+        else {
+          add("generated", generated);
+          add("cached", cached);
+          add("computed", computed);
+          add("unreported", unreported);
+        }
+      }
+    }
+  }
+
+  const totals = new Map();
+  for (const into of perBucket.values()) {
+    for (const [id, v] of into) totals.set(id, (totals.get(id) || 0) + v);
+  }
+  const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  const MAX_SERIES_CHART = 5;
+  const fold = groupBy !== "type" && ranked.length > MAX_SERIES_CHART;
+  const keep = new Set((fold ? ranked.slice(0, MAX_SERIES_CHART) : ranked).map(([id]) => id));
+  const buckets = keys.map((key) => {
+    const into = perBucket.get(key);
+    const values = {};
+    let total = 0;
+    for (const [id, v] of into) {
+      total += v;
+      if (keep.has(id)) values[id] = v;
+      else values.__other = (values.__other || 0) + v;
+    }
+    return { key, total, values };
+  });
+  const series = (fold ? ranked.slice(0, MAX_SERIES_CHART) : ranked).map(([id, total]) => ({
+    id,
+    label: groupBy === "spark" ? sparkLabels.get(id) || id : id,
+    total,
+  }));
+  if (fold) {
+    const otherTotal = ranked.slice(MAX_SERIES_CHART).reduce((sum, [, v]) => sum + v, 0);
+    if (otherTotal > 0) series.push({ id: "__other", label: "__other", total: otherTotal });
+  }
+  return { generatedAt: nowMs, range, groupBy, unit, buckets, series };
+};
+
 LlmTokenLedger.prototype.history = function history(nowMs = Date.now()) {
   const day = [];
   const hour = [];

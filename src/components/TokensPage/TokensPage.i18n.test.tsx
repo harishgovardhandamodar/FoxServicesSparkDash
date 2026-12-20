@@ -9,7 +9,7 @@ import { TokensPage } from "./TokensPage";
 import { resetTokenUsageForTests } from "../../api/sharedQueries";
 
 const { fetchHistory, fetchTotals } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn() }));
-vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn() }));
+vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn(), fetchTokenChart: vi.fn(async () => { throw new Error("no chart endpoint in test"); }) }));
 vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: fetchTotals }));
 
 const row = (t: string): TokenHistoryRow => ({
