@@ -9,6 +9,7 @@ import { FleetEnergyCard } from "./FleetEnergyCard";
 import { FleetAlertStrip } from "./FleetAlertStrip";
 import { FleetReportDialog } from "./FleetReportDialog";
 import { VisitDigestBanner } from "./VisitDigestBanner";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { useVisitDigest } from "./visitDigest";
 import { FleetTokenTotals } from "./FleetTokenTotals";
 import { InferenceTrafficCard } from "./InferenceTrafficCard";
@@ -98,6 +99,7 @@ export function OverviewPage({
   onNavigate,
 }: OverviewPageProps) {
   const { t } = useTranslation("overview");
+  const { t: tShell } = useTranslation("shell");
   const { digest: visitDigest, dismiss: dismissVisitDigest } = useVisitDigest(sparks, serverAlerts);
   const [query, setQuery] = useState("");
   const [reportOpen, setReportOpen] = useState(false);
@@ -363,6 +365,23 @@ export function OverviewPage({
         alertsEnabled={alertsEnabled}
         serverAlerts={serverAlerts}
       />
+
+      {showOverviewSearch ? (
+        <ViewPresetBar
+          kind="overview"
+          builtins={[
+            { id: "builtin:issues", label: tShell("presets.issuesOnly"), params: { statusFilter: "issues", query: "" } },
+            { id: "builtin:online", label: tShell("presets.onlineOnly"), params: { statusFilter: "online", query: "" } },
+          ]}
+          currentParams={{ query, statusFilter }}
+          onApply={(params) => {
+            if (typeof params.query === "string") setQuery(params.query);
+            if (params.statusFilter === "all" || params.statusFilter === "online" || params.statusFilter === "offline" || params.statusFilter === "issues") {
+              setStatusFilter(params.statusFilter);
+            }
+          }}
+        />
+      ) : null}
 
       {showOverviewSearch ? (
         <div className="ov-search" role="search" aria-label={t("page.filters.aria")}>

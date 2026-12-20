@@ -2,6 +2,7 @@ import { RestartButton } from "../ui/RestartButton";
 import { activeTimeZone } from "../../shared/timeZone";
 import { formatClockTime } from "../../shared/dateFormat";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -136,6 +137,7 @@ export function EnergyPage({
   const [history, setHistory] = useState<EnergyHistory | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [live, setLive] = useState<FleetEnergy | null>(null);
+  const { t: tShellEnergy } = useTranslation("shell");
   const [range, setRangeState] = useState<EnergyRange>(() =>
     readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "31d"] as const, "24h")
   );
@@ -338,6 +340,16 @@ export function EnergyPage({
         </div>
       </div>
       <MeterAlert status={meterStatus} />
+      <ViewPresetBar
+        kind="energy"
+        builtins={[{ id: "builtin:last31d", label: tShellEnergy("presets.last31d"), params: { range: "31d" } }]}
+        currentParams={{ range }}
+        onApply={(params) => {
+          if (params.range === "24h" || params.range === "7d" || params.range === "14d" || params.range === "31d") {
+            setRange(params.range);
+          }
+        }}
+      />
       {body}
       <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} budgetKwh={settings?.energyBudgetMonthlyKwh ?? null} reloadToken={monthlyReload} />
     </div>

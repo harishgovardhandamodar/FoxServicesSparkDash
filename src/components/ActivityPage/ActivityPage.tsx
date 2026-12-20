@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { useTranslation } from "react-i18next";
 import { useActivityLabels } from "./useActivityLabels";
 import type { SparkSnapshot } from "../../api/types";
@@ -38,6 +39,7 @@ function legacyCopy(text: string): boolean {
 
 export function ActivityPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t, i18n } = useTranslation("activity");
+  const { t: tShell } = useTranslation("shell");
   const { severityLabels, categoryLabels } = useActivityLabels();
   const locale = i18n.resolvedLanguage === "zh-CN" ? "zh-CN" : "en-US";
 const ACTIVITY_CLEAR = [
@@ -361,6 +363,33 @@ function formatUpdated(ts: number | null, now: number): string {
           ariaLabel={t("chart.aria", { total: chartTotal })}
         />
       </section>
+
+      <ViewPresetBar
+        kind="activity"
+        builtins={[
+          { id: "builtin:errors", label: tShell("presets.errors"), params: { severities: ["error"], category: "all", sparkId: "all", query: "", range: "all" } },
+          { id: "builtin:errors24h", label: tShell("presets.errors24h"), params: { severities: ["error"], category: "all", sparkId: "all", query: "", range: "24h" } },
+        ]}
+        currentParams={{
+          severities: [...filter.severities],
+          category: filter.category,
+          sparkId: filter.sparkId,
+          query: filter.query,
+          range: filter.range,
+        }}
+        onApply={(params) => {
+          const severities = Array.isArray(params.severities)
+            ? params.severities.filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info")
+            : [];
+          setFilter({
+            severities,
+            category: typeof params.category === "string" ? (params.category as ActivityFilter["category"]) : "all",
+            sparkId: typeof params.sparkId === "string" ? params.sparkId : "all",
+            query: typeof params.query === "string" ? params.query : "",
+            range: params.range === "24h" || params.range === "7d" || params.range === "all" ? params.range : "all",
+          });
+        }}
+      />
 
       <section className="panel ac-filters" aria-label={t("filters.aria")}>
         <div className="ac-filters__row">

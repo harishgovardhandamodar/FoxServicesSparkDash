@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTokenUsage } from "../../api/sharedQueries";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
@@ -80,6 +81,7 @@ interface Prices {
 export function CostPage() {
   const { t, i18n } = useTranslation("statistics");
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
+  const { t: tShell } = useTranslation("shell");
   const [range, setRangeState] = useState<RangeKey>(() =>
     readStoredRange(RANGE_STORAGE_KEYS.rangeCost, RANGES.map((r) => r.key), "7d")
   );
@@ -286,6 +288,20 @@ export function CostPage() {
           </button>
         </div>
       </header>
+
+      <ViewPresetBar
+        kind="cost"
+        builtins={[{ id: "builtin:last30d", label: tShell("presets.last30d"), params: { range: "30d" } }]}
+        currentParams={{ range, models: [...modelIds] }}
+        onApply={(params) => {
+          if (typeof params.range === "string" && RANGES.some((r) => r.key === params.range)) setRange(params.range as RangeKey);
+          if (Array.isArray(params.models)) {
+            const ids = params.models.filter((x): x is string => typeof x === "string").slice(0, MAX_MODELS);
+            setModelIds(ids);
+            persistModelIds(ids);
+          }
+        }}
+      />
 
       {error ? (
         <PanelState

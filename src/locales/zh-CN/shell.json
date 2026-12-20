@@ -91,7 +91,22 @@
       "blurb": "对单元上通过 Podman 运行的 vLLM 服务进行基准测试。"
     }
   },
-  "palette": {
+    "presets": {
+    "views": "视图",
+    "save": "保存视图",
+    "namePlaceholder": "预设名称",
+    "delete": "删除预设",
+    "cancel": "取消",
+    "issuesOnly": "仅异常",
+    "onlineOnly": "仅在线",
+    "byModel30d": "按模型（30 天）",
+    "bySpark": "按 Spark",
+    "errors": "错误",
+    "errors24h": "错误（24 小时）",
+    "last30d": "最近 30 天",
+    "last31d": "最近 31 天"
+  },
+"palette": {
     "dialogLabel": "命令面板",
     "placeholder": "跳转到 Spark、运行操作或打开设置…",
     "searchLabel": "搜索命令",

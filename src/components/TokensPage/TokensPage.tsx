@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useTranslation } from "react-i18next";
 import { resetTokenTotals } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
@@ -79,6 +80,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
+  const { t: tShell } = useTranslation("shell");
 
   const toggleIncludeOpenCode = useCallback((checked: boolean) => {
     setIncludeOpenCode(checked);
@@ -313,6 +315,24 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           </span>
         </div>
       </header>
+
+      <ViewPresetBar
+        kind="tokens"
+        builtins={[
+          { id: "builtin:by-model-30d", label: tShell("presets.byModel30d"), params: { range: "30d", groupBy: "model" } },
+          { id: "builtin:by-spark", label: tShell("presets.bySpark"), params: { range: "7d", groupBy: "spark" } },
+        ]}
+        currentParams={{ range, groupBy, includeOpenCode, query }}
+        onApply={(params) => {
+          if (typeof params.range === "string" && RANGES.some((r) => r.key === params.range)) {
+            setRange(params.range as RangeKey);
+            setBucketKey(null);
+          }
+          if (params.groupBy === "type" || params.groupBy === "model" || params.groupBy === "spark") setGroupBy(params.groupBy);
+          if (typeof params.includeOpenCode === "boolean") toggleIncludeOpenCode(params.includeOpenCode);
+          if (typeof params.query === "string") setQuery(params.query);
+        }}
+      />
 
       {!data && !error ? <PanelState kind="loading" label={t("tokens.loading")} rows={3} /> : null}
 

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar, RAIL_KEYBOARD_CODES, markRailDrop } from "./AppSidebar";
 import { MobileTabBar } from "./MobileTabBar";
 import { CommandPalette, filterCommands, fuzzyScore, type PaletteCommand } from "./CommandPalette";
+import { ViewPresetBar } from "./ViewPresetBar";
+import { deleteViewPreset, readViewPresets, saveViewPreset } from "../../shared/viewPresets";
 import { railSubLabel, showcaseTarget } from "./sparkSummary";
 import { makeSpark } from "../../testing/fixtures";
 import { render } from "../../testing/render";
@@ -426,5 +428,64 @@ describe("MobileTabBar sheet", () => {
     const storage = [...document.querySelectorAll<HTMLButtonElement>(".sheet .rail-item")].find((b) => b.textContent === "Storage")!;
     act(() => storage.click());
     expect(onSelect).toHaveBeenCalledWith("__storage__");
+  });
+});
+
+describe("view presets store", () => {
+  it("saves, reads and deletes custom presets per kind", () => {
+    localStorage.removeItem("foxdash.viewPresets.v1");
+    const created = saveViewPreset("tokens", "My view", { range: "30d", groupBy: "model" });
+    saveViewPreset("activity", "Other", { range: "24h" });
+    expect(readViewPresets().map((p) => p.name)).toEqual(["Other", "My view"]);
+    expect(readViewPresets().find((p) => p.id === created.id)?.params).toEqual({ range: "30d", groupBy: "model" });
+    deleteViewPreset(created.id);
+    expect(readViewPresets()).toHaveLength(1);
+    localStorage.removeItem("foxdash.viewPresets.v1");
+  });
+
+  it("tolerates corrupt storage", () => {
+    localStorage.setItem("foxdash.viewPresets.v1", "{nope");
+    expect(readViewPresets()).toEqual([]);
+    localStorage.setItem("foxdash.viewPresets.v1", JSON.stringify([{ id: 1 }, null, { id: "x", name: "Ok", kind: "tokens", params: { range: "7d" } }]));
+    expect(readViewPresets()).toHaveLength(1);
+    localStorage.removeItem("foxdash.viewPresets.v1");
+  });
+});
+
+describe("ViewPresetBar", () => {
+  it("applies a builtin preset and saves/deletes a custom one", async () => {
+    localStorage.removeItem("foxdash.viewPresets.v1");
+    const onApply = vi.fn();
+    const { container } = render(
+      <ViewPresetBar
+        kind="tokens"
+        builtins={[{ id: "builtin:by-model-30d", label: "By model (30d)", params: { range: "30d", groupBy: "model" } }]}
+        currentParams={{ range: "7d", groupBy: "type" }}
+        onApply={onApply}
+      />
+    );
+    const select = container.querySelector<HTMLSelectElement>("select")!;
+    act(() => {
+      select.value = "builtin:by-model-30d";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onApply).toHaveBeenCalledWith({ range: "30d", groupBy: "model" });
+
+    const saveBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save view")!;
+    act(() => saveBtn.click());
+    const name = container.querySelector<HTMLInputElement>('input[aria-label="Preset name"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Mine");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const confirm = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save view")!;
+    act(() => confirm.click());
+    expect(readViewPresets().map((p) => p.name)).toEqual(["Mine"]);
+    expect(readViewPresets()[0].params).toEqual({ range: "7d", groupBy: "type" });
+
+    const del = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Delete preset")!;
+    act(() => del.click());
+    expect(readViewPresets()).toEqual([]);
+    localStorage.removeItem("foxdash.viewPresets.v1");
   });
 });
