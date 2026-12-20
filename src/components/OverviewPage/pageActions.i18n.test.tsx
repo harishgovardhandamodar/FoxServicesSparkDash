@@ -23,7 +23,7 @@ it("keeps overview filters and the fleet shutdown guard intact while the locale 
   vi.stubGlobal("fetch", fetchMock);
   render(<OverviewPage sparks={[spark]} showOverviewSearch kpis={{ decode: false, power: false, memory: false, tokens: false }} showFleetEnergy={false} showLlmTokenTotals={false} showActivityFeed={false} />);
 
-  const query = document.querySelector<HTMLInputElement>('input[aria-label="Search units by name"]')!;
+  const query = document.querySelector<HTMLInputElement>('input[aria-label="Search fleet units"]')!;
   const select = document.querySelector<HTMLSelectElement>('select[aria-label="Filter units by status"]')!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(() => {
