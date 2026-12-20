@@ -963,3 +963,71 @@
 .ov .ov-help:focus-visible {
   opacity: 1;
 }
+
+/* Fleet weekly report dialog */
+.fleet-report-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: color-mix(in srgb, var(--color-base) 72%, transparent);
+  backdrop-filter: blur(2px);
+}
+.fleet-report {
+  width: min(760px, 100%);
+  max-height: calc(100dvh - 36px);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px;
+  box-shadow: 0 18px 60px rgb(0 0 0 / 45%);
+}
+.fleet-report__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fleet-report__body {
+  margin: 12px 0;
+  padding: 14px 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12.5px;
+  line-height: 1.55;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+.fleet-report__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .fleet-report,
+  .fleet-report * {
+    visibility: visible;
+  }
+  .fleet-report {
+    position: absolute;
+    inset: 0;
+    max-height: none;
+    box-shadow: none;
+    border: none;
+  }
+  .fleet-report__actions,
+  .fleet-report__head .icon-circle {
+    display: none;
+  }
+  .fleet-report__body {
+    overflow: visible;
+    white-space: pre-wrap;
+  }
+}

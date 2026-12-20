@@ -33,6 +33,11 @@ export function csvFilename(parts: readonly (string | number | null | undefined)
 
 /** Trigger a browser download for `csv` and revoke its object URL shortly after. */
 export function downloadCsv(fileName: string, csv: string, deps: CsvDownloadDeps = {}): void {
+  downloadText(fileName, csv, "text/csv;charset=utf-8", deps);
+}
+
+/** Trigger a browser download for arbitrary text (Markdown reports, JSON) and revoke its object URL shortly after. */
+export function downloadText(fileName: string, text: string, mime = "text/plain;charset=utf-8", deps: CsvDownloadDeps = {}): void {
   const doc = deps.document ?? document;
   const create = deps.createObjectURL ?? ((blob: Blob) => URL.createObjectURL(blob));
   const revoke = deps.revokeObjectURL ?? ((url: string) => URL.revokeObjectURL(url));
@@ -41,7 +46,7 @@ export function downloadCsv(fileName: string, csv: string, deps: CsvDownloadDeps
     ((fn: () => void, delayMs: number) => {
       setTimeout(fn, delayMs);
     });
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob([text], { type: mime });
   const url = create(blob);
   const link = doc.createElement("a");
   link.href = url;

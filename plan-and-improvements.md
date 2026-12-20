@@ -17,7 +17,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **5. Fix Overview "Issues" filter** `[P1·S]` — Use the shared `fleetExceptions` plus health findings instead of checking only disk ≥90%; also let search match model, IP, role, and kind.
 - [ ] **6. Saved views/presets** `[P2·M]` — Named filter presets such as "prod Sparks", "errors 24h", or a Tokens grouping/source view.
 - [ ] **7. Consistent range selector + custom date range** `[P1·M]` — Align ranges across Tokens, Cost, Energy, and Temps and support a custom start/end date backed by server queries.
-- [ ] **8. Fleet weekly report / print view** `[P2·M]` — One-click Markdown or print-friendly summary of alerts, availability, tokens, cost, energy, and benchmark highlights.
+- [x] **8. Fleet weekly report / print view** `[P2·M]` — One-click Markdown or print-friendly summary of alerts, availability, tokens, cost, energy, and benchmark highlights.
 
 ## Analytics and insight
 

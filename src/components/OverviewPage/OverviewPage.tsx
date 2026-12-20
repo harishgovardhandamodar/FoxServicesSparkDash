@@ -7,6 +7,7 @@ import { updateAllHermes, wakeAllSparks } from "../../api/client";
 import { ShutdownAll } from "../ShutdownAll";
 import { FleetEnergyCard } from "./FleetEnergyCard";
 import { FleetAlertStrip } from "./FleetAlertStrip";
+import { FleetReportDialog } from "./FleetReportDialog";
 import { VisitDigestBanner } from "./VisitDigestBanner";
 import { useVisitDigest } from "./visitDigest";
 import { FleetTokenTotals } from "./FleetTokenTotals";
@@ -15,7 +16,7 @@ import { FleetKpis, type KpiVisibility } from "./FleetKpis";
 import { ACTIVITY_ID, ENERGY_ID, TOKENS_ID } from "../../constants";
 import { SparkCard } from "./SparkCard";
 import { ActivityFeed } from "./ActivityFeed";
-import { ActivityIcon, PowerOnIcon, RotateIcon } from "../ui/icons";
+import { ActivityIcon, FileIcon, PowerOnIcon, RotateIcon } from "../ui/icons";
 import { fleetExceptions } from "../../shared/fleetExceptions";
 import { formatMb } from "../../shared/formatBytes";
 import { vramContextFor } from "../../shared/vramBreakdown";
@@ -99,6 +100,7 @@ export function OverviewPage({
   const { t } = useTranslation("overview");
   const { digest: visitDigest, dismiss: dismissVisitDigest } = useVisitDigest(sparks, serverAlerts);
   const [query, setQuery] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">("all");
   const withoutWorkers = useMemo(
     () => (hideWorkers ? sparks.filter((s) => !isWorkerSpark(s)) : sparks),
@@ -264,6 +266,7 @@ export function OverviewPage({
   return (
     <div className="ov">
       {visitDigest ? <VisitDigestBanner digest={visitDigest} onDismiss={dismissVisitDigest} /> : null}
+      <FleetReportDialog open={reportOpen} onClose={() => setReportOpen(false)} sparks={sparks} serverAlerts={serverAlerts} />
       <div className="ov-title">
         <div>
           <h1>{t("page.title")}</h1>
@@ -342,6 +345,10 @@ export function OverviewPage({
                   {t("batch.wakeAll")}
                 </button>
               )}
+              <button type="button" className="btn" onClick={() => setReportOpen(true)}>
+                <FileIcon className="h-3.5 w-3.5" />
+                {t("report.button")}
+              </button>
               <ShutdownAll sparks={sparks} className="ov-shutdown" />
             </>
           )}
