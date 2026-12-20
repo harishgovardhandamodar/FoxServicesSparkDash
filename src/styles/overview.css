@@ -70,6 +70,25 @@
 .ov .ov-batchmsg.is-err {
   color: var(--color-danger);
 }
+.ov .ov-digest {
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+.ov .ov-digest__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ov .ov-digest__list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--color-muted-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .ov .ov-prog {
   display: flex;
   flex-direction: column;

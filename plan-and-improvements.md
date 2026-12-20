@@ -10,7 +10,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 
 ## Operator workflow
 
-- [ ] **1. "Changed since last visit" digest** `[P1·M]` — Overview banner/modal showing new/resolved alerts, online/offline changes, and token/energy deltas since the last visit.
+- [x] **1. "Changed since last visit" digest** `[P1·M]` — Overview banner/modal showing new/resolved alerts, online/offline changes, and token/energy deltas since the last visit.
 - [ ] **2. Maintenance mode and alert snooze** `[P1·M]` — Per-unit maintenance windows and 1h/24h snoozes; suppress notifications while still collecting metrics and recording Activity.
 - [ ] **3. Per-unit alert thresholds** `[P1·M]` — Override global temperature, disk, memory, and link-speed thresholds per Spark/NAS/host, inheriting defaults unless overridden.
 - [ ] **4. URL-synced views and "Copy view link"** `[P1·M]` — Put ranges, filters, grouping, and selected cost model in the URL for Tokens, Cost, Energy, Activity, Temps, and Overview, so Back/Forward and shared links work.

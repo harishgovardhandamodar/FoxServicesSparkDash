@@ -7,6 +7,8 @@ import { updateAllHermes, wakeAllSparks } from "../../api/client";
 import { ShutdownAll } from "../ShutdownAll";
 import { FleetEnergyCard } from "./FleetEnergyCard";
 import { FleetAlertStrip } from "./FleetAlertStrip";
+import { VisitDigestBanner } from "./VisitDigestBanner";
+import { useVisitDigest } from "./visitDigest";
 import { FleetTokenTotals } from "./FleetTokenTotals";
 import { InferenceTrafficCard } from "./InferenceTrafficCard";
 import { FleetKpis, type KpiVisibility } from "./FleetKpis";
@@ -95,6 +97,7 @@ export function OverviewPage({
   onNavigate,
 }: OverviewPageProps) {
   const { t } = useTranslation("overview");
+  const { digest: visitDigest, dismiss: dismissVisitDigest } = useVisitDigest(sparks, serverAlerts);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">("all");
   const withoutWorkers = useMemo(
@@ -260,6 +263,7 @@ export function OverviewPage({
 
   return (
     <div className="ov">
+      {visitDigest ? <VisitDigestBanner digest={visitDigest} onDismiss={dismissVisitDigest} /> : null}
       <div className="ov-title">
         <div>
           <h1>{t("page.title")}</h1>

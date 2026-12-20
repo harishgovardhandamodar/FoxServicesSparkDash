@@ -32,7 +32,17 @@
     "open": "打开 {{name}}",
     "dismiss": "忽略此警报"
   },
-  "page": {
+    "digest": {
+    "title": "自上次访问以来",
+    "dismiss": "关闭",
+    "newAlerts": "{{count}} 个新告警：{{labels}}",
+    "resolvedAlerts": "{{count}} 个告警已恢复：{{labels}}",
+    "cameOnline": "现已在线：{{names}}",
+    "wentOffline": "现已离线：{{names}}",
+    "tokens": "今日 Token：{{delta}}",
+    "energy": "能耗（滚动 24 小时）：{{delta}} 千瓦时"
+  },
+"page": {
     "title": "总览",
     "onlineCount": "{{online}}/{{total}} 在线",
     "unifiedMemory": "{{memory}} 统一内存",

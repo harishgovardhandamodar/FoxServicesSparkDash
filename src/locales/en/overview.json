@@ -32,7 +32,17 @@
     "open": "Open {{name}}",
     "dismiss": "Dismiss alert"
   },
-  "page": {
+    "digest": {
+    "title": "Since your last visit",
+    "dismiss": "Dismiss",
+    "newAlerts": "{{count}} new alert(s): {{labels}}",
+    "resolvedAlerts": "{{count}} alert(s) resolved: {{labels}}",
+    "cameOnline": "Now online: {{names}}",
+    "wentOffline": "Now offline: {{names}}",
+    "tokens": "Tokens today: {{delta}}",
+    "energy": "Energy (rolling 24 h): {{delta}} kWh"
+  },
+"page": {
     "title": "Overview",
     "sparkCount_one": "{{count}} Spark",
     "sparkCount_other": "{{count}} Sparks",
