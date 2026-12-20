@@ -53,6 +53,22 @@ const MAX_SERIES = 200;
 export const MAX_DAILY_DAYS = 35;
 /** Hourly per-model buckets (UTC hour keys) kept for the detailed token page's "last 24 h" view. */
 export const MAX_HOURLY_HOURS = 72;
+
+/** Retention bounds (Settings → Retention); defaults are the historical maxima above. */
+export const RETENTION_DAYS_MIN = 7;
+export const RETENTION_DAYS_MAX = 90;
+export const RETENTION_HOURS_MIN = 24;
+export const RETENTION_HOURS_MAX = 240;
+
+export function clampRetentionDays(value, fallback = MAX_DAILY_DAYS) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(RETENTION_DAYS_MAX, Math.max(RETENTION_DAYS_MIN, n)) : fallback;
+}
+
+export function clampRetentionHours(value, fallback = MAX_HOURLY_HOURS) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(RETENTION_HOURS_MAX, Math.max(RETENTION_HOURS_MIN, n)) : fallback;
+}
 /** Any per-sample delta above this is a counter anomaly, not real traffic. */
 const MAX_CREDITABLE_DELTA = 1e9;
 const UNKNOWN_MODEL = "unknown";
@@ -268,6 +284,8 @@ export class LlmTokenLedger {
     this._flushTimer = null;
     /** Consecutive samples that credited the previous model because the probe omitted modelId. */
     this._fallbackStreak = new Map();
+    this._retentionDays = MAX_DAILY_DAYS;
+    this._retentionHours = MAX_HOURLY_HOURS;
     this._load();
   }
 
@@ -612,6 +630,40 @@ export class LlmTokenLedger {
     return changed;
   }
 
+  /** Current retention windows (Settings → Retention). */
+  retention() {
+    return { days: this._retentionDays, hours: this._retentionHours };
+  }
+
+  /** Apply new retention windows and prune immediately. */
+  setRetention({ days, hours } = {}) {
+    this._retentionDays = clampRetentionDays(days, this._retentionDays);
+    this._retentionHours = clampRetentionHours(hours, this._retentionHours);
+    this._prune();
+    this._dirty = true;
+    this._scheduleFlush();
+    return this.retention();
+  }
+
+  /** Count buckets that would be removed under the given windows (no mutation). */
+  retentionPreview({ days, hours } = {}) {
+    const maxDays = clampRetentionDays(days, this._retentionDays);
+    const maxHours = clampRetentionHours(hours, this._retentionHours);
+    let dailyKept = 0;
+    let dailyRemoved = 0;
+    let hourlyKept = 0;
+    let hourlyRemoved = 0;
+    for (const series of Object.values(this._data.series)) {
+      const dayKeys = series.daily && typeof series.daily === "object" ? Object.keys(series.daily).sort() : [];
+      dailyKept += Math.min(dayKeys.length, maxDays);
+      dailyRemoved += Math.max(0, dayKeys.length - maxDays);
+      const hourKeys = series.hourly && typeof series.hourly === "object" ? Object.keys(series.hourly).sort() : [];
+      hourlyKept += Math.min(hourKeys.length, maxHours);
+      hourlyRemoved += Math.max(0, hourKeys.length - maxHours);
+    }
+    return { days: maxDays, hours: maxHours, dailyKept, dailyRemoved, hourlyKept, hourlyRemoved };
+  }
+
   _prune() {
     const keys = Object.keys(this._data.series);
     if (keys.length > MAX_SERIES) {
@@ -627,20 +679,20 @@ export class LlmTokenLedger {
           if (modelId) delete series.models[modelId];
         }
       }
-      // Hourly buckets: keep only the newest MAX_HOURLY_HOURS UTC hour keys.
+      // Hourly buckets: keep only the newest retention-hours UTC hour keys.
       if (series.hourly && typeof series.hourly === "object") {
         const hourKeys = Object.keys(series.hourly).sort();
-        if (hourKeys.length > MAX_HOURLY_HOURS) {
-          for (const k of hourKeys.slice(0, hourKeys.length - MAX_HOURLY_HOURS)) {
+        if (hourKeys.length > this._retentionHours) {
+          for (const k of hourKeys.slice(0, hourKeys.length - this._retentionHours)) {
             delete series.hourly[k];
           }
         }
       }
-      // Daily buckets: keep only the newest MAX_DAILY_DAYS UTC date keys.
+      // Daily buckets: keep only the newest retention-days UTC date keys.
       if (series.daily && typeof series.daily === "object") {
         const dayKeys = Object.keys(series.daily).sort();
-        if (dayKeys.length > MAX_DAILY_DAYS) {
-          for (const k of dayKeys.slice(0, dayKeys.length - MAX_DAILY_DAYS)) {
+        if (dayKeys.length > this._retentionDays) {
+          for (const k of dayKeys.slice(0, dayKeys.length - this._retentionDays)) {
             delete series.daily[k];
           }
         }
@@ -812,7 +864,7 @@ LlmTokenLedger.prototype.history = function history(nowMs = Date.now()) {
   firstHour = hour.length ? hour[0].t : null;
   return {
     generatedAt: nowMs,
-    retention: { days: MAX_DAILY_DAYS, hours: MAX_HOURLY_HOURS },
+    retention: this.retention(),
     firstDay,
     firstHour,
     day,

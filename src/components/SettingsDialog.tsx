@@ -17,6 +17,7 @@ import {
 import { reloadPage } from "../shared/reloadPage";
 import { downloadText, fileStamp } from "../shared/download";
 import { applyConfigImport, fetchConfigExport, previewConfigImport, type ConfigImportSummary } from "../api/configBackupClient";
+import { previewRetention, type RetentionPreview } from "../api/retentionClient";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
 import { getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, requestTokenPrompt, type AuthRole } from "../api/authToken";
@@ -166,6 +167,9 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupError, setBackupError] = useState<string | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
+  const [retentionPreview, setRetentionPreview] = useState<RetentionPreview | null>(null);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+  const [retentionBusy, setRetentionBusy] = useState(false);
   const [role, setRole] = useState<AuthRole | null>(() => getRole());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
@@ -353,6 +357,25 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
     } catch (e) {
       setBackupError(t("configBackup.applyFailed", { error: e instanceof Error ? e.message : String(e) }));
       setBackupBusy(false);
+    }
+  };
+
+  const runRetentionPreview = async () => {
+    if (!settings) return;
+    setRetentionBusy(true);
+    setRetentionError(null);
+    try {
+      setRetentionPreview(
+        await previewRetention({
+          tokenRetentionDays: settings.tokenRetentionDays ?? null,
+          tokenRetentionHours: settings.tokenRetentionHours ?? null,
+          eventsRetentionCount: settings.eventsRetentionCount ?? null,
+        })
+      );
+    } catch (e) {
+      setRetentionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRetentionBusy(false);
     }
   };
 
@@ -778,6 +801,92 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 onChange={(v) => update({ showFleetEnergy: v })}
               />
               <EnergyPriceSetting settings={settings} update={update} />
+              <SettingRow title={t("retention.title")} help={t("retention.help")} stack>
+                <div className="set-token">
+                  <label>
+                    {t("retention.tokenDays")}{" "}
+                    <input
+                      type="number"
+                      min={7}
+                      max={90}
+                      step={1}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.tokenDays")}
+                      value={settings.tokenRetentionDays ?? 35}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ tokenRetentionDays: v });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t("retention.tokenHours")}{" "}
+                    <input
+                      type="number"
+                      min={24}
+                      max={240}
+                      step={1}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.tokenHours")}
+                      value={settings.tokenRetentionHours ?? 72}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ tokenRetentionHours: v });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t("retention.events")}{" "}
+                    <input
+                      type="number"
+                      min={100}
+                      max={10000}
+                      step={100}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.events")}
+                      value={settings.eventsRetentionCount ?? 2000}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ eventsRetentionCount: v });
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="field-hint">
+                  {t("retention.tokenDaysHelp")} {t("retention.tokenHoursHelp")} {t("retention.eventsHelp")}
+                </p>
+                <div className="set-token">
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    disabled={retentionBusy}
+                    onClick={() => void runRetentionPreview()}
+                  >
+                    {t("retention.preview")}
+                  </button>
+                </div>
+                {retentionError ? (
+                  <p className="field-hint is-warn" role="alert">
+                    {t("retention.previewFailed", { error: retentionError })}
+                  </p>
+                ) : null}
+                {retentionPreview ? (
+                  <div className="set-backup-preview" role="status">
+                    <p>
+                      {t("retention.previewTokens", {
+                        removed: retentionPreview.tokens.dailyRemoved + retentionPreview.tokens.hourlyRemoved,
+                        kept: retentionPreview.tokens.dailyKept + retentionPreview.tokens.hourlyKept,
+                      })}
+                    </p>
+                    <p>
+                      {t("retention.previewEvents", {
+                        removed: retentionPreview.events.removed,
+                        kept: Math.max(0, retentionPreview.events.current - retentionPreview.events.removed),
+                      })}
+                    </p>
+                  </div>
+                ) : null}
+              </SettingRow>
               <ToggleRow
                 title={t("toggles.llmTokenTotals.title")}
                 help={t("toggles.llmTokenTotals.help")}

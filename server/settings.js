@@ -3,6 +3,8 @@ import { energyPeriodsError, energyPriceValue, normalizeEnergyPeriods } from "..
 import path from "path";
 import { fileURLToPath } from "url";
 import { atomicWrite } from "./util/atomicWrite.js";
+import { clampRetentionDays, clampRetentionHours } from "./llmtokens/LlmTokenLedger.js";
+import { clampEventsMax } from "./events/EventLog.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,6 +53,12 @@ const DEFAULTS = Object.freeze({
   energyPricePerKwh: null,
   /** Monthly energy budget target in kWh for the budget forecast + alert. null/0 = off. */
   energyBudgetMonthlyKwh: null,
+  /** Token daily buckets retained (7-90). */
+  tokenRetentionDays: 35,
+  /** Token hourly buckets retained (24-240). */
+  tokenRetentionHours: 72,
+  /** Activity events retained (100-10000). */
+  eventsRetentionCount: 2000,
   /** Currency symbol shown next to the estimated cost. */
   energyCurrency: "$",
   /**
@@ -286,6 +294,10 @@ function _clampSettings(settings) {
   // Monthly budget: a positive finite kWh target (capped), otherwise off.
   const budgetKwh = energyPriceValue(s.energyBudgetMonthlyKwh);
   s.energyBudgetMonthlyKwh = budgetKwh && budgetKwh <= 1_000_000 ? budgetKwh : null;
+  // Retention windows: bounded integers, otherwise the historical defaults.
+  s.tokenRetentionDays = clampRetentionDays(s.tokenRetentionDays);
+  s.tokenRetentionHours = clampRetentionHours(s.tokenRetentionHours);
+  s.eventsRetentionCount = clampEventsMax(s.eventsRetentionCount);
   s.energyPriceMode = s.energyPriceMode === "tou" ? "tou" : "flat";
   // A hand-edited list that does not validate is dropped whole: half a tariff would misprice hours.
   s.energyPricePeriods = normalizeEnergyPeriods(s.energyPricePeriods);

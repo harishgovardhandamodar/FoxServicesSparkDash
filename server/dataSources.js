@@ -9,15 +9,15 @@ import { BUCKET_TIERS } from "./metrics/historyTiers.js";
 
 export const DATA_SOURCE_IDS = ["fox-services", "opencode", "litellm"];
 
-export function buildDataSourceStatus({ foxServices = null, openCode = null, modelPrices = null, now = Date.now() } = {}) {
+export function buildDataSourceStatus({ foxServices = null, openCode = null, modelPrices = null, retention = null, now = Date.now() } = {}) {
   const foxEntries = foxServices ? foxServices.status() : [];
   const oc = openCode ? openCode.status() : null;
   const prices = modelPrices?.status ? modelPrices.status() : null;
   return {
     generatedAt: now,
     retention: {
-      tokenHistoryHours: MAX_HOURLY_HOURS,
-      tokenHistoryDays: MAX_DAILY_DAYS,
+      tokenHistoryHours: retention?.tokenHistoryHours ?? MAX_HOURLY_HOURS,
+      tokenHistoryDays: retention?.tokenHistoryDays ?? MAX_DAILY_DAYS,
       metricsTiers: BUCKET_TIERS.map((t) => ({
         stepMinutes: Math.round(t.stepMs / 60_000),
         retentionHours: Math.round(t.retentionMs / 3_600_000),
@@ -92,8 +92,9 @@ async function invokeModelPricesRefresh(modelPrices) {
   return capture;
 }
 
-export function registerDataSourcesRoute(app, { foxServices = null, openCode = null, modelPrices = null } = {}) {
-  const statusPayload = () => buildDataSourceStatus({ foxServices, openCode, modelPrices });
+export function registerDataSourcesRoute(app, { foxServices = null, openCode = null, modelPrices = null, getRetention = null } = {}) {
+  const statusPayload = () =>
+    buildDataSourceStatus({ foxServices, openCode, modelPrices, retention: getRetention ? getRetention() : null });
 
   app.get("/api/data-sources", (_req, res) => {
     res.json(statusPayload());

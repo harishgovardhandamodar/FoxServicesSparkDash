@@ -2,6 +2,15 @@ import fs from "fs";
 import { atomicWrite, quarantineCorrupt } from "../util/atomicWrite.js";
 
 const SEVERITIES = new Set(["info", "warn", "error", "success"]);
+
+export const EVENTS_MAX_MIN = 100;
+export const EVENTS_MAX_MAX = 10_000;
+export const EVENTS_MAX_DEFAULT = 2000;
+
+export function clampEventsMax(value, fallback = EVENTS_MAX_DEFAULT) {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(EVENTS_MAX_MAX, Math.max(EVENTS_MAX_MIN, n)) : fallback;
+}
 const DEDUPE_MS = 5000;
 const WRITE_DEBOUNCE_MS = 1500;
 
@@ -14,8 +23,10 @@ export class EventLog {
   /**
    * @param {{ file?: string|null, max?: number, now?: () => number }} [opts]
    */
-  constructor({ file = null, max = 200, now = Date.now } = {}) {
+  constructor({ file = null, max = EVENTS_MAX_DEFAULT, now = Date.now } = {}) {
     this.file = file;
+    // Direct construction accepts any positive cap (tests use tiny rings);
+    // the 100-event floor applies to the Settings-driven setMax path.
     this.max = Math.max(1, Math.floor(max) || 200);
     this._now = now;
     /** @type {object[]} oldest first */
@@ -138,6 +149,28 @@ export class EventLog {
   /** Id of the oldest retained event, or null when empty. */
   oldestId() {
     return this._events.length ? this._events[0].id : null;
+  }
+
+  /** Current retention cap (Settings → Retention). */
+  retentionMax() {
+    return this.max;
+  }
+
+  /** How many events a different cap would remove (no mutation). */
+  retentionPreview(max) {
+    const cap = clampEventsMax(max, this.max);
+    return { max: cap, current: this._events.length, removed: Math.max(0, this._events.length - cap) };
+  }
+
+  /** Apply a new retention cap, trimming the oldest events immediately. */
+  setMax(max) {
+    this.max = clampEventsMax(max, this.max);
+    if (this._events.length > this.max) {
+      this._events.splice(0, this._events.length - this.max);
+      this._dirty = true;
+      this._schedulePersist();
+    }
+    return this.max;
   }
 
   subscribe(fn) {

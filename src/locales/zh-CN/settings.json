@@ -34,7 +34,21 @@
   "alertNotifications": { "title": "告警通知", "help": "当 Health 发现和 Overview 异常持续一段时间后，以及它们恢复时，发送到 ntfy、Discord、Slack、Gotify 或 webhook。默认关闭。", "on": "开启", "off": "关闭", "configure": "配置…" },
   "browserAlerts": { "tabBadge": { "title": "标签页徽标", "help": "标签页标题显示活跃集群告警数量——离线节点、降频、存储、LLM 和 Health——例如“(2) Fox-Dash”，图标会出现红色（严重）或琥珀色圆点。即使“显示活跃集群异常”关闭，也会统计全部告警。仅此浏览器；立即保存。" }, "desktop": { "title": "桌面通知", "help": "此页面打开期间，当某个集群告警变为活跃（任何类型，与标签页徽标相同）时发送通知。仅此浏览器；立即保存。", "blocked": "此站点的通知已被阻止。请在浏览器的网站设置中允许通知，然后再次开启。", "refused": "此浏览器拒绝了通知权限请求。", "insecure": "浏览器只允许在 HTTPS 或 localhost 上使用通知，而当前页面是普通 HTTP。请使用 SSH 隧道、Tailscale Serve 或 HTTPS 代理，或在告警通知中使用 ntfy 频道。", "unsupported": "此浏览器不支持桌面通知。", "withdrawn": "浏览器中的权限已被撤回；重新允许前不会显示任何内容。" } },
   "accessToken": { "title": "访问令牌", "help": "使用安全的 HttpOnly 会话 Cookie 让此浏览器登录要求 FOXDASH_TOKEN 的服务器。它无法开启保护：请在主机的 .env 中设置 FOXDASH_TOKEN 并重新创建容器。 只读令牌 (FOXDASH_READONLY_TOKEN) 可以查看全部内容，但不能更改设置。令牌绝不会存储在页面脚本中。", "set": "已登录", "readonly": "已登录（只读）", "notSet": "未设置", "change": "更改", "add": "添加令牌", "logout": "退出登录" },
-    "configBackup": {
+      "retention": {
+    "title": "保留期",
+    "help": "服务器保留的历史量。保存新值会立即修剪较旧的 Token 数据桶和活动事件；请先预览将删除多少。",
+    "tokenDays": "Token 历史（天）",
+    "tokenDaysHelp": "保留的每日 Token 数据桶（7-90）。",
+    "tokenHours": "Token 历史（小时）",
+    "tokenHoursHelp": "保留的每小时 Token 数据桶（24-240）。",
+    "events": "保留的活动事件数",
+    "eventsHelp": "活动日志保留的最新事件数（100-10000）。",
+    "preview": "预览修剪",
+    "previewTokens": "Token 数据桶：将删除 {{removed}} 个（保留 {{kept}} 个）",
+    "previewEvents": "活动事件：将删除 {{removed}} 个（保留 {{kept}} 个）",
+    "previewFailed": "无法预览修剪：{{error}}"
+  },
+"configBackup": {
     "title": "配置备份",
     "help": "下载已脱敏的配置包（设置、设备、告警规则），以便迁移到另一台 Fox-Dash。绝不包含密钥：SSH 密码、LLM API 密钥和告警通道 URL 在导入后需要重新填写。",
     "download": "下载配置包",

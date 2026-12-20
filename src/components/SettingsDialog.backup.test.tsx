@@ -139,3 +139,49 @@ describe("SettingsDialog configuration backup", () => {
     expect(apiFetch).not.toHaveBeenCalled();
   });
 });
+
+describe("SettingsDialog retention preview", () => {
+  beforeEach(() => {
+    vi.mocked(fetchSettings).mockReset().mockResolvedValue(SETTINGS);
+    vi.mocked(updateSettings).mockReset().mockResolvedValue(SETTINGS);
+    vi.mocked(fetchSparks).mockReset().mockResolvedValue({ sparks: [] } as never);
+    vi.mocked(fetchGpuClock).mockReset().mockResolvedValue(READY);
+    vi.mocked(apiFetch).mockReset().mockResolvedValue({
+      tokens: { days: 7, hours: 24, dailyKept: 7, dailyRemoved: 3, hourlyKept: 24, hourlyRemoved: 5 },
+      events: { max: 100, current: 150, removed: 50 },
+      current: { tokenRetentionDays: 35, tokenRetentionHours: 72, eventsRetentionCount: 2000 },
+    });
+  });
+  afterEach(() => cleanupRenders());
+
+  it("previews pruning for the edited retention values without saving", async () => {
+    const { container } = render(<SettingsDialog open onClose={vi.fn()} onSaved={vi.fn()} />);
+    await settle();
+
+    const days = container.querySelector<HTMLInputElement>('input[aria-label="Token history (days)"]')!;
+    expect(days.value).toBe("35");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(days, "7");
+      days.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+
+    const preview = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Preview pruning")!;
+    act(() => preview.click());
+    await settle();
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      "/api/retention/preview",
+      expect.objectContaining({ method: "POST" })
+    );
+    const lastCall = vi.mocked(apiFetch).mock.calls.at(-1);
+    expect(lastCall).toBeDefined();
+    const body = JSON.parse(String(lastCall![1]!.body));
+    expect(body.tokenRetentionDays).toBe(7);
+    expect(container.textContent).toContain("Token buckets: 8 would be removed (31 kept)");
+    expect(container.textContent).toContain("Activity events: 50 would be removed (100 kept)");
+    // Preview alone never saves.
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+});

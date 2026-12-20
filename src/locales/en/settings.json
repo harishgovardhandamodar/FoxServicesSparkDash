@@ -34,7 +34,21 @@
   "alertNotifications": { "title": "Alert notifications", "help": "Send Health findings and Overview exceptions to ntfy, Discord, Slack, Gotify or a webhook once they hold for a while, and when they clear. Off by default.", "on": "On", "off": "Off", "configure": "Configure…" },
   "browserAlerts": { "tabBadge": { "title": "Tab badge", "help": "The tab title shows how many fleet alerts are active — offline units, throttling, storage, LLM and Health — as “(2) Fox-Dash”, and the icon gets a red (critical) or amber dot. Counts all of them even when “Show active fleet exceptions” is off. This browser only; saved immediately." }, "desktop": { "title": "Desktop notifications", "help": "A notification when a fleet alert becomes active (any kind, as for the tab badge), while this page is open. This browser only; saved immediately.", "blocked": "Notifications are blocked for this site. Allow them in the browser's site settings, then turn this on again.", "refused": "This browser refused the notification permission request.", "insecure": "Browsers only allow notifications on HTTPS or localhost, and this page is plain HTTP. Use an SSH tunnel, Tailscale Serve or an HTTPS proxy — or an ntfy channel under Alert notifications.", "unsupported": "This browser does not support desktop notifications.", "withdrawn": "Permission was withdrawn in the browser; nothing is shown until it is allowed again." } },
   "accessToken": { "title": "Access token", "help": "Signs this browser in to a server that requires FOXDASH_TOKEN, using a secure HttpOnly session cookie. It cannot turn protection on: set FOXDASH_TOKEN in the host's .env and recreate the container. A read-only token (FOXDASH_READONLY_TOKEN) can view everything but cannot change settings. Tokens are never stored in page scripts.", "set": "Signed in", "readonly": "Signed in (read-only)", "notSet": "Not set", "change": "Change", "add": "Add token", "logout": "Log out" },
-    "configBackup": {
+      "retention": {
+    "title": "Retention",
+    "help": "How much history the server keeps. Saving new values prunes older token buckets and activity events immediately; preview first to see what would be removed.",
+    "tokenDays": "Token history (days)",
+    "tokenDaysHelp": "Daily token buckets retained (7-90).",
+    "tokenHours": "Token history (hours)",
+    "tokenHoursHelp": "Hourly token buckets retained (24-240).",
+    "events": "Activity events kept",
+    "eventsHelp": "Newest events retained in the Activity log (100-10000).",
+    "preview": "Preview pruning",
+    "previewTokens": "Token buckets: {{removed}} would be removed ({{kept}} kept)",
+    "previewEvents": "Activity events: {{removed}} would be removed ({{kept}} kept)",
+    "previewFailed": "Could not preview pruning: {{error}}"
+  },
+"configBackup": {
     "title": "Configuration backup",
     "help": "Download a redacted bundle (settings, units, alert rules) to move this setup to another Fox-Dash. Secrets are never included: SSH passwords, LLM API keys and alert channel URLs must be re-entered after importing.",
     "download": "Download bundle",

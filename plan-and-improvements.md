@@ -61,4 +61,4 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **37. Complete mutation audit trail** `[P2·M]` — Record edits/deletes, settings changes, resets/clears, imports, restarts, and token actions in Activity with source context.
 - [x] **38. CI quality gates** `[P1·S]` — Add PR/push workflow running typecheck, build, tests, i18n checks, and bundle-size budget; add dependency update automation.
 - [x] **39. Expand command palette search** `[P2·M]` — Search models, IPs, alerts/events, and benchmark runs with contextual actions and recent/favorite destinations, not just navigation commands.
-- [ ] **40. Retention and quota controls** `[P2·M]` — Configurable retention for history, events, and imported snapshots, with visible disk usage and safe pruning previews.
+- [x] **40. Retention and quota controls** `[P2·M]` — Configurable retention for history, events, and imported snapshots, with visible disk usage and safe pruning previews.

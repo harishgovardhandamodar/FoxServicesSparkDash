@@ -1311,6 +1311,7 @@ Gear icon in the header, or `GET`/`PUT` `/api/settings`:
 | Show Fleet Energy | true | Overview card with rolling fleet power estimates (the Fleet energy page is always in the sidebar) |
 | Electricity price / currency | not set / `$` | Per kWh, for the estimated cost on the Fleet energy page; empty hides cost |
 | Monthly energy budget | _(empty)_ | Target kWh for the month (`energyBudgetMonthlyKwh`): the monthly panel shows usage vs budget with a pace-based month-end projection, and the `energy-budget` alert rule warns at 80% and goes critical at 100% |
+| Token / event retention | `35` d · `72` h · `2000` events | How much token history (`tokenRetentionDays` 7-90, `tokenRetentionHours` 24-240) and Activity history (`eventsRetentionCount` 100-10000) the server keeps. Settings → Retention previews how many buckets/events a change would prune before saving; saving prunes immediately. Disk usage per state file is on the Diagnostics page |
 | Browser preferences sync | _(local)_ | Theme (+schedule), hour cycle, sidebar, page ranges and Cost-compare models sync across browsers via `GET/PUT /api/preferences` (last-write-wins, stored in `config/browser-prefs.json`); localStorage remains the working copy |
 | Show LLM Token Totals | true | Overview card with cumulative tokens per model |
 | Show Recent activity | true | Overview card with the latest health and kernel events (the Activity page is always in the sidebar) |

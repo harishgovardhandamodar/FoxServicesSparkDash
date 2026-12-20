@@ -108,6 +108,7 @@ import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
 import { registerPreferencesRoute } from "./preferences.js";
 import { registerConfigBackupRoute } from "./configBackup.js";
+import { registerRetentionRoute } from "./retention.js";
 import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, SPARKS_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
@@ -768,6 +769,7 @@ app.get("/api/health", (_req, res) => {
 });
 
 registerDiagnosticsRoute(app, { monitors, version: SERVER_VERSION });
+registerRetentionRoute(app, { ledger: llmTokenLedger, eventLog });
 
 // Read-only and silent on failure: the dashboard shows a notice only when the
 // answer is a definite "upstream is newer".
@@ -807,6 +809,7 @@ registerConfigBackupRoute(app, {
   updateSettings,
   alertsRuntime,
   onSettingsApplied: (newSettings) => {
+    applyRetention(newSettings);
     for (const monitor of monitors.values()) monitor.setPollInterval(newSettings.pollIntervalMs);
     restartBroadcast();
     mqttPublisher.applySettings();
@@ -816,6 +819,10 @@ registerDataSourcesRoute(app, {
   foxServices: foxServicesTokenRuntime.source,
   openCode: openCodeUsageTokenRuntime.source,
   modelPrices: modelPricesHandler,
+  getRetention: () => ({
+    tokenHistoryHours: llmTokenLedger.retention().hours,
+    tokenHistoryDays: llmTokenLedger.retention().days,
+  }),
 });
 registerAlertRoutes(app, alertsRuntime);
 
@@ -1014,6 +1021,7 @@ app.put("/api/settings", (req, res) => {
   try {
     const patch = req.body || {};
     const newSettings = updateSettings(patch);
+    applyRetention(newSettings);
     // Poll interval changed: re-arm the running monitors' collector timers
     // (in place — no restart, no lost backoff state) and the broadcast timer.
     if (patch.pollIntervalMs != null) {
@@ -3218,6 +3226,11 @@ function restartBroadcast() {
 
 // ─── Start ───────────────────────────────────────────────
 loadSettings();
+function applyRetention(settings) {
+  llmTokenLedger.setRetention({ days: settings.tokenRetentionDays, hours: settings.tokenRetentionHours });
+  eventLog.setMax(settings.eventsRetentionCount);
+}
+applyRetention(getSettings());
 mqttPublisher.applySettings();
 const startupPreflight = inspectStartupPreflight(BIND_HOST);
 logStartupPreflight(startupPreflight, BIND_HOST, PORT);

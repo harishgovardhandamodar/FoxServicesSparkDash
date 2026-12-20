@@ -1722,6 +1722,12 @@ export interface Settings {
   energyPricePerKwh: number | null;
   /** Monthly energy budget target in kWh; null = off. */
   energyBudgetMonthlyKwh?: number | null;
+  /** Daily token buckets retained (7-90); absent on older servers. */
+  tokenRetentionDays?: number;
+  /** Hourly token buckets retained (24-240). */
+  tokenRetentionHours?: number;
+  /** Activity events retained (100-10000). */
+  eventsRetentionCount?: number;
   /** Currency symbol shown with cost estimates. */
   energyCurrency: string;
   /** "tou": the hours in energyPricePeriods have their own price; other hours cost energyPricePerKwh. */
