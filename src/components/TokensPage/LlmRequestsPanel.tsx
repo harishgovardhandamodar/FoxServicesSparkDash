@@ -7,6 +7,7 @@ import { Tag, type TagTone } from "../ui/Tag";
 
 const POLL_MS = 30_000;
 const SHOWN_MAX = 100;
+const APP_COLORS = ["var(--color-accent)", "var(--color-info)", "var(--color-violet)", "var(--color-success)", "var(--color-warning)"];
 const fmt = formatTokensCompact;
 
 function statusTone(status: string | null): TagTone {
@@ -31,6 +32,7 @@ export function LlmRequestsPanel() {
   const { t, i18n } = useTranslation("statistics");
   const [data, setData] = useState<LlmRequestsResponse | null>(null);
   const [node, setNode] = useState<string>("all");
+  const [serviceFilter, setServiceFilter] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,8 +54,36 @@ export function LlmRequestsPanel() {
 
   if (!data?.enabled || data.gateways.length === 0) return null;
 
-  const filtered = node === "all" ? data.requests : data.requests.filter((r) => r.gateway === node);
+  const nodeRows = node === "all" ? data.requests : data.requests.filter((r) => r.gateway === node);
+  const filtered = serviceFilter == null ? nodeRows : nodeRows.filter((r) => (r.service ?? "") === serviceFilter);
   const shown = filtered.slice(0, SHOWN_MAX);
+
+  // Distribution by app, grouped on the gateway's own `service` attribution
+  // (the same grouping as fox-services' /api/stats/by-service), over the
+  // retained rows for the selected node. Tokens decide the order; when every
+  // row is zero-token (probes), request counts decide the bar widths instead.
+  const appLabel = (service: string) =>
+    service && service !== "gateway-unknown" ? service : t("tokens.requestsUnknownApp");
+  const distribution = (() => {
+    const byService = new Map<string, { requests: number; tokens: number }>();
+    for (const r of nodeRows) {
+      const key = r.service ?? "";
+      const entry = byService.get(key) ?? { requests: 0, tokens: 0 };
+      entry.requests += 1;
+      entry.tokens += r.totalTokens || 0;
+      byService.set(key, entry);
+    }
+    const totalTokens = [...byService.values()].reduce((sum, e) => sum + e.tokens, 0);
+    const totalRequests = nodeRows.length;
+    return [...byService.entries()]
+      .map(([service, e], i) => ({
+        service,
+        ...e,
+        color: service === "gateway-unknown" || service === "" ? "var(--color-faint)" : APP_COLORS[i % APP_COLORS.length],
+        share: totalTokens > 0 ? e.tokens / totalTokens : totalRequests > 0 ? e.requests / totalRequests : 0,
+      }))
+      .sort((a, b) => b.tokens - a.tokens || b.requests - a.requests);
+  })();
   const timeFmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "medium" });
 
   return (
@@ -88,6 +118,35 @@ export function LlmRequestsPanel() {
           ))}
         </div>
       </div>
+      {distribution.length > 0 ? (
+        <div className="tk-reqdist">
+          <span className="tk-reqdist__title">{t("tokens.requestsByApp")}</span>
+          <div className="tk-reqdist__bar" role="img" aria-label={t("tokens.requestsByApp")}>
+            {distribution.map((d) => (
+              <span key={d.service} className="tk-reqdist__seg" style={{ width: `${Math.max(0, d.share * 100)}%`, background: d.color }} />
+            ))}
+          </div>
+          <ul className="tk-reqdist__chips">
+            {distribution.map((d) => (
+              <li key={d.service}>
+                <button
+                  type="button"
+                  className={`tk-reqdist__chip${serviceFilter === d.service ? " is-on" : ""}`}
+                  aria-pressed={serviceFilter === d.service}
+                  title={appLabel(d.service)}
+                  onClick={() => setServiceFilter((cur) => (cur === d.service ? null : d.service))}
+                >
+                  <span className="tk-reqdist__dot" style={{ background: d.color }} aria-hidden="true" />
+                  <span>{appLabel(d.service)}</span>
+                  <span className="tk-reqdist__meta mono">
+                    {d.requests} · {fmt(d.tokens)} · {Math.round(d.share * 100)}%
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {shown.length === 0 ? (
         <p className="tk-card__sub">{t("tokens.requestsEmpty")}</p>
       ) : (
@@ -115,7 +174,7 @@ export function LlmRequestsPanel() {
                   <td className="mono" title={r.originalModel && r.originalModel !== r.model ? r.originalModel : undefined}>
                     {r.model ?? "—"}
                   </td>
-                  <td className="tk-faint">{r.service ?? "—"}</td>
+                  <td className="tk-faint" title={r.userAgent ?? undefined}>{appLabel(r.service ?? "")}</td>
                   <td className="is-num mono" title={`${r.promptTokens.toLocaleString()} prompt / ${r.completionTokens.toLocaleString()} completion`}>
                     {fmt(r.totalTokens)}
                   </td>

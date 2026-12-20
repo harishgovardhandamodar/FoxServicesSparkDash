@@ -339,6 +339,7 @@ export function sanitizeUsageRow(row, src) {
     requestor: shortText(row.requestor, 60),
     queryType: shortText(row.query_type, 60),
     requestId: shortText(row.request_id, 80),
+    userAgent: shortText(row.user_agent, 200),
     piiTotal: finiteNonNegInt(row.pii_total),
   };
 }

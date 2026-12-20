@@ -69,6 +69,7 @@ export interface LlmRequestRow {
   requestor: string | null;
   queryType: string | null;
   requestId: string | null;
+  userAgent: string | null;
   piiTotal: number;
 }
 

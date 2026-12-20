@@ -339,7 +339,7 @@ test("sanitizeUsageRow whitelists fields and never carries prompt/proof/IP", () 
     prompt: "SECRET PROMPT", proof_json: JSON.stringify({ node_id: "abc123-fox-services-8210" }),
     client_ip: "192.168.1.50", prompt_sha256: "deadbeef",
     route_reason: "fox-managed -> m1 locally", requestor: "user", query_type: "chat",
-    request_id: "q-1", pii_total: 2,
+    request_id: "q-1", pii_total: 2, user_agent: "opencode/1.4 (linux; x64)",
   }, src);
   assert.equal(clean.id, 42);
   assert.equal(clean.ts, NOW);
@@ -349,6 +349,7 @@ test("sanitizeUsageRow whitelists fields and never carries prompt/proof/IP", () 
   assert.equal(clean.originalModel, "fox-managed");
   assert.equal(clean.durationMs, 251);
   assert.equal(clean.piiTotal, 2);
+  assert.equal(clean.userAgent, "opencode/1.4 (linux; x64)");
   for (const banned of ["prompt", "proof_json", "proofJson", "client_ip", "clientIp", "prompt_sha256", "promptSha256"]) {
     assert.equal(banned in clean, false, `${banned} must not survive sanitization`);
   }

@@ -38,6 +38,8 @@
     "requestsDuration": "耗时",
     "requestsStatus": "状态",
     "requestsTruncated": "显示 {{total}} 个请求中的 {{shown}} 个",
+    "requestsByApp": "按应用统计请求",
+    "requestsUnknownApp": "未知应用",
     "about": "关于此数据",
     "groupType": "类型",
     "groupModel": "模型",

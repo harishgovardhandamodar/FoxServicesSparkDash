@@ -38,6 +38,8 @@
     "requestsDuration": "Duration",
     "requestsStatus": "Status",
     "requestsTruncated": "Showing {{shown}} of {{total}} requests",
+    "requestsByApp": "Requests by app",
+    "requestsUnknownApp": "unknown app",
     "about": "About this data",
     "groupType": "Type",
     "groupModel": "Model",
