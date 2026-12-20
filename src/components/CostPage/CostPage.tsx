@@ -9,6 +9,7 @@ import { formatTokensCompact } from "../../shared/tokenFormat";
 import { formatSince } from "../../shared/formatSince";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { DataStatus } from "../ui/DataStatus";
+import { PanelState } from "../ui/PanelState";
 import { csvFilename, downloadCsv } from "../../shared/download";
 import {
   RANGES,
@@ -230,30 +231,22 @@ export function CostPage() {
       </header>
 
       {error ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          <span>
-            {usage
-              ? t("cost.staleError", { error })
-              : t("cost.loadError", { error })}
-          </span>
-          <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
-            {t("cost.retry")}
-          </button>
-        </div>
+        <PanelState
+          kind="error"
+          message={usage ? t("cost.staleError", { error }) : t("cost.loadError", { error })}
+          retryLabel={t("cost.retry")}
+          onRetry={() => setTick((t) => t + 1)}
+        />
       ) : null}
 
       {pricesError && prices ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          <span>{t("cost.catalogRefreshFailed", { error: pricesError })}</span>
-          <button
-            type="button"
-            className="btn btn--sm"
-            disabled={refreshingPrices || prices.refreshEnabled === false}
-            onClick={() => void refreshPrices()}
-          >
-            {t("cost.retry")}
-          </button>
-        </div>
+        <PanelState
+          kind="error"
+          message={t("cost.catalogRefreshFailed", { error: pricesError })}
+          retryLabel={t("cost.retry")}
+          retryDisabled={refreshingPrices || prices.refreshEnabled === false}
+          onRetry={() => void refreshPrices()}
+        />
       ) : null}
 
       <section className="panel tk-card" aria-labelledby="cp-pick-title">
@@ -360,28 +353,34 @@ export function CostPage() {
         </>
       ) : usage ? (
         pricesError ? (
-          <div className="panel tk-note tk-note--err" role="status">
-            <b>{t("cost.catalogError")}</b> {pricesError}
-            <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
-              {t("cost.retry")}
-            </button>
-          </div>
+          <PanelState
+            kind="error"
+            message={
+              <>
+                <b>{t("cost.catalogError")}</b> {pricesError}
+              </>
+            }
+            retryLabel={t("cost.retry")}
+            onRetry={() => setTick((t) => t + 1)}
+          />
         ) : prices && prices.models.length === 0 ? (
-          <div className="panel tk-note" role="status">
-            <b>{t("cost.noPriceData")}</b> {t("cost.noPriceDataHelp")}
-            <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>{t("cost.retry")}</button>
-          </div>
+          <PanelState
+            kind="empty"
+            title={t("cost.noPriceData")}
+            message={t("cost.noPriceDataHelp")}
+            action={
+              <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
+                {t("cost.retry")}
+              </button>
+            }
+          />
         ) : prices ? (
-          <div className="panel tk-note" role="status">{t("cost.chooseModel")}</div>
+          <PanelState kind="empty" message={t("cost.chooseModel")} />
         ) : (
-          <div className="panel tk-note" role="status">
-            {t("cost.loadingPrices")}
-          </div>
+          <PanelState kind="loading" label={t("cost.loadingPrices")} rows={2} />
         )
       ) : (
-        <div className="panel tk-note" role="status">
-          {t("cost.loading")}
-        </div>
+        <PanelState kind="loading" label={t("cost.loading")} rows={3} />
       )}
     </div>
   );

@@ -108,6 +108,19 @@ it("shows a localized retryable error when loading rejects with a non-Error valu
   expect(fetchHistory).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the last loaded data visible behind a stale banner when a refresh fails", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  fetchHistory.mockRejectedValueOnce(new Error("backend down"));
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await flush();
+
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Showing the last loaded data. Refresh failed: backend down");
+  expect(container.textContent).toContain("raw/model:Q4");
+});
+
 it("includes OpenCode usage by default and can exclude it from history and lifetime totals", async () => {
   localStorage.clear();
   const now = Date.now();

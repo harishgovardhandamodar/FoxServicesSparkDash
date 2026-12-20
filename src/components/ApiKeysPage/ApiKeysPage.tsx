@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchApiKey, fetchApiKeys, fetchApiKeysStatus, type ApiKeyRecord, type ApiKeysStatus } from "../../api/apiKeysClient";
 import { fmtBudget, fmtDate, fmtLimit, fmtUsd, shortId } from "./apiKeysFormat";
+import { PanelState } from "../ui/PanelState";
 import "../../styles/tokens.css";
 import "../../styles/apikeys.css";
 
@@ -87,11 +88,9 @@ export function ApiKeysPage() {
         </p>
       ) : null}
 
-      {error ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          {t("errors.keys", { error })}
-        </div>
-      ) : null}
+      {error ? <PanelState kind="error" message={t("errors.keys", { error })} /> : null}
+
+      {!keys && !error && loading ? <PanelState kind="loading" label={t("loading")} rows={2} /> : null}
 
       {keys ? (
         <section className="panel tk-card" aria-labelledby="ak-keys-title">
@@ -144,11 +143,7 @@ export function ApiKeysPage() {
         </section>
       ) : null}
 
-      {detailError ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          {t("errors.key", { error: detailError })}
-        </div>
-      ) : null}
+      {detailError ? <PanelState kind="error" message={t("errors.key", { error: detailError })} /> : null}
 
       {selected ? (
         <section className="panel tk-card" aria-labelledby="ak-detail-title">

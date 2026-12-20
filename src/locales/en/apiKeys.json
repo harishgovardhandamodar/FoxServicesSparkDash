@@ -3,6 +3,7 @@
   "subtitle": "LiteLLM virtual keys, read-only, through the host-side bridge.",
   "refresh": "Refresh",
   "refreshing": "Refreshing…",
+  "loading": "Loading keys…",
   "status": { "bridge": "Bridge {{state}}", "upstream": "LiteLLM {{state}}", "retrying": "retrying in {{seconds}} s" },
   "errors": { "keys": "Could not load keys: {{error}}", "key": "Could not load key: {{error}}" },
   "keys": { "title": "Keys ({{count}})", "empty": "The bridge reports no keys." },

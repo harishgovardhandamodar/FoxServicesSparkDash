@@ -55,24 +55,6 @@
   border-color: color-mix(in srgb, var(--color-warning) 35%, transparent);
   background: color-mix(in srgb, var(--color-warning) 11%, transparent);
 }
-.en .en-state {
-  padding: 28px 22px;
-  text-align: center;
-}
-.en .en-state h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--color-text-strong);
-}
-.en .en-state p {
-  max-width: 62ch;
-  margin: 0 auto 12px;
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--color-muted);
-}
-
 /* Summary tiles: 4 + 3 on wide screens */
 .en .en-tiles {
   display: grid;

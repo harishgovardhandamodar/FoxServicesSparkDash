@@ -78,26 +78,6 @@
   color: var(--color-danger);
 }
 
-/* Notices */
-.tk-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 16px 18px;
-  font-size: 13.5px;
-  color: var(--color-muted-strong);
-}
-.tk-note b {
-  color: var(--color-text-strong);
-  font-weight: 600;
-}
-.tk-note--err {
-  justify-content: space-between;
-  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
-  color: var(--color-danger);
-}
-
 /* Summary tiles */
 .tk-tiles {
   display: flex;

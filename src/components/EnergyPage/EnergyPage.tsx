@@ -11,6 +11,7 @@ import type { EnergyTariff } from "../../shared/energyTariff";
 import { LineAreaChart, type LineOverlay, type LinePoint } from "../ui/LineAreaChart";
 import { Tag } from "../ui/Tag";
 import { DataStatus } from "../ui/DataStatus";
+import { PanelState } from "../ui/PanelState";
 import { MonthlyEnergy } from "./MonthlyEnergy";
 import { SettingsLink } from "../ui/SettingsLink";
 import { MeterAlert, MeterChips } from "./MeterStatus";
@@ -218,37 +219,38 @@ export function EnergyPage({
   const body = (() => {
     if (historyError && !history) {
       return (
-        <section className="panel en-state" role="alert">
-          <h2>{t("energy.loadError")}</h2>
-          <p>{historyError}</p>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => void loadHistory()}>{t("energy.retry")}</button>
-        </section>
+        <PanelState
+          kind="error"
+          message={
+            <>
+              <b>{t("energy.loadError")}</b> {historyError}
+            </>
+          }
+          retryLabel={t("energy.retry")}
+          onRetry={() => void loadHistory()}
+        />
       );
     }
     if (!history) {
-      return (
-        <section className="panel en-state" role="status" aria-live="polite">
-          <h2>{t("energy.loading")}</h2>
-        </section>
-      );
+      return <PanelState kind="loading" label={t("energy.loading")} rows={3} />;
     }
     if (history.membershipChanged) {
       return (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.membershipChanged")}</h2>
-          <p>
-            {t("energy.membershipChangedText")}
-          </p>
-          <RestartButton />
-        </section>
+        <PanelState
+          kind="empty"
+          title={t("energy.membershipChanged")}
+          message={t("energy.membershipChangedText")}
+          action={<RestartButton />}
+        />
       );
     }
     if (!model || model.rows.length === 0) {
       return (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.warming")}</h2>
-          <p>{t("energy.warmingText")}</p>
-        </section>
+        <PanelState
+          kind="empty"
+          title={t("energy.warming")}
+          message={t("energy.warmingText")}
+        />
       );
     }
     return (
@@ -544,10 +546,7 @@ function EnergyBody({
       </section>
 
       {noData ? (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.noEnergy", { range: rangeLabel })}</h2>
-          <p>{t("energy.tryLonger")}</p>
-        </section>
+        <PanelState kind="empty" title={t("energy.noEnergy", { range: rangeLabel })} message={t("energy.tryLonger")} />
       ) : (
         <>
           <section className="panel en-panel" aria-labelledby="en-h-energy">

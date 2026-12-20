@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { fetchTokenHistory, resetTokenTotals } from "../../api/client";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
+import { PanelState } from "../ui/PanelState";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
@@ -302,19 +303,15 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
         </div>
       </header>
 
-      {!data && !error ? (
-        <div className="panel tk-note" role="status">
-          {t("tokens.loading")}
-        </div>
-      ) : null}
+      {!data && !error ? <PanelState kind="loading" label={t("tokens.loading")} rows={3} /> : null}
 
       {error ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          <span>{data ? t("tokens.staleError", { error: error.message ?? t("tokens.loadError") }) : error.message ? `${t("tokens.loadError")}: ${error.message}` : t("tokens.loadError")}</span>
-          <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
-            {t("tokens.retry")}
-          </button>
-        </div>
+        <PanelState
+          kind="error"
+          message={data ? t("tokens.staleError", { error: error.message ?? t("tokens.loadError") }) : error.message ? `${t("tokens.loadError")}: ${error.message}` : t("tokens.loadError")}
+          retryLabel={t("tokens.retry")}
+          onRetry={() => setTick((t) => t + 1)}
+        />
       ) : null}
 
       {view ? (
@@ -408,14 +405,11 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               </section>
             </>
           ) : (
-            <section className="panel tk-note" role="status">
-              <b>{t("tokens.noTraffic", { period })}</b>
-              <span>
-                {view.hasRetainedHistory
-                  ? t("tokens.tryLonger")
-                  : t("tokens.historyBuilds")}
-              </span>
-            </section>
+            <PanelState
+              kind="empty"
+              title={t("tokens.noTraffic", { period })}
+              message={view.hasRetainedHistory ? t("tokens.tryLonger") : t("tokens.historyBuilds")}
+            />
           )}
 
           <section className="panel tk-card tk-about" aria-labelledby="tk-about-title">
