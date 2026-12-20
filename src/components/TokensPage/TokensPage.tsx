@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchTokenHistory, resetTokenTotals } from "../../api/client";
+import { resetTokenTotals } from "../../api/client";
+import { useTokenUsage } from "../../api/sharedQueries";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
 import { PanelState } from "../ui/PanelState";
-import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
-import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { resolveHourCycle, useHourCyclePreference } from "../../shared/dateFormat";
@@ -43,7 +42,6 @@ import {
 } from "./tokenStats";
 import "../../styles/tokens.css";
 
-const POLL_MS = 30_000;
 const INCLUDE_OPENCODE_KEY = "foxdash.tokens.includeOpenCode";
 const fmt = formatTokensCompact;
 
@@ -63,25 +61,12 @@ const TYPE_COLORS: Record<string, string> = {
 };
 const GROUP_COLORS = ["var(--color-accent)", "var(--color-info)", "var(--color-violet)", "var(--color-success)", "var(--color-warning)"];
 
-interface Loaded {
-  history: TokenHistory;
-  /** Lifetime totals; null when that endpoint failed (All time then falls back to retained days). */
-  lifetime: LlmTokenSeriesTotals[] | null;
-  at: number;
-}
-
-interface LoadError {
-  message: string | null;
-}
-
 export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t, i18n } = useTranslation("statistics");
   const [range, setRange] = useState<RangeKey>("7d");
   const [groupBy, setGroupBy] = useState<GroupBy>("type");
   const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
-  const [data, setData] = useState<Loaded | null>(null);
-  const [error, setError] = useState<LoadError | null>(null);
-  const [tick, setTick] = useState(0);
+  const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
 
@@ -94,33 +79,6 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     }
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const run = () => {
-      Promise.all([fetchTokenHistory(), fetchLlmTokenTotals("all").then((r) => r.series || []).catch(() => null)])
-        .then(([history, lifetime]) => {
-          if (cancelled) return;
-          setData({ history, lifetime, at: Date.now() });
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          if (!cancelled) setError({ message: e instanceof Error ? e.message : null });
-        });
-    };
-    run();
-    const id = setInterval(() => {
-      if (!document.hidden) run();
-    }, POLL_MS);
-    const onVisible = () => {
-      if (!document.hidden) run();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [tick]);
 
   useEffect(() => {
     if (!copyMsg) return;
@@ -281,7 +239,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
             copy={{ cancel: t("clear.cancel"), delete: t("clear.delete"), deleting: t("clear.deleting"), irreversible: t("clear.irreversible"), nothing: t("clear.nothing"), deleted: (count) => t("clear.deleted", { count }), failed: t("clear.failed") }}
             onRun={async (id) => {
               const { removed } = await resetTokenTotals(id);
-              setTick((t) => t + 1);
+              refresh();
               return removed;
             }}
           />
@@ -312,7 +270,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           kind="error"
           message={data ? t("tokens.staleError", { error: error.message ?? t("tokens.loadError") }) : error.message ? `${t("tokens.loadError")}: ${error.message}` : t("tokens.loadError")}
           retryLabel={t("tokens.retry")}
-          onRetry={() => setTick((t) => t + 1)}
+          onRetry={refresh}
         />
       ) : null}
 

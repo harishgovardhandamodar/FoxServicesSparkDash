@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchTokenHistory } from "../../api/client";
-import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
+import { useTokenUsage } from "../../api/sharedQueries";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
@@ -39,7 +38,6 @@ import {
 import "../../styles/tokens.css";
 import "../../styles/cost.css";
 
-const POLL_MS = 30_000;
 const fmt = formatTokensCompact;
 const MODEL_KEY = "foxdash.cost.model";
 
@@ -61,12 +59,11 @@ export function CostPage() {
   const { t, i18n } = useTranslation("statistics");
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
   const [range, setRange] = useState<RangeKey>("7d");
-  const [usage, setUsage] = useState<Usage | null>(null);
+
   const [prices, setPrices] = useState<Prices | null>(null);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const [refreshingPrices, setRefreshingPrices] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+
   const [modelId, setModelId] = useState<string>(() => {
     try {
       return localStorage.getItem(MODEL_KEY) || "";
@@ -75,40 +72,20 @@ export function CostPage() {
     }
   });
 
-  // Usage polls; prices load once (and on retry) so a slow or dead price source
+  // Usage comes from the shared token-usage query (also polled by Token totals):
+  // one fetch/poller, last data kept visible while a refresh fails.
+  const { data: usageData, error: usageError, refresh: refreshUsage } = useTokenUsage();
+  const usage: Usage | null = useMemo(
+    () =>
+      usageData
+        ? { history: usageData.history, lifetime: usageData.lifetime ? entriesFromTotals(usageData.lifetime) : null }
+        : null,
+    [usageData]
+  );
+  const error = usageError ? (usageError.message ?? t("cost.usageLoadFailed")) : null;
+
+  // Prices load once (and on retry) so a slow or dead price source
   // never holds the usage view hostage.
-  useEffect(() => {
-    let cancelled = false;
-    const run = () => {
-      Promise.all([
-        fetchTokenHistory(),
-        fetchLlmTokenTotals("all")
-          .then((r) => r.series || [])
-          .catch(() => null),
-      ])
-        .then(([history, lifetimeSeries]) => {
-          if (cancelled) return;
-          setUsage({ history, lifetime: lifetimeSeries ? entriesFromTotals(lifetimeSeries) : null });
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          if (!cancelled) setError(e instanceof Error ? e.message : t("cost.usageLoadFailed"));
-        });
-    };
-    run();
-    const id = setInterval(() => {
-      if (!document.hidden) run();
-    }, POLL_MS);
-    const onVisible = () => {
-      if (!document.hidden) run();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [tick, t]);
 
   const applyPrices = useCallback((res: Awaited<ReturnType<typeof fetchModelPrices>>) => {
     setPrices({
@@ -133,7 +110,20 @@ export function CostPage() {
     return () => {
       cancelled = true;
     };
-  }, [tick, t, applyPrices]);
+  }, [t, applyPrices]);
+
+  const reloadPrices = useCallback(() => {
+    fetchModelPrices()
+      .then((res) => applyPrices(res))
+      .catch((e: unknown) => {
+        setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
+      });
+  }, [applyPrices, t]);
+
+  const retryAll = useCallback(() => {
+    refreshUsage();
+    reloadPrices();
+  }, [refreshUsage, reloadPrices]);
 
   const refreshPrices = useCallback(() => {
     if (refreshingPrices) return;
@@ -237,7 +227,7 @@ export function CostPage() {
           kind="error"
           message={usage ? t("cost.staleError", { error }) : t("cost.loadError", { error })}
           retryLabel={t("cost.retry")}
-          onRetry={() => setTick((t) => t + 1)}
+          onRetry={refreshUsage}
         />
       ) : null}
 
@@ -363,7 +353,7 @@ export function CostPage() {
               </>
             }
             retryLabel={t("cost.retry")}
-            onRetry={() => setTick((t) => t + 1)}
+            onRetry={retryAll}
           />
         ) : prices && prices.models.length === 0 ? (
           <PanelState
@@ -371,7 +361,7 @@ export function CostPage() {
             title={t("cost.noPriceData")}
             message={t("cost.noPriceDataHelp")}
             action={
-              <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
+              <button type="button" className="btn btn--sm" onClick={retryAll}>
                 {t("cost.retry")}
               </button>
             }

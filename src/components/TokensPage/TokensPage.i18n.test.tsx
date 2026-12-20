@@ -6,6 +6,7 @@ import { makeSpark } from "../../testing/fixtures";
 import { flush, render } from "../../testing/render";
 import { bucketKeys } from "./tokenStats";
 import { TokensPage } from "./TokensPage";
+import { resetTokenUsageForTests } from "../../api/sharedQueries";
 
 const { fetchHistory, fetchTotals } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn() }));
 vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn() }));
@@ -19,6 +20,7 @@ const button = (container: HTMLElement, text: string) => [...container.querySele
 const geometry = (container: HTMLElement) => [...container.querySelectorAll(".chart svg rect")].map((n) => ["x", "y", "width", "height"].map((a) => n.getAttribute(a)));
 
 beforeEach(async () => {
+  resetTokenUsageForTests();
   const now = Date.now();
   const history: TokenHistory = {
     generatedAt: now, retention: { days: 35, hours: 72 }, firstDay: null, firstHour: null,

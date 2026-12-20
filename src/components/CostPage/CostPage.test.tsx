@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render, flush } from "../../testing/render";
 import { setLocale } from "../../i18n";
 import { CostPage } from "./CostPage";
+import { resetTokenUsageForTests } from "../../api/sharedQueries";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
@@ -38,6 +39,7 @@ vi.mock("../../api/costClient", () => ({
 }));
 
 beforeEach(() => {
+  resetTokenUsageForTests();
   void setLocale("en");
   localStorage.clear();
   history.hour = [];

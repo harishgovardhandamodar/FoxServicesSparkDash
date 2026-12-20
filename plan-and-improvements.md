@@ -34,7 +34,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 ## Real-time, reliability, performance
 
 - [x] **18. Global freshness strip** `[P1·S]` — Header indicator for snapshot age, WebSocket state, and poll interval, plus consistent per-card "stale/partial" markers.
-- [ ] **19. Shared SWR query cache** `[P1·M]` — Deduplicate polling of token/energy/history endpoints across Overview, Tokens, and Cost while keeping last data visible during refresh.
+- [x] **19. Shared SWR query cache** `[P1·M]` — Deduplicate polling of token/energy/history endpoints across Overview, Tokens, and Cost while keeping last data visible during refresh.
 - [x] **20. Reconnect backoff and offline detection** `[P1·S]` — Replace fixed 2s reconnect with exponential backoff + jitter; listen to `online`/`offline` events and show the next retry state.
 - [ ] **21. True offline read-only mode** `[P2·M]` — Cache the last snapshot and visited analytics locally so the installed PWA shows timestamped last-known data when API/WS is unavailable.
 - [x] **22. Consistent loading/empty/error states** `[P1·S]` — Shared panel-state component and skeletons; failed refreshes should preserve prior data with a stale banner instead of blanking panels.
