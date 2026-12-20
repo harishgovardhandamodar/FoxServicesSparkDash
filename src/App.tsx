@@ -4,6 +4,7 @@ import { Suspense, useState, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useBenchLabels } from "./components/shell/useBenchLabels";
 import { useSnapshot } from "./hooks/useSnapshot";
+import { useDemoSnapshot } from "./hooks/useDemoSnapshot";
 import { useFleetAlerts } from "./hooks/useFleetAlerts";
 import { useBrowserAlerts } from "./hooks/useBrowserAlerts";
 import { useAppRoute, useRoute } from "./hooks/useRoute";
@@ -200,9 +201,11 @@ function placeholderSnapshot(
   };
 }
 
-function DashboardApp() {
+function DashboardApp({ demo = false }: { demo?: boolean }) {
   const { t } = useTranslation("shell");
   const benchLabels = useBenchLabels();
+  const liveSnap = useSnapshot();
+  const demoSnap = useDemoSnapshot(demo);
   const {
     sparks: snapSparks,
     activeId,
@@ -215,7 +218,7 @@ function DashboardApp() {
     serverAlerts,
     browserOnline,
     nextRetryAt,
-  } = useSnapshot();
+  } = demo ? demoSnap : liveSnap;
   const sparks = snapSparks;
   const activeSpark = liveActive;
   const [telemetryNow, setTelemetryNow] = useState(Date.now());
@@ -695,6 +698,12 @@ function DashboardApp() {
       <a className="skip-link" href="#main-content">
         {t("nav.skipToContent")}
       </a>
+      {demo ? (
+        <div className="demo-banner" role="status">
+          <span>{t("demo.banner")}</span>
+          <a href="/">{t("demo.exit")}</a>
+        </div>
+      ) : null}
       <div className={`app-shell${sideHidden ? " app-shell--side-hidden" : ""}`}>
         <AppSidebar
           onCollapse={toggleSidebar}
@@ -945,6 +954,8 @@ function App() {
           <LazyShowcasePage sparkId={route.showcaseSparkId} />
         ) : route.mode === "kiosk" ? (
           <KioskPage />
+        ) : route.mode === "demo" ? (
+          <DashboardApp demo />
         ) : (
           <DashboardApp />
         )}

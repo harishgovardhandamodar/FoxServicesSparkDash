@@ -73,6 +73,7 @@ import type {
   StorageAdvice,
   UpdateStatus,
 } from "./types";
+import { demoEnergyHistory, demoFleetEnergy, demoGpuHistory, demoTokenHistory, isDemoPath } from "../demo/demoFleet";
 import { authHeaders, reportAuthRequired } from "./authToken";
 
 const BASE = "";
@@ -223,6 +224,7 @@ export function fetchSparks(): Promise<{ sparks: SparkConfig[] }> {
 }
 
 export function fetchFleetEnergy(): Promise<FleetEnergy> {
+  if (isDemoPath()) return Promise.resolve(demoFleetEnergy());
   return apiFetch("/api/fleet-energy");
 }
 
@@ -290,6 +292,7 @@ export function fetchEventsPage(opts?: {
 
 /** Daily (35 d) and hourly (72 h) token buckets per Spark / port / model. */
 export function fetchTokenHistory(): Promise<TokenHistory> {
+  if (isDemoPath()) return Promise.resolve(demoTokenHistory());
   return apiFetchConditional("/api/llm-token-totals/history");
 }
 
@@ -323,6 +326,7 @@ export function fetchTokenChart(params: {
 
 /** Hourly fleet energy for up to 31 days, per node. */
 export function fetchEnergyHistory(): Promise<EnergyHistory> {
+  if (isDemoPath()) return Promise.resolve(demoEnergyHistory());
   return apiFetchConditional("/api/fleet-energy/history");
 }
 
@@ -1357,6 +1361,7 @@ export interface GpuHistoryResponse {
 }
 
 export function getGpuHistory(sparkId: string, windowMs: number): Promise<GpuHistoryResponse> {
+  if (isDemoPath()) return Promise.resolve(demoGpuHistory(windowMs));
   return apiFetchConditional<GpuHistoryResponse>(`/api/sparks/${encodeURIComponent(sparkId)}/gpu-history?windowMs=${Math.round(windowMs)}`);
 }
 

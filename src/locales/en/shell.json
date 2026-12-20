@@ -91,7 +91,11 @@
       "blurb": "Benchmark vLLM servers running in Podman containers on a unit."
     }
   },
-      "views": {
+        "demo": {
+    "banner": "Demo mode — synthetic data, no hardware or secrets. Actions still talk to the real server; use a throwaway host for screenshots.",
+    "exit": "Exit demo"
+  },
+"views": {
     "customRange": "Custom date range",
     "customStart": "Start",
     "customEnd": "End",

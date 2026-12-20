@@ -40,7 +40,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **22. Consistent loading/empty/error states** `[P1·S]` — Shared panel-state component and skeletons; failed refreshes should preserve prior data with a stale banner instead of blanking panels.
 - [x] **23. Lazy-load heavy routes/bench dialogs** `[P1·M]` — Code-split Storage, Showcase, and benchmark pages; prefetch on nav hover; add bundle analysis and a size budget.
 - [x] **24. HTTP compression and cache headers** `[P1·S]` — Add gzip/brotli and immutable long-cache headers for hashed `/assets`; use conditional requests for history APIs.
-- [ ] **25. Synthetic demo mode** `[P2·M]` — A deterministic `/demo` fleet with Spark/Mac/NAS/host fixtures and seeded history for UI review, screenshots, and tests without hardware or secrets.
+- [x] **25. Synthetic demo mode** `[P2·M]` — A deterministic `/demo` fleet with Spark/Mac/NAS/host fixtures and seeded history for UI review, screenshots, and tests without hardware or secrets.
 
 ## Accessibility, mobile, UX polish
 

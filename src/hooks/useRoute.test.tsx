@@ -69,6 +69,8 @@ describe("useAppRoute", () => {
     expect(routeAt("/kiosk").mode).toBe("kiosk");
     expect(routeAt("/kiosk/?fit=scroll").mode).toBe("kiosk");
     expect(routeAt("/kiosks").mode).toBe("app");
+    expect(routeAt("/demo").mode).toBe("demo");
+    expect(routeAt("/demo/extra").mode).toBe("app");
     expect(routeAt("/showcase/spark-1")).toEqual({ mode: "showcase", showcaseSparkId: "spark-1" });
   });
 });

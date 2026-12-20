@@ -91,7 +91,11 @@
       "blurb": "对单元上通过 Podman 运行的 vLLM 服务进行基准测试。"
     }
   },
-      "views": {
+        "demo": {
+    "banner": "演示模式 — 合成数据，不含硬件或密钥。操作仍会访问真实服务器；截图请在一次性主机上进行。",
+    "exit": "退出演示"
+  },
+"views": {
     "customRange": "自定义日期范围",
     "customStart": "开始",
     "customEnd": "结束",
