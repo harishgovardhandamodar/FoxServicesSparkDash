@@ -736,7 +736,7 @@ function SparkCardImpl({
             </div>
           )}
           {online && role !== "worker" && [...new Set([
-            ...llmList.filter((entry) => entry.available).flatMap((entry) => entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : []),
+            ...llmList.filter((entry) => entry.available).flatMap((entry) => entry.loadedModels ?? (entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : [])),
             ...(spark.metrics.residentModels ?? []).map((entry) => entry.modelId),
           ])].filter((name) => name !== modelText).map((name) => (
             <div className="ov-modelrow" key={name} title={t("card.loadedModelTitle", { name })}>

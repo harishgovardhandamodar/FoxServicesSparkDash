@@ -8,6 +8,7 @@ import type { SparkSnapshot, TokenHistory } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { EndpointTable, ModelTable } from "./TokenTables";
+import { LlmRequestsPanel } from "./LlmRequestsPanel";
 import {
   OTHER_ID,
   RANGES,
@@ -403,6 +404,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               </span>
             </section>
           )}
+
+          <LlmRequestsPanel />
 
           <section className="panel tk-card tk-about" aria-labelledby="tk-about-title">
             <h2 id="tk-about-title" className="tk-card__title">

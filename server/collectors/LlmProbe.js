@@ -79,6 +79,7 @@ const SGLANG_MODEL_INFO_PATHS = ["/model_info", "/get_model_info"];
 const LMSTUDIO_MODELS_PATH = "/api/v0/models";
 const LMSTUDIO_PROBE_TIMEOUT_MS = 8000;
 const OLLAMA_TAGS_PATH = "/api/tags";
+const OLLAMA_PS_PATH = "/api/ps";
 /**
  * Fields a genuine SGLang /server_info|/get_server_info payload carries. Some
  * servers (LM Studio) answer 200 with a JSON body on EVERY path, so "is it an
@@ -215,6 +216,13 @@ export class LlmProbe {
     this.modelId = null;
     this.modelPath = null;
     this.models = [];
+    /**
+     * Models actually loaded in memory, when the engine can say so (Ollama via
+     * /api/ps; its /v1/models lists every downloaded tag). null = unknown, in
+     * which case the snapshot falls back to `models` (the /v1/models list).
+     * @type {string[] | null}
+     */
+    this.loadedModels = null;
     /** Engine version reported by vLLM's GET /version; null until read. */
     this.engineVersion = null;
     this._engineVersionAt = 0;
@@ -661,6 +669,7 @@ export class LlmProbe {
   _noteFailure(message) {
     this._mlxServeLive = null;
     this.models = [];
+    this.loadedModels = null;
     this.error = message;
     this._consecutiveFailures += 1;
     if (this._consecutiveFailures >= FAIL_RESET_THRESHOLD) {
@@ -707,6 +716,7 @@ export class LlmProbe {
     this.modelId = null;
     this.modelPath = null;
     this.models = [];
+    this.loadedModels = null;
     this.engineVersion = null;
     this._engineVersionAt = 0;
     this.generationTps = 0;
@@ -1368,6 +1378,24 @@ export class LlmProbe {
       } else if (/radiance/i.test(owned) && this.backendType !== "ds4") {
         this.backendType = "radiance";
       }
+    }
+
+    // Ollama's /v1/models lists every downloaded tag; /api/ps names only the
+    // models actually loaded in memory. Keep `models` as the served list (the
+    // bench pickers offer it) and record the loaded subset separately.
+    if (this.backendType === "ollama") {
+      try {
+        const psRes = await this._fetch(`${this.baseUrl}${OLLAMA_PS_PATH}`);
+        if (psRes.ok) {
+          const psData = await psRes.json().catch(() => null);
+          const loaded = [];
+          for (const m of Array.isArray(psData?.models) ? psData.models : []) {
+            const name = typeof m?.name === "string" ? m.name.trim() : typeof m?.model === "string" ? m.model.trim() : "";
+            if (name && !loaded.includes(name) && loaded.length < 50) loaded.push(name);
+          }
+          this.loadedModels = loaded;
+        }
+      } catch { /* unknown: snapshot falls back to `models` */ }
     }
 
     if (this.backendType === "strata") {
@@ -5172,6 +5200,15 @@ export class LlmProbe {
           ? this.engineVersion
           : null,
       models: metricsLive ? [...this.models] : [],
+      /**
+       * Loaded subset of `models` when the engine can name it (Ollama /api/ps);
+       * otherwise the served list itself, which for single-model engines is
+       * exactly what is loaded. An empty array is authoritative: Ollama
+       * answering with nothing loaded.
+       */
+      loadedModels: metricsLive
+        ? (this.loadedModels ?? (this.models.length ? [...this.models] : this.modelId ? [this.modelId] : []))
+        : [],
       // Strata advertises aliases for one loaded engine, sharing its native
       // context limit. Genuine multi-model routers still have no shared limit.
       contextLength: this.models.length > 1 && this.backendType !== "strata" ? null : this.contextLength,
@@ -5262,6 +5299,7 @@ export class LlmProbe {
       modelPath: null,
       engineVersion: null,
       models: [],
+      loadedModels: [],
       contextLength: null,
       gpuMemoryUtilization: null,
       slotsActive: 0,

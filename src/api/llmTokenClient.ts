@@ -4,11 +4,16 @@
  * apiFetch is a small local copy: client.ts does not export it, and importing
  * client.ts would pull its other handlers into any lazy chunk.
  */
-import type { LlmTokenRange, LlmTokenTotalsResponse } from "./llmTokenTypes";
+import type { LlmTokenRange, LlmTokenTotalsResponse, LlmRequestsResponse } from "./llmTokenTypes";
 import { authHeaders, reportAuthRequired } from "./authToken";
 
 export function fetchLlmTokenTotals(range?: LlmTokenRange): Promise<LlmTokenTotalsResponse> {
   return apiFetch(range && range !== "all" ? `/api/llm-token-totals?range=${range}` : "/api/llm-token-totals");
+}
+
+/** Recent per-request rows captured by the Fox-services gateways (sanitized; no prompt text). */
+export function fetchLlmRequests(limit = 1000): Promise<LlmRequestsResponse> {
+  return apiFetch(`/api/llm-requests?limit=${limit}`);
 }
 
 async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {

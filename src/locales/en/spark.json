@@ -188,6 +188,7 @@
     },
     "cancel": "Cancel",
     "model": "Model",
+    "loadedModels": "Loaded models",
     "decoding": "decoding",
     "activeSlotMean": "active-slot mean",
     "lastReportedMean": "last reported mean",

@@ -499,7 +499,8 @@ export function tagCollectionResult(result, successful) {
  * In Phase 2, this is the LOCAL path only (no SSH).
  * Remote path added in Phase 3.
  */
-// Discover models in private vLLM containers on remote Linux units.
+// Discover models in private vLLM containers on remote Linux units, plus the
+// models a host-native Ollama currently has loaded (/api/ps on 127.0.0.1:11434).
 // Read only; no port publication, container changes, or inference requests.
 // Each container is parsed and probed in its own try block, so one odd
 // container never drops the models found in the others.
@@ -566,6 +567,16 @@ for c in containers:
                 continue
     except Exception:
         continue
+if len(models) < MAX_MODELS and time.monotonic() - T0 <= BUDGET:
+    try:
+        with opener.open('http://127.0.0.1:11434/api/ps', timeout=1) as r:
+            data = json.loads(r.read(MAX_BODY))
+        for model in data.get('models', []):
+            name = model.get('name') or model.get('model')
+            if isinstance(name, str) and name and len(models) < MAX_MODELS:
+                models.append({'modelId': name[:MAX_LEN], 'container': 'ollama'})
+    except Exception:
+        pass
 print(json.dumps(models))
 PY`;
 

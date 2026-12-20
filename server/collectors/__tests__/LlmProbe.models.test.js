@@ -89,6 +89,37 @@ test("failed and auth-denied discovery never publishes stale selections", async 
   }
 });
 
+test("ollama loadedModels comes from /api/ps, not the downloaded-tags list", async () => {
+  const { probe } = setup([
+    { id: "downloaded-a:latest", owned_by: "ollama" },
+    { id: "downloaded-b:latest", owned_by: "ollama" },
+  ], "ollama");
+  const inner = probe._fetch;
+  probe._fetch = async (url, ...rest) =>
+    url.endsWith("/api/ps")
+      ? response({ models: [{ name: "downloaded-b:latest" }, { model: "embed-x:latest" }, { name: "downloaded-b:latest" }] })
+      : inner(url, ...rest);
+  const snap = await probe.probe();
+  assert.deepEqual(snap.models, ["downloaded-a:latest", "downloaded-b:latest"]);
+  assert.deepEqual(snap.loadedModels, ["downloaded-b:latest", "embed-x:latest"]);
+});
+
+test("ollama with nothing loaded reports an authoritative empty loadedModels", async () => {
+  const { probe } = setup([{ id: "downloaded-a:latest", owned_by: "ollama" }], "ollama");
+  const inner = probe._fetch;
+  probe._fetch = async (url, ...rest) =>
+    url.endsWith("/api/ps") ? response({ models: [] }) : inner(url, ...rest);
+  const snap = await probe.probe();
+  assert.deepEqual(snap.models, ["downloaded-a:latest"]);
+  assert.deepEqual(snap.loadedModels, []);
+});
+
+test("non-ollama engines mirror the served list as loadedModels", async () => {
+  const { probe } = setup([{ id: "alpha" }, { id: "beta" }]);
+  const snap = await probe.probe();
+  assert.deepEqual(snap.loadedModels, ["alpha", "beta"]);
+});
+
 test("constructor, detection reset and target switch own an empty served list", async () => {
   const { probe } = setup([{ id: "alpha" }, { id: "beta" }]);
   assert.deepEqual(probe.models, []);

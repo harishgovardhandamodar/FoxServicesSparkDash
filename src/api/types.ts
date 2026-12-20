@@ -691,6 +691,8 @@ export interface LlmMetrics {
   engineVersion?: string | null;
   /** Exact served request IDs from /v1/models, in response order. */
   models?: string[];
+  /** Models actually loaded in memory (Ollama /api/ps subset of `models`); empty = confidently none loaded. */
+  loadedModels?: string[];
   contextLength: number | null;
   /** GPU memory utilization for the LLM engine (0–1), e.g. 0.9. Only from vLLM internal info. */
   gpuMemoryUtilization: number | null;

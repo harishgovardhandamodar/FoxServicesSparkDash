@@ -23,6 +23,11 @@
  * The cursor lives in config/fox-services-tokens.json (gitignored). If the
  * gateway's DB is reset (newest id moves backwards) the imported series is
  * cleared and re-backfilled.
+ *
+ * Per-request rows are also retained (in memory, capped per gateway) for the
+ * Token Totals page's request list, reduced to a strict field whitelist by
+ * sanitizeUsageRow: prompt text, proof payloads, hashes and client IPs the
+ * gateway reports never enter FoX Dash.
  */
 import fs from "fs";
 import { atomicWrite } from "../util/atomicWrite.js";
@@ -37,6 +42,10 @@ const MAX_INCREMENTAL_ROWS = 20_000;
 const ERROR_LOG_INTERVAL_MS = 5 * 60_000;
 const STATE_VERSION = 1;
 const MODEL_ID_MAX_LEN = 200;
+/** Sanitized per-request rows kept per gateway for the request list. */
+export const REQUESTS_PER_SOURCE = 1000;
+const REQUESTS_SEED_LIMIT = 200;
+const REQUESTS_MAX_LIMIT = 2000;
 
 function finiteNonNegInt(value) {
   const n = Number(value);
@@ -88,7 +97,7 @@ export function parseFoxServicesUrls(raw) {
     const baseId = sourceId;
     while (seenIds.has(sourceId)) sourceId = `${baseId}-${suffix++}`;
     seenIds.add(sourceId);
-    out.push({ url: base, sourceId, port, label: `Fox-services (${url.host})` });
+    out.push({ url: base, sourceId, port, host, label: `Fox-services (${url.host})` });
   }
   return out;
 }
@@ -278,6 +287,62 @@ export function rowsToCredits(rows) {
   return { models: [...models.values()], buckets: [...buckets.values()], maxId };
 }
 
+function shortText(value, max) {
+  const s = typeof value === "string" ? value.trim() : "";
+  return s ? s.slice(0, max) : null;
+}
+
+/**
+ * Reduce one gateway usage row to the fields the request list may show.
+ * Strict whitelist: the row's `prompt`, `proof_json`, hashes and `client_ip`
+ * are dropped here and never retained. The serving node comes from the row's
+ * `node_id`, falling back to the mesh id inside `proof_json` (the column is
+ * unpopulated by current gateways; the proof payload carries it).
+ *
+ * @param {any} row
+ * @param {{sourceId: string, label: string, host?: string}} src
+ * @returns {object | null}
+ */
+export function sanitizeUsageRow(row, src) {
+  if (!row || typeof row !== "object") return null;
+  const id = Number(row.id);
+  if (!Number.isFinite(id)) return null;
+  const tsSec = Number(row.ts);
+  let servingNodeId = shortText(row.node_id, 120);
+  if (!servingNodeId && typeof row.proof_json === "string" && row.proof_json) {
+    try {
+      servingNodeId = shortText(JSON.parse(row.proof_json)?.node_id, 120);
+    } catch {
+      /* malformed proof payload: serving node stays unknown */
+    }
+  }
+  const promptTokens = finiteNonNegInt(row.prompt_tokens);
+  const completionTokens = finiteNonNegInt(row.completion_tokens);
+  return {
+    id,
+    ts: Number.isFinite(tsSec) && tsSec > 0 ? Math.round(tsSec * 1000) : 0,
+    gateway: src.sourceId,
+    gatewayLabel: src.label,
+    host: src.host || null,
+    servingNodeId,
+    service: shortText(row.service, 120),
+    model: shortText(row.model, MODEL_ID_MAX_LEN),
+    originalModel: shortText(row.original_model, MODEL_ID_MAX_LEN),
+    promptTokens,
+    completionTokens,
+    totalTokens: finiteNonNegInt(row.total_tokens) || promptTokens + completionTokens,
+    durationMs: finiteNonNegInt(row.duration_ms),
+    queueMs: finiteNonNegInt(row.queue_ms),
+    status: shortText(row.status, 60),
+    failReason: shortText(row.fail_reason, 200),
+    routeReason: shortText(row.route_reason, 200),
+    requestor: shortText(row.requestor, 60),
+    queryType: shortText(row.query_type, 60),
+    requestId: shortText(row.request_id, 80),
+    piiTotal: finiteNonNegInt(row.pii_total),
+  };
+}
+
 export class FoxServicesTokenSource {
   /**
    * @param {{ urls?: string, statePath?: string, ledger: any, fetchImpl?: typeof fetch, now?: () => number, timeoutMs?: number, logError?: (message: string) => void }} opts
@@ -299,6 +364,8 @@ export class FoxServicesTokenSource {
     this.timeoutMs = timeoutMs;
     this.logError = logError;
     this.state = this._loadState();
+    /** @type {Map<string, Map<number, object>>} sourceId -> sanitized rows by id */
+    this.requestsBySource = new Map();
     this._inflight = false;
     this._lastErrorAt = new Map();
   }
@@ -324,6 +391,48 @@ export class FoxServicesTokenSource {
     } catch (err) {
       this._log(`state write failed: ${err?.message || err}`);
     }
+  }
+
+  /** Retain sanitized copies of `rows` for `src`, evicting oldest ids past the cap. */
+  _retainRows(src, rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    let byId = this.requestsBySource.get(src.sourceId);
+    if (!byId) {
+      byId = new Map();
+      this.requestsBySource.set(src.sourceId, byId);
+    }
+    for (const row of rows) {
+      const clean = sanitizeUsageRow(row, src);
+      if (clean) byId.set(clean.id, clean);
+    }
+    if (byId.size > REQUESTS_PER_SOURCE) {
+      const excess = [...byId.keys()].sort((a, b) => a - b).slice(0, byId.size - REQUESTS_PER_SOURCE);
+      for (const id of excess) byId.delete(id);
+    }
+  }
+
+  /**
+   * Merged sanitized request rows, newest first. `gateway` filters to one
+   * sourceId (the capturing/serving gateway); unknown values match nothing.
+   */
+  recentRequests({ gateway, limit } = {}) {
+    const gateways = this.sources.map((s) => ({
+      sourceId: s.sourceId,
+      label: s.label,
+      host: s.host || null,
+      port: s.port,
+    }));
+    const cap = Math.min(
+      REQUESTS_MAX_LIMIT,
+      Math.max(1, Math.round(Number(limit)) || REQUESTS_PER_SOURCE)
+    );
+    const rows = [];
+    for (const [sourceId, byId] of this.requestsBySource) {
+      if (gateway && sourceId !== gateway) continue;
+      rows.push(...byId.values());
+    }
+    rows.sort((a, b) => b.ts - a.ts || b.id - a.id);
+    return { enabled: this.sources.length > 0, gateways, requests: rows.slice(0, cap) };
   }
 
   _log(message) {
@@ -360,6 +469,16 @@ export class FoxServicesTokenSource {
     }
   }
 
+  /** Seed the request ring from the newest page when it is empty (e.g. after a restart). */
+  async _seedRequestsIfEmpty(src) {
+    const byId = this.requestsBySource.get(src.sourceId);
+    if (byId && byId.size > 0) return;
+    try {
+      const seed = await this._fetchJson(`${src.url}/api/usage/history?limit=${REQUESTS_SEED_LIMIT}`);
+      this._retainRows(src, seed?.usage);
+    } catch { /* best-effort: the next poll retries */ }
+  }
+
   /** Poll every configured gateway once. Never throws; per-source errors are logged. */
   async poll() {
     if (this._inflight) return false;
@@ -390,6 +509,7 @@ export class FoxServicesTokenSource {
       return this._initialise(src);
     }
     if (!Number.isFinite(latestId) || latestId <= 0) return false;
+    await this._seedRequestsIfEmpty(src);
     if (latestId < Number(state.lastId)) {
       // The gateway's DB was reset or replaced: clear this source and re-import.
       this.ledger.reset({ sparkId: src.sourceId });
@@ -420,6 +540,7 @@ export class FoxServicesTokenSource {
     const fresh = rows.filter((r) => Number(r?.id) > Number(state.lastId));
     if (fresh.length === 0) return false;
     const credits = rowsToCredits(fresh);
+    this._retainRows(src, fresh);
     const changed = this.ledger.creditExternal(src.sourceId, src.port, {
       label: src.label,
       models: credits.models,
@@ -463,6 +584,12 @@ export class FoxServicesTokenSource {
       buckets: plan.buckets,
       now: this.now(),
     });
+    // Seed the request list with the newest page; best-effort only.
+    this.requestsBySource.delete(src.sourceId);
+    try {
+      const seed = await this._fetchJson(`${src.url}/api/usage/history?limit=${REQUESTS_SEED_LIMIT}`);
+      this._retainRows(src, seed?.usage);
+    } catch { /* request list stays empty until the next incremental poll */ }
     this.state.sources[src.url] = {
       sourceId: src.sourceId,
       port: src.port,

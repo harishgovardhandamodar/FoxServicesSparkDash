@@ -24,8 +24,15 @@ export function createLlmTokenTotalsHandler(ledger) {
 }
 
 /** Register the read-only token-totals endpoints (lifetime/range totals + the detailed history). */
-export function registerLlmTokenTotalsRoute(app, ledger) {
+export function registerLlmTokenTotalsRoute(app, ledger, foxServicesSource = null) {
   app.get("/api/llm-token-totals/history", (_req, res) => res.json(ledger.history()));
+  // Sanitized per-request rows captured by the Fox-services gateways (no prompt
+  // text — see sanitizeUsageRow). Optional ?node=<gateway sourceId>&limit=.
+  app.get("/api/llm-requests", (req, res) => {
+    if (!foxServicesSource) return res.json({ enabled: false, gateways: [], requests: [] });
+    const gateway = typeof req.query?.node === "string" && req.query.node ? req.query.node : undefined;
+    res.json(foxServicesSource.recentRequests({ gateway, limit: req.query?.limit }));
+  });
   // Reset the counted totals and history; optional ?sparkId= limits it to one Spark.
   app.delete("/api/llm-token-totals", (req, res) => {
     const sparkId = typeof req.query?.sparkId === "string" && req.query.sparkId ? req.query.sparkId : undefined;

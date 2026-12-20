@@ -496,6 +496,20 @@
   font-size: 11px;
   color: var(--color-muted);
 }
+/* Loaded-models list (LlmPanel): one row per resident model + where it was found. */
+.sp-loaded__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.sp-loaded__row code {
+  overflow-wrap: anywhere;
+}
+.sp-loaded__row small {
+  flex-shrink: 0;
+}
 /* TensorFold shared cache (LlmCachePanel): the four pool categories as one partition bar. */
 .sp-cache {
   display: flex;

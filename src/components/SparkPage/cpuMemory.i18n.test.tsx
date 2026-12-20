@@ -124,6 +124,27 @@ it("retains the GPU-only, pressure and waiting states without inventing missing 
   expect(container.textContent).toBe("Unified memoryWaiting for memory reading…");
 });
 
+it("names the loaded models filling the weights slice, deduped with resident discoveries", () => {
+  const llm = [{
+    ...makeSpark("memory").metrics.llm![0],
+    available: true, backend: "ollama" as const, port: 11434,
+    modelId: "m-loaded-a", models: ["m-loaded-a", "m-loaded-b", "m-downloaded-only"],
+    loadedModels: ["m-loaded-a", "m-loaded-b"],
+  }];
+  const { container } = render(
+    <UnifiedMemoryPanel um={memory} gpu={null} llm={llm} residentModels={[
+      { modelId: "m-loaded-b", container: "ollama" },
+      { modelId: "cont-model", container: "my-vllm" },
+    ]} />,
+  );
+  expect(container.textContent).toContain("Loaded models");
+  expect(container.textContent).toContain("m-loaded-a");
+  expect(container.textContent).toContain("m-loaded-b");
+  expect(container.textContent).toContain("cont-model");
+  expect(container.textContent).toContain("my-vllm");
+  expect(container.textContent).not.toContain("m-downloaded-only");
+});
+
 it("shows no bandwidth tag when bandwidth was not measured", () => {
   const { container } = render(<UnifiedMemoryPanel um={{ ...memory, bandwidth: { current: null, peak: 400 } }} gpu={null} llm={[]} />);
   expect(container.textContent).not.toContain("GB/s");

@@ -8,11 +8,15 @@ import { formatMb } from "../../shared/formatBytes";
 import { memoryBreakdown } from "./chartMath";
 import { GpuProcessTable } from "./GpuPanel";
 import { MacPhysicalMemoryBar } from "../ui/MacPhysicalMemoryBar";
+import { LoadedModelsList } from "./LlmPanel";
+import { backendLabel } from "../../shared/llmBackends.js";
 
 interface UnifiedMemoryPanelProps {
   um: UnifiedMemoryMetrics | null;
   gpu: GpuMetrics | null;
   llm: readonly LlmMetrics[] | undefined;
+  /** Resident discoveries (vLLM containers, native Ollama) the ports never probed. */
+  residentModels?: ReadonlyArray<{ modelId: string; container: string }> | null;
   className?: string;
 }
 
@@ -21,7 +25,7 @@ interface UnifiedMemoryPanelProps {
  * and the per-process table. The KV slice comes from the engines' allocated
  * pool (vLLM `cache_config_info`); without it the GPU slice stays whole.
  */
-export function UnifiedMemoryPanel({ um, gpu, llm, className }: UnifiedMemoryPanelProps) {
+export function UnifiedMemoryPanel({ um, gpu, llm, residentModels, className }: UnifiedMemoryPanelProps) {
   const { t } = useTranslation("spark");
   const segmentLabels = {
     weights: t("memory.segments.weights"),
@@ -47,6 +51,26 @@ export function UnifiedMemoryPanel({ um, gpu, llm, className }: UnifiedMemoryPan
   const used = um?.used ?? 0;
   const pct = um?.percentage ?? 0;
   const processes = gpu?.processes ?? [];
+
+  // Which models fill the weights slice: every available probe's loaded set
+  // plus resident discoveries, deduped by name (first source wins).
+  const loadedModels = useMemo(() => {
+    const out: Array<{ name: string; source: string }> = [];
+    const seen = new Set<string>();
+    const add = (name: string | null | undefined, source: string) => {
+      const n = name?.trim();
+      if (!n || seen.has(n)) return;
+      seen.add(n);
+      out.push({ name: n, source });
+    };
+    for (const entry of llm ?? []) {
+      if (!entry.available) continue;
+      const source = `${backendLabel(entry.backend) ?? entry.backend ?? "LLM"}${entry.port != null ? ` :${entry.port}` : ""}`;
+      for (const name of entry.loadedModels ?? (entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : [])) add(name, source);
+    }
+    for (const r of residentModels ?? []) add(r.modelId, r.container);
+    return out;
+  }, [llm, residentModels]);
 
   if (um?.memoryPressure !== undefined) {
     return (
@@ -94,6 +118,7 @@ export function UnifiedMemoryPanel({ um, gpu, llm, className }: UnifiedMemoryPan
                 </span>
               ))}
           </div>
+          <LoadedModelsList models={loadedModels} />
           <div className="sp-chips">
             {um && um.oomRisk != null && um.oomRisk !== "low" && (
               <Tag tone={um.oomRisk === "high" ? "bad" : "warn"}>

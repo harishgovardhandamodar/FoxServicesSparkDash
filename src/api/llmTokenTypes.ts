@@ -46,3 +46,34 @@ export interface LlmTokenTotalsResponse {
 
 /** Range keys for the totals dropdown (server validates the same set). */
 export type LlmTokenRange = LlmTokenTotalsResponse["range"];
+
+/** One sanitized per-request row captured by a Fox-services gateway (never prompt text). */
+export interface LlmRequestRow {
+  id: number;
+  ts: number;
+  gateway: string;
+  gatewayLabel: string;
+  host: string | null;
+  servingNodeId: string | null;
+  service: string | null;
+  model: string | null;
+  originalModel: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  durationMs: number;
+  queueMs: number;
+  status: string | null;
+  failReason: string | null;
+  routeReason: string | null;
+  requestor: string | null;
+  queryType: string | null;
+  requestId: string | null;
+  piiTotal: number;
+}
+
+export interface LlmRequestsResponse {
+  enabled: boolean;
+  gateways: Array<{ sourceId: string; label: string; host: string | null; port: number }>;
+  requests: LlmRequestRow[];
+}

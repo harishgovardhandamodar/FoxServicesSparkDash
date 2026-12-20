@@ -17,6 +17,7 @@ test("resident models preserves model/container identity from private endpoints"
   const actual = await new SystemCollector(remote).collectResidentModels(async (spark, command) => {
     assert.equal(spark.id, "test");
     assert.ok(command.includes("/v1/models"));
+    assert.ok(command.includes("/api/ps"));
     assert.ok(command.includes("ProxyHandler({})"));
     return JSON.stringify([...expected, { modelId: 42, container: "invalid" }]);
   });

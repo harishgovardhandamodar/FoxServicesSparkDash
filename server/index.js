@@ -711,7 +711,7 @@ function clientKey(req) {
 // ─── REST API ────────────────────────────────────────────
 registerFleetEnergyRoute(app, fleetEnergyTracker);
 powerMeters.register(app);
-registerLlmTokenTotalsRoute(app, llmTokenLedger);
+registerLlmTokenTotalsRoute(app, llmTokenLedger, foxServicesTokenRuntime.source);
 app.get("/api/model-prices", createModelPricesHandler());
 registerAlertRoutes(app, alertsRuntime);
 

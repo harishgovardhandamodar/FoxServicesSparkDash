@@ -45,6 +45,29 @@ interface LlmPanelProps {
   className?: string;
   conversations?: ConversationRow[];
   onAddHarness?: () => void;
+  /** Every model loaded on the unit (all ports + resident discoveries); shown only on the primary panel. */
+  loadedModels?: Array<{ name: string; source: string }>;
+  showLoadedModels?: boolean;
+}
+
+/** "Loaded models" list: everything actually resident on the unit, with where it was found. */
+export function LoadedModelsList({ models }: { models: Array<{ name: string; source: string }> }) {
+  const { t } = useTranslation("spark");
+  if (models.length === 0) return null;
+  return (
+    <div className="sp-model sp-loaded">
+      <div className="eyebrow">
+        <span>{t("llm.loadedModels")}</span>
+        <span>{models.length}</span>
+      </div>
+      {models.map((m) => (
+        <div className="sp-loaded__row" key={`${m.source}:${m.name}`}>
+          <code title={m.name}>{m.name}</code>
+          <small title={m.source}>{m.source}</small>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function formatKvBytes(n: number): string {
@@ -358,6 +381,8 @@ export function LlmPanel({
   className,
   conversations = [],
   onAddHarness,
+  loadedModels,
+  showLoadedModels = false,
 }: LlmPanelProps) {
   const { t } = useTranslation("spark");
   const metricInfo = {
@@ -777,6 +802,7 @@ export function LlmPanel({
                 : t("llm.noModel", { port: llmPort })}
             </p>
           </div>
+          {showLoadedModels && loadedModels ? <LoadedModelsList models={loadedModels} /> : null}
           <LlmLaunchers
             sparkId={sparkId}
             llmPort={llmPort}
@@ -799,6 +825,7 @@ export function LlmPanel({
               <small title={llm.modelPath}>{llm.modelPath}</small>
             )}
           </div>
+          {showLoadedModels && loadedModels ? <LoadedModelsList models={loadedModels} /> : null}
 
           <div className="sp-decode">
             <div

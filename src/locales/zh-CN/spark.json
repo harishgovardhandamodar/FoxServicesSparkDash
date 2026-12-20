@@ -188,6 +188,7 @@
     },
     "cancel": "取消",
     "model": "模型",
+    "loadedModels": "已加载的模型",
     "decoding": "正在解码",
     "activeSlotMean": "活跃槽位均值",
     "lastReportedMean": "最近报告的均值",

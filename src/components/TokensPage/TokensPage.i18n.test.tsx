@@ -7,9 +7,9 @@ import { flush, render } from "../../testing/render";
 import { bucketKeys } from "./tokenStats";
 import { TokensPage } from "./TokensPage";
 
-const { fetchHistory, fetchTotals } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn() }));
+const { fetchHistory, fetchTotals, fetchRequests } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn(), fetchRequests: vi.fn() }));
 vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn() }));
-vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: fetchTotals }));
+vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: fetchTotals, fetchLlmRequests: fetchRequests }));
 
 const row = (t: string): TokenHistoryRow => ({
   t, sparkId: "spark-1", port: 8888, modelId: "raw/model:Q4", promptTokens: 1_000,
@@ -26,6 +26,7 @@ beforeEach(async () => {
   };
   fetchHistory.mockReset().mockResolvedValue(history);
   fetchTotals.mockReset().mockResolvedValue({ range: "all", series: [] });
+  fetchRequests.mockReset().mockResolvedValue({ enabled: false, gateways: [], requests: [] });
   await act(() => setLocale("en"));
 });
 afterEach(async () => { await act(() => setLocale("en")); });

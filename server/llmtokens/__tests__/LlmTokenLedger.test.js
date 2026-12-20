@@ -489,10 +489,13 @@ test("LlmTokenRuntime: tick pulls observations via orderedSnapshots and route re
   const routes = [];
   const app = { get: (p, h) => routes.push({ p, h }), delete: () => {} };
   registerLlmTokenTotalsRoute(app, ledger);
-  assert.deepEqual(routes.map((r) => r.p), ["/api/llm-token-totals/history", "/api/llm-token-totals"]);
+  assert.deepEqual(routes.map((r) => r.p), ["/api/llm-token-totals/history", "/api/llm-requests", "/api/llm-token-totals"]);
   let sent = null;
-  routes[1].h({}, { json: (v) => (sent = v) });
+  routes[2].h({}, { json: (v) => (sent = v) });
   assert.equal(sent.series[0].sparkId, "spark-a");
+  let reqs = null;
+  routes[1].h({ query: {} }, { json: (v) => (reqs = v) });
+  assert.deepEqual(reqs, { enabled: false, gateways: [], requests: [] });
   let hist = null;
   routes[0].h({}, { json: (v) => (hist = v) });
   assert.ok(Array.isArray(hist.day) && Array.isArray(hist.hour));

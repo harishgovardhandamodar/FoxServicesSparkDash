@@ -25,6 +25,7 @@ import { UnifiedMemoryPanel } from "./UnifiedMemoryPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import "../../styles/spark.css";
 import { memoryModelFor, vramContextFor } from "../../shared/vramBreakdown";
+import { backendLabel } from "../../shared/llmBackends.js";
 
 interface SparkPageProps {
   spark: SparkSnapshot;
@@ -161,6 +162,26 @@ export function SparkPage({
   // A Mac host shares one pool like a Spark (memoryModelFor), so it gets the unified panel too.
   const showUnified = memoryModelFor(spark.kind, spark.platform) === "unified" && unified != null && unified.total > 0;
 
+  // Every model actually loaded on this unit: each available probe's loaded set
+  // (Ollama /api/ps subset) plus resident discoveries (vLLM containers, native
+  // Ollama) the configured ports never probed. Deduped by name, first source wins.
+  const loadedModels: Array<{ name: string; source: string }> = [];
+  {
+    const seen = new Set<string>();
+    const add = (name: string | null | undefined, source: string) => {
+      const n = name?.trim();
+      if (!n || seen.has(n)) return;
+      seen.add(n);
+      loadedModels.push({ name: n, source });
+    };
+    for (const entry of metrics.llm ?? []) {
+      if (!entry?.available) continue;
+      const source = `${backendLabel(entry.backend) ?? entry.backend ?? "LLM"}${entry.port != null ? ` :${entry.port}` : ""}`;
+      for (const name of entry.loadedModels ?? (entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : [])) add(name, source);
+    }
+    for (const r of metrics.residentModels ?? []) add(r.modelId, r.container);
+  }
+
   const renderLlmPanel = (port: number, portIndex: number, className?: string) => {
     // Match by the snapshot's own port so a panel never shows another port's
     // backend (stale-array window after adding/switching ports); fall back to
@@ -183,6 +204,8 @@ export function SparkPage({
         className={className}
         conversations={spark.conversations?.[String(port)] ?? []}
         onAddHarness={onAddHarness}
+        loadedModels={loadedModels}
+        showLoadedModels={portIndex === 0}
       />
     );
   };
@@ -319,7 +342,7 @@ export function SparkPage({
             {/* Unified memory (or RAM on a dedicated host) and CPU sit side by side (they stack when the column is narrow). */}
             <Item order={2}>
               <div className="sp-pair">
-                {showUnified && <UnifiedMemoryPanel um={unified} gpu={metrics.gpu} llm={metrics.llm} />}
+                {showUnified && <UnifiedMemoryPanel um={unified} gpu={metrics.gpu} llm={metrics.llm} residentModels={metrics.residentModels} />}
                 <CpuPanel
                   cpu={metrics.cpu}
                   hardware={spark.hardware}

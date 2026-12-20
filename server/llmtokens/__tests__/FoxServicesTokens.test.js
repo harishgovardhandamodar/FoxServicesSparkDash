@@ -11,6 +11,7 @@ import {
   createFoxServicesTokenRuntime,
   parseFoxServicesUrls,
   rowsToCredits,
+  sanitizeUsageRow,
 } from "../FoxServicesTokens.js";
 
 const NOW = Date.UTC(2026, 9, 7, 15, 0);
@@ -327,6 +328,68 @@ test("FoxServicesTokenSource ignores a gateway with no usage yet", async () => {
     undefined
   );
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")).sources["http://127.0.0.1:8210"].lastId, 0);
+});
+
+test("sanitizeUsageRow whitelists fields and never carries prompt/proof/IP", () => {
+  const src = { sourceId: "fox-services@axiom-dgx", label: "Fox-services (axiom-dgx:8210)", host: "axiom-dgx" };
+  const clean = sanitizeUsageRow({
+    id: 42, ts: NOW_SEC, service: "svc", model: "m1", original_model: "fox-managed",
+    prompt_tokens: 10, completion_tokens: 3, total_tokens: 13,
+    duration_ms: 250.6, queue_ms: 5, status: "complete",
+    prompt: "SECRET PROMPT", proof_json: JSON.stringify({ node_id: "abc123-fox-services-8210" }),
+    client_ip: "192.168.1.50", prompt_sha256: "deadbeef",
+    route_reason: "fox-managed -> m1 locally", requestor: "user", query_type: "chat",
+    request_id: "q-1", pii_total: 2,
+  }, src);
+  assert.equal(clean.id, 42);
+  assert.equal(clean.ts, NOW);
+  assert.equal(clean.gateway, "fox-services@axiom-dgx");
+  assert.equal(clean.servingNodeId, "abc123-fox-services-8210");
+  assert.equal(clean.model, "m1");
+  assert.equal(clean.originalModel, "fox-managed");
+  assert.equal(clean.durationMs, 251);
+  assert.equal(clean.piiTotal, 2);
+  for (const banned of ["prompt", "proof_json", "proofJson", "client_ip", "clientIp", "prompt_sha256", "promptSha256"]) {
+    assert.equal(banned in clean, false, `${banned} must not survive sanitization`);
+  }
+  assert.equal(JSON.stringify(clean).includes("SECRET"), false);
+  // Explicit node_id column wins over the proof payload.
+  assert.equal(sanitizeUsageRow({ id: 1, node_id: "col-node", proof_json: "{}" }, src).servingNodeId, "col-node");
+  assert.equal(sanitizeUsageRow({ id: "x" }, src), null);
+  assert.equal(sanitizeUsageRow(null, src), null);
+});
+
+test("FoxServicesTokenSource retains seeded and incremental rows, filterable by gateway", async () => {
+  const dir = tmpDir();
+  const ledger = new LlmTokenLedger(path.join(dir, "totals.json"));
+  const fake = makeFakeFoxServices([
+    { id: 10, ts: NOW_SEC - 3600, model: "m1", promptTokens: 100, completionTokens: 20 },
+    { id: 11, ts: NOW_SEC - 60, model: "m2", promptTokens: 300, completionTokens: 40 },
+  ]);
+  const source = new FoxServicesTokenSource({
+    urls: "http://axiom-dgx:8210",
+    statePath: path.join(dir, "state.json"),
+    ledger,
+    fetchImpl: fake.fetchImpl,
+    now: () => NOW,
+  });
+  await source.poll();
+  const seeded = source.recentRequests();
+  assert.equal(seeded.enabled, true);
+  assert.equal(seeded.gateways.length, 1);
+  assert.deepEqual(seeded.requests.map((r) => r.id), [11, 10]);
+  assert.equal(seeded.requests[0].gateway, "fox-services@axiom-dgx");
+  assert.equal("prompt" in seeded.requests[0], false);
+
+  fake.rows.push({ id: 12, ts: NOW_SEC - 5, model: "m1", promptTokens: 1, completionTokens: 1 });
+  await source.poll();
+  assert.deepEqual(source.recentRequests().requests.map((r) => r.id), [12, 11, 10]);
+  assert.deepEqual(
+    source.recentRequests({ gateway: "fox-services@axiom-dgx" }).requests.map((r) => r.id),
+    [12, 11, 10]
+  );
+  assert.deepEqual(source.recentRequests({ gateway: "nope" }).requests, []);
+  assert.equal(source.recentRequests({ limit: 2 }).requests.length, 2);
 });
 
 test("createFoxServicesTokenRuntime is a no-op without configured URLs", () => {
