@@ -50,6 +50,8 @@ interface StackedBarChartProps {
   ariaLabel: string;
   /** Optional line with its own axis on the right. */
   line?: BarLine;
+  /** Fired when a bucket is clicked or activated with Enter/Space (drill-down). */
+  onBucketClick?: (bucket: BarBucket) => void;
 }
 
 const PAD = { l: 44, r: 8, t: 10, b: 24 };
@@ -72,6 +74,7 @@ export function StackedBarChart({
   totalLabel = "Total",
   ariaLabel,
   line,
+  onBucketClick,
 }: StackedBarChartProps) {
   const [ref, width] = useElementWidth();
   const [hover, setHover] = useState<number | null>(null);
@@ -137,9 +140,21 @@ export function StackedBarChart({
                 fill="transparent"
                 tabIndex={0}
                 aria-label={`${b.title}: ${format(totals[i])}${unit ? ` ${unit}` : ""}`}
+                style={onBucketClick ? { cursor: "pointer" } : undefined}
                 onMouseEnter={() => setHover(i)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
+                onClick={onBucketClick ? () => onBucketClick(b) : undefined}
+                onKeyDown={
+                  onBucketClick
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onBucketClick(b);
+                        }
+                      }
+                    : undefined
+                }
               />
               {hover === i ? <rect x={PAD.l + slot * i} y={PAD.t} width={slot} height={ih} className="chart__hover" pointerEvents="none" /> : null}
               {series.map((s) => {

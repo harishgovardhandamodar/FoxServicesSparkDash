@@ -38,6 +38,7 @@
     "copyFailed": "Copy failed: the browser blocked clipboard access",
     "includeOpenCode": "Include OpenCode",
     "includeOpenCodeHint": "Include imported OpenCode usage in these totals",
+    "searchLabel": "Search models and endpoints", "searchPlaceholder": "Search models or endpoints…", "external": "External", "clearFilters": "Clear filters", "bucketFocus": "Showing {{bucket}} only", "queryFocus": "Matching “{{query}}”", "noMatches": "No models or endpoints match the current filters.",
     "chartTitle": "Tokens per {{unit}}",
     "hour": "hour",
     "day": "day",
@@ -120,7 +121,7 @@
       "models": "models",
       "spark": "Spark",
       "port": "Port",
-      "modelsServed": "Models served",
+      "modelsServed": "Models served", "filterModel": "Show only {{model}}",
       "byEndpoint": "Token totals by Spark and endpoint",
       "endpoints": "endpoints",
       "openSpark": "Open {{name}}"

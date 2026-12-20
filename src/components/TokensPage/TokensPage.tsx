@@ -8,6 +8,7 @@ import { PanelState } from "../ui/PanelState";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { resolveHourCycle, useHourCyclePreference } from "../../shared/dateFormat";
+import { isExternalTokenSource } from "../../shared/tokenSources";
 import { csvFilename, downloadCsv } from "../../shared/download";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { EndpointTable, ModelTable } from "./TokenTables";
@@ -66,6 +67,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const [range, setRange] = useState<RangeKey>("7d");
   const [groupBy, setGroupBy] = useState<GroupBy>("type");
   const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
+  const [query, setQuery] = useState("");
+  const [bucketKey, setBucketKey] = useState<string | null>(null);
   const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
@@ -132,6 +135,37 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     [view, groupBy, sparkName]
   );
 
+  // Drill-down rows: an optional chart-bucket focus scopes the tables to that
+  // bucket's retained rows, then the search text filters models/endpoints.
+  const trimmedQuery = query.trim().toLowerCase();
+  const visibleModels = useMemo(() => {
+    if (!view) return [];
+    const base = bucketKey
+      ? modelRows(
+          view.inRange.filter((r) => r.t === bucketKey),
+          data?.lifetime ? lastSeenByModel(filterTokenSeries(data.lifetime, includeOpenCode)) : undefined
+        )
+      : view.models;
+    return trimmedQuery
+      ? base.filter((m) => m.modelId.toLowerCase().includes(trimmedQuery) || m.sparkIds.some((id) => sparkName(id).toLowerCase().includes(trimmedQuery)))
+      : base;
+  }, [view, bucketKey, data, includeOpenCode, trimmedQuery, sparkName]);
+  const visibleEndpoints = useMemo(() => {
+    if (!view) return [];
+    const base = bucketKey ? endpointRows(view.inRange.filter((r) => r.t === bucketKey)) : view.endpoints;
+    return trimmedQuery
+      ? base.filter((e) => sparkName(e.sparkId).toLowerCase().includes(trimmedQuery) || e.models.some((m) => m.toLowerCase().includes(trimmedQuery)))
+      : base;
+  }, [view, bucketKey, trimmedQuery, sparkName]);
+  const clearFilters = () => {
+    setQuery("");
+    setBucketKey(null);
+  };
+  const drillToModel = (modelId: string) => {
+    setQuery(modelId);
+    setGroupBy("model");
+  };
+
   const insights = useMemo(
     () =>
       view
@@ -190,7 +224,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
 
   const series: BarSeries[] = (grouped?.series ?? []).map((s, i) => ({
     id: s.id,
-    label: groupBy === "type" ? typeLabels[s.id] ?? s.label : s.id === OTHER_ID ? t("tokens.other") : s.label,
+    label:
+      groupBy === "type" ? typeLabels[s.id] ?? s.label : s.id === OTHER_ID ? t("tokens.other") : groupBy === "spark" && isExternalTokenSource(s.id) ? `${s.label} · ${t("tokens.external")}` : s.label,
     color: groupBy === "type" ? TYPE_COLORS[s.id] : s.id === OTHER_ID ? "var(--color-faint)" : GROUP_COLORS[i % GROUP_COLORS.length],
   }));
   const buckets: BarBucket[] = (grouped?.buckets ?? []).map((b) => ({
@@ -225,9 +260,18 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               <span>{t("tokens.includeOpenCode")}</span>
             </label>
           ) : null}
+          <label className="tk-search">
+            <input
+              type="search"
+              value={query}
+              placeholder={t("tokens.searchPlaceholder")}
+              aria-label={t("tokens.searchLabel")}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
           <div className="seg" role="group" aria-label={t("tokens.rangeAria")}>
             {RANGES.map((r) => (
-              <button key={r.key} type="button" className={r.key === range ? "is-on" : undefined} aria-pressed={r.key === range} onClick={() => setRange(r.key)}>
+              <button key={r.key} type="button" className={r.key === range ? "is-on" : undefined} aria-pressed={r.key === range} onClick={() => { setRange(r.key); setBucketKey(null); }}>
                 {rangeLabel(r.key)}
               </button>
             ))}
@@ -309,6 +353,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
                 empty={chartEmpty}
               totalLabel={t("tokens.table.total")}
                 ariaLabel={t("tokens.chartAria", { unit: unitWord, period, group: groups.find((g) => g.key === groupBy)?.label })}
+                onBucketClick={(b) => setBucketKey((prev) => (prev === b.key ? null : b.key))}
               />
               <ul className="legend tk-legend">
                 {series.map((s, i) => (
@@ -338,6 +383,15 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
 
           {view.summary.total > 0 ? (
             <>
+              {trimmedQuery || bucketKey ? (
+                <div className="tk-filters" role="status">
+                  {bucketKey ? <span>{t("tokens.bucketFocus", { bucket: bucketTitle(bucketKey, spec.unit, undefined, i18n.language, hourCycle) })}</span> : null}
+                  {trimmedQuery ? <span>{t("tokens.queryFocus", { query: query.trim() })}</span> : null}
+                  <button type="button" className="btn btn--sm btn--ghost" onClick={clearFilters}>
+                    {t("tokens.clearFilters")}
+                  </button>
+                </div>
+              ) : null}
               <section className="panel tk-card" aria-labelledby="tk-models-title">
                 <div className="tk-card__head">
                   <div>
@@ -345,11 +399,12 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
                       {t("tokens.byModel")}
                     </h2>
                     <p className="tk-card__sub">
-                      {t("tokens.modelsSummary", { count: view.models.length, period })}
+                      {t("tokens.modelsSummary", { count: visibleModels.length, period })}
                     </p>
                   </div>
                 </div>
-                <ModelTable rows={view.models} sparkName={sparkName} nowMs={view.at} />
+                <ModelTable rows={visibleModels} sparkName={sparkName} nowMs={view.at} onSelectModel={drillToModel} />
+                {visibleModels.length === 0 ? <p className="tk-card__sub">{t("tokens.noMatches")}</p> : null}
               </section>
 
               <section className="panel tk-card" aria-labelledby="tk-eps-title">
@@ -361,7 +416,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
                     <p className="tk-card__sub">{t("tokens.endpointSummary")}</p>
                   </div>
                 </div>
-                <EndpointTable rows={view.endpoints} sparkName={sparkName} knownSpark={knownSpark} onSelectSpark={onSelectSpark} />
+                <EndpointTable rows={visibleEndpoints} sparkName={sparkName} knownSpark={knownSpark} onSelectSpark={onSelectSpark} onSelectModel={drillToModel} />
+                {visibleEndpoints.length === 0 ? <p className="tk-card__sub">{t("tokens.noMatches")}</p> : null}
               </section>
             </>
           ) : (

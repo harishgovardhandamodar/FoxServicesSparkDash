@@ -227,3 +227,39 @@ it("includes OpenCode usage by default and can exclude it from history and lifet
   expect(container.textContent).toContain("包含 OpenCode");
   localStorage.clear();
 });
+
+it("filters models and endpoints by search and drills into a chart bucket", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  const search = container.querySelector<HTMLInputElement>('input[aria-label="Search models and endpoints"]')!;
+  const type = (v: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, v);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  type("nomatchxyz");
+  await flush();
+  expect(container.textContent).toContain("No models or endpoints match the current filters.");
+  expect(container.textContent).toContain("Matching \u201cnomatchxyz\u201d");
+
+  type("raw/model");
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  // Drill into the (only) chart bucket, then toggle it back off.
+  const slot = container.querySelector<SVGRectElement>('rect[tabindex="0"]')!;
+  act(() => slot.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await flush();
+  expect(container.textContent).toMatch(/Showing .+ only/);
+  expect(container.textContent).toContain("raw/model:Q4");
+  act(() => slot.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await flush();
+  expect(container.textContent).not.toMatch(/Showing .+ only/);
+
+  const clear = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Clear filters")!;
+  act(() => clear.click());
+  await flush();
+  expect(container.textContent).not.toContain("Matching");
+});

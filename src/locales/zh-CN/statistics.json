@@ -38,6 +38,7 @@
     "copyFailed": "复制失败：浏览器阻止了剪贴板访问",
     "includeOpenCode": "包含 OpenCode",
     "includeOpenCodeHint": "在这些统计中包含导入的 OpenCode 用量",
+    "searchLabel": "搜索模型和端点", "searchPlaceholder": "搜索模型或端点…", "external": "外部", "clearFilters": "清除筛选", "bucketFocus": "仅显示 {{bucket}}", "queryFocus": "匹配“{{query}}”", "noMatches": "没有模型或端点符合当前筛选条件。",
     "chartTitle": "每{{unit}} Token",
     "hour": "小时",
     "day": "天",
@@ -120,7 +121,7 @@
       "models": "个模型",
       "spark": "Spark",
       "port": "端口",
-      "modelsServed": "服务的模型",
+      "modelsServed": "服务的模型", "filterModel": "仅显示 {{model}}",
       "byEndpoint": "按 Spark 和端点统计的 Token 总量",
       "endpoints": "个端点",
       "openSpark": "打开 {{name}}"
