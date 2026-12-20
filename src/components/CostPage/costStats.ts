@@ -8,6 +8,7 @@
  */
 import type { ModelPrice } from "../../api/costTypes";
 import type { Entry } from "../TokensPage/tokenStats";
+import { tallyOf } from "../TokensPage/tokenStats";
 
 /** Counters are never negative or non-finite; anything else is treated as zero. */
 function nn(v: unknown): number {
@@ -164,5 +165,61 @@ export function filterModels(
 /** Blended USD per 1M tokens across the window; null with no tokens. */
 export function blendedPerMillion(totalCost: number, totalTokens: number): number | null {
   return totalTokens > 0 ? (totalCost / totalTokens) * 1_000_000 : null;
+}
+
+// ─── CSV ────────────────────────────────────────────────
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+const usd = (v: number): number => Number(v.toFixed(10));
+
+/** Per-bucket priced rows as CSV, in the requested key order (empty buckets included). */
+export function buildCostCsv(
+  rows: readonly (Entry & { t: string })[],
+  keys: readonly string[],
+  price: ModelPrice
+): string {
+  const head = [
+    "bucket_utc",
+    "model",
+    "prompt_tokens",
+    "cached_tokens",
+    "completion_tokens",
+    "input_cost_usd",
+    "output_cost_usd",
+    "total_cost_usd",
+  ];
+  const wanted = new Set(keys);
+  const byKey = new Map<string, Entry[]>();
+  for (const r of rows) {
+    if (!wanted.has(r.t)) continue;
+    const list = byKey.get(r.t);
+    if (list) list.push(r);
+    else byKey.set(r.t, [r]);
+  }
+  const lines = [head.join(",")];
+  for (const key of keys) {
+    const entries = byKey.get(key) ?? [];
+    const cost = costOf(entries, price);
+    const tally = tallyOf(entries);
+    lines.push(
+      [
+        key,
+        price.id,
+        tally.prompt,
+        tally.cached,
+        tally.generated,
+        usd(cost.inputCost),
+        usd(cost.outputCost),
+        usd(cost.totalCost),
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+  return lines.join("\n") + "\n";
 }
 

@@ -152,7 +152,8 @@
     "hour_one": "hour",
     "hour_other": "hours",
     "day_one": "day",
-    "day_other": "days"
+    "day_other": "days",
+    "downloadCsv": "Download CSV"
   },
   "temps": {
     "title": "Temps",
@@ -299,7 +300,8 @@
     "providerOpenCode": "OpenCode",
     "searchPlaceholder": "Search {{count}} models…",
     "searchAria": "Search models",
-    "noModels": "No models match “{{query}}”."
+    "noModels": "No models match “{{query}}”.",
+    "downloadCsv": "Download CSV"
   },
   "energy": {
     "clear": {
@@ -458,6 +460,7 @@
     "wallLine": "Wall",
     "currentPowerFilled": "30 s average, partly filled",
     "gpu": "GPU",
-    "cpu": "CPU"
+    "cpu": "CPU",
+    "downloadCsv": "Download CSV"
   }
 }

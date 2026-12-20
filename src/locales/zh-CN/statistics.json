@@ -152,7 +152,8 @@
     "hour_one": "小时",
     "hour_other": "小时",
     "day_one": "天",
-    "day_other": "天"
+    "day_other": "天",
+    "downloadCsv": "下载 CSV"
   },
   "temps": {
     "title": "温度",
@@ -299,7 +300,8 @@
     "providerOpenCode": "OpenCode",
     "searchPlaceholder": "搜索 {{count}} 个模型…",
     "searchAria": "搜索模型",
-    "noModels": "没有模型匹配“{{query}}”。"
+    "noModels": "没有模型匹配“{{query}}”。",
+    "downloadCsv": "下载 CSV"
   },
   "energy": {
     "clear": {
@@ -458,6 +460,7 @@
     "wallLine": "电表",
     "currentPowerFilled": "30 秒平均值，部分由估算补齐",
     "gpu": "GPU",
-    "cpu": "CPU"
+    "cpu": "CPU",
+    "downloadCsv": "下载 CSV"
   }
 }

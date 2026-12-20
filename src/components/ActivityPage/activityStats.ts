@@ -397,3 +397,44 @@ export function exportText(events: readonly ActivityEvent[], tz?: string): strin
     })
     .join("\n");
 }
+
+const csvCell = (v: string | number): string => {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** Spreadsheet export of the given events (UTC ISO timestamp plus formatted local stamp). */
+export function exportCsv(events: readonly ActivityEvent[], tz?: string): string {
+  const head = [
+    "id",
+    "timestamp_utc",
+    "timestamp_local",
+    "severity",
+    "type",
+    "category",
+    "spark_id",
+    "spark_name",
+    "message",
+    "data_json",
+  ];
+  const lines = [head.join(",")];
+  for (const e of events) {
+    lines.push(
+      [
+        e.id,
+        new Date(e.ts).toISOString(),
+        formatStamp(e.ts, tz),
+        e.severity,
+        e.type,
+        categorize(e.type),
+        e.sparkId ?? "",
+        e.sparkName ?? "",
+        e.message,
+        e.data === undefined ? "" : JSON.stringify(e.data),
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+  return lines.join("\n") + "\n";
+}

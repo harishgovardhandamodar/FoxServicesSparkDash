@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blendedPerMillion,
+  buildCostCsv,
   costBuckets,
   costOf,
   filterModels,
@@ -74,6 +75,22 @@ describe("costBuckets", () => {
     expect(out[0]!.output).toBe(0);
     expect(out[1]!.output).toBeCloseTo(10, 6);
     expect(out[1]!.input).toBe(0);
+  });
+});
+
+describe("buildCostCsv", () => {
+  it("writes one priced row per bucket including empty buckets", () => {
+    const rows = [
+      row({ t: "2026-10-15", promptTokens: 1_000_000, completionTokens: 100_000, cachedTokens: 400_000 }),
+      row({ t: "2026-10-17", promptTokens: 999, completionTokens: 999 }), // outside window
+    ];
+    const csv = buildCostCsv(rows, ["2026-10-15", "2026-10-16"], price({ id: "test,model" }));
+    const [head, first, second] = csv.trim().split("\n");
+    expect(head).toBe(
+      "bucket_utc,model,prompt_tokens,cached_tokens,completion_tokens,input_cost_usd,output_cost_usd,total_cost_usd"
+    );
+    expect(first).toBe('2026-10-15,"test,model",1000000,400000,100000,1.28,1,2.28');
+    expect(second).toBe('2026-10-16,"test,model",0,0,0,0,0,0');
   });
 });
 

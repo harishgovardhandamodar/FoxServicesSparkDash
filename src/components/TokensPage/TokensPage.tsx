@@ -6,6 +6,7 @@ import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { EndpointTable, ModelTable } from "./TokenTables";
 import {
@@ -279,7 +280,18 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               return removed;
             }}
           />
-          <button type="button" className="btn btn--sm" onClick={copyCsv} disabled={!view || view.inRange.length === 0}>
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              if (!view) return;
+              downloadCsv(csvFilename(["foxdash", "tokens", range]), buildCsv(view.inRange, sparkName));
+            }}
+            disabled={!view || view.inRange.length === 0}
+          >
+            {t("tokens.downloadCsv")}
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={copyCsv} disabled={!view || view.inRange.length === 0}>
             {t("tokens.copyCsv")}
           </button>
           <span className={`tk-copymsg${copyMsg && !copyMsg.ok ? " is-err" : ""}`} role="status" aria-live="polite">

@@ -41,6 +41,7 @@ import {
   type PeriodDelta,
   type RangeWindow,
 } from "./energyStats";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import "../../styles/energy.css";
 
 const DAY_MS = 86_400_000;
@@ -305,6 +306,17 @@ export function EnergyPage({
               return removed;
             }}
           />
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              if (!model) return;
+              downloadCsv(csvFilename(["foxdash", "energy", range]), toCsv(model.inRange, model.nodeIds, nameOf));
+            }}
+            disabled={!model || model.inRange.length === 0}
+          >
+            {t("energy.downloadCsv")}
+          </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => void copyCsv()} disabled={!model || model.inRange.length === 0}>
             {copied === "ok" ? t("energy.copied") : copied === "fail" ? t("energy.copyFailed") : t("energy.copyCsv")}
           </button>

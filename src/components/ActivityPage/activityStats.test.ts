@@ -3,7 +3,7 @@ import { setConfiguredTimeZone } from "../../shared/timeZone";
 import type { ActivityEvent } from "../../api/types";
 import {
   EMPTY_FILTER, NO_SPARK, categorize, countByCategory, countBySeverity, countBySpark, dayLabel, eventsPerDay,
-  exportText, filterEvents, formatClock, formatStamp, groupByDay, isFilterActive, localDayKey, mergeEvents,
+  exportCsv, exportText, filterEvents, formatClock, formatStamp, groupByDay, isFilterActive, localDayKey, mergeEvents,
   sparkOptions, summarize, typeLabel,
 } from "./activityStats";
 
@@ -256,5 +256,32 @@ describe("exportText", () => {
       "2026-10-07 10:00:00 [Success] Decode bench - done",
     ]);
     expect(exportText([], NY)).toBe("");
+  });
+});
+
+describe("exportCsv", () => {
+  it("writes a header, escapes cells and serializes data", () => {
+    const events = [
+      ev({
+        id: 7,
+        ts: NOW,
+        severity: "warn",
+        type: "gpu.throttle.thermal",
+        sparkId: "a",
+        sparkName: 'Alpha, "A"',
+        message: "hot,\nline two",
+        data: { temp: 90, note: 'a "quote"' },
+      }),
+      ev({ id: 8, ts: NOW - H, severity: "info", type: "spark.online", sparkId: null, sparkName: null, message: "back", data: undefined }),
+    ];
+    const csv = exportCsv(events, NY);
+    const lines = csv.split("\n");
+    expect(lines[0]).toBe("id,timestamp_utc,timestamp_local,severity,type,category,spark_id,spark_name,message,data_json");
+    // The embedded newline in the message keeps the cell on one quoted field spanning two lines.
+    expect(lines.slice(1, 3).join("\n")).toBe(
+      '7,2026-10-07T15:00:00.000Z,2026-10-07 11:00:00,warn,gpu.throttle.thermal,thermal,a,"Alpha, ""A""","hot,\nline two","{""temp"":90,""note"":""a \\""quote\\""""}"'
+    );
+    expect(lines.slice(3).join("\n")).toBe("8,2026-10-07T14:00:00.000Z,2026-10-07 10:00:00,info,spark.online,status,,,back,\n");
+    expect(exportCsv([], NY)).toBe("id,timestamp_utc,timestamp_local,severity,type,category,spark_id,spark_name,message,data_json\n");
   });
 });

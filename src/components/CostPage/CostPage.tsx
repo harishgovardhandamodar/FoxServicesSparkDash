@@ -7,6 +7,7 @@ import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import {
   RANGES,
   bucketLabel,
@@ -23,6 +24,7 @@ import {
 import {
   PROVIDER_PRESETS,
   blendedPerMillion,
+  buildCostCsv,
   costBuckets,
   costOf,
   filterModels,
@@ -173,6 +175,19 @@ export function CostPage() {
           <p className="page-head__sub">
             {t("cost.subtitle")}
           </p>
+        </div>
+        <div className="page-head__tools">
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={!view || !price || view.inRange.length === 0}
+            onClick={() => {
+              if (!view || !price) return;
+              downloadCsv(csvFilename(["foxdash", "cost", price.id, range]), buildCostCsv(view.inRange, view.w.keys, price));
+            }}
+          >
+            {t("cost.downloadCsv")}
+          </button>
         </div>
       </header>
 

@@ -8,9 +8,10 @@ import { EventRow } from "./EventRow";
 import { ClearMenu } from "../ui/ClearMenu";
 import {
   CATEGORIES, EMPTY_FILTER, NO_SPARK, SEVERITIES, dayLabel, countByCategory, countBySeverity, countBySpark,
-  eventsPerDay, exportText, filterEvents, groupByDay, isFilterActive, sparkOptions, summarize,
+  eventsPerDay, exportCsv, exportText, filterEvents, groupByDay, isFilterActive, sparkOptions, summarize,
   type ActivityFilter, type CategoryId, type RangeId, type Severity,
 } from "./activityStats";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import { useActivityFeed } from "./useActivityFeed";
 import "../../styles/activity.css";
 
@@ -146,6 +147,10 @@ function formatUpdated(ts: number | null, now: number): string {
     }
     setCopyMsg({ ok, count: visible.length });
     setTimeout(() => setCopyMsg(null), 2500);
+  };
+
+  const downloadAllCsv = () => {
+    downloadCsv(csvFilename(["foxdash", "activity", filter.range]), exportCsv(visible));
   };
 
   const jumpToNewest = () => {
@@ -295,7 +300,10 @@ function formatUpdated(ts: number | null, now: number): string {
             <RotateIcon className={`h-3.5 w-3.5${feed.refreshing ? " ac-spin" : ""}`} />
             {t("action.refresh")}
           </button>
-          <button type="button" className="btn btn--sm" onClick={() => void copyAll()} disabled={visible.length === 0}>
+          <button type="button" className="btn btn--sm" onClick={downloadAllCsv} disabled={visible.length === 0}>
+            {t("action.downloadCsv")}
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void copyAll()} disabled={visible.length === 0}>
             {t("action.copyText")}
           </button>
           <ClearMenu

@@ -102,7 +102,8 @@
   "action": {
     "resetFilters": "重置筛选",
     "copyText": "复制为文本",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "downloadCsv": "下载 CSV"
   },
   "title": "活动",
   "loading": "加载中…",
