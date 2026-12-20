@@ -119,3 +119,35 @@ test("RoCE receiver pressure is catalogued as advice: off by default with a 10 m
   assert.deepEqual(effectiveRuleConfig("roce-pressure"), { enabled: false, forSec: 600 });
   assert.deepEqual(effectiveRuleConfig("roce-loss"), { enabled: true, forSec: 120 });
 });
+
+test("monthly energy budget: warning at 80%, critical at 100%, judged only on the fleet unit", () => {
+  const fleet = (monthKwh, budgetKwh) => ({ id: "fleet", name: "Fleet", online: true, energyBudget: { monthKwh, budgetKwh } });
+  assert.deepEqual(ids(fleet(50, 100)), []);
+  assert.deepEqual(ids(fleet(80, 100)), ["energy-budget:warning"]);
+  assert.deepEqual(ids(fleet(100, 100)), ["energy-budget:critical"]);
+  assert.deepEqual(ids(fleet(150, 100)), ["energy-budget:critical"]);
+
+  const r = collectConditions(fleet(120, 100));
+  assert.equal(r.judged("energy-budget"), true);
+  assert.equal(r.judged("thermal"), false);
+  assert.equal(r.judged("offline"), false);
+  const [c] = r.conditions;
+  assert.match(c.label, /budget exceeded \(120 of 100 kWh this month\)/);
+
+  const rule = RULES.find((x) => x.id === "energy-budget");
+  assert.equal(rule.source, "fleet");
+  assert.deepEqual(rule.defaults, { enabled: true, forSec: 0 });
+});
+
+test("a unit in maintenance is not judged and raises no conditions", () => {
+  const future = Date.now() + 3_600_000;
+  const held = unit({ online: false, offlineReason: "ssh down", maintenanceUntil: future });
+  const r = collectConditions(held);
+  assert.deepEqual(r.conditions, []);
+  assert.equal(r.judged("offline"), false);
+  assert.equal(r.judged("thermal"), false);
+
+  // An expired window judges normally again.
+  const expired = unit({ online: false, offlineReason: "ssh down", maintenanceUntil: Date.now() - 1000 });
+  assert.deepEqual(collectConditions(expired).conditions.map((c) => c.ruleId), ["offline"]);
+});

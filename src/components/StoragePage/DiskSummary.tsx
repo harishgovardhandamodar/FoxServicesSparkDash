@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { StorageContext, StorageFilesystem } from "../../api/types";
 import { formatBytes } from "../../shared/formatBytes";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { mainFilesystem as pickMain, statusView } from "../../shared/mainFilesystem";
 import { DiskIcon } from "../ui/icons";
 import { usageTone } from "./SparkPicker";
@@ -15,15 +16,15 @@ export function mainFilesystem(filesystems: StorageFilesystem[]): StorageFilesys
 }
 
 /** "Runs over SSH as zurih": how the dashboard reaches this Spark. Informative only. */
-function contextText(ctx: StorageContext, t: TFunction<"storage">): string {
-  const account = ctx.account;
+function contextText(ctx: StorageContext, t: TFunction<"storage">, hideSensitive: boolean): string {
+  const account = ctx.account && hideSensitive ? maskValue(ctx.account, true) : ctx.account;
   if (ctx.kind === "ssh") return account ? t("disk.sshAccount", { account }) : t("disk.ssh");
   if (ctx.kind === "native-local") return account ? t("disk.localAccount", { account }) : t("disk.local");
   return account ? t("disk.containerAccount", { account }) : t("disk.container");
 }
 
-function contextTitle(ctx: StorageContext, t: TFunction<"storage">): string {
-  const where = ctx.hostname ? t("disk.host", { hostname: ctx.hostname }) : "";
+function contextTitle(ctx: StorageContext, t: TFunction<"storage">, hideSensitive: boolean): string {
+  const where = ctx.hostname ? t("disk.host", { hostname: maskValue(ctx.hostname, hideSensitive) }) : "";
   if (ctx.kind === "container-local") {
     return where + t("disk.containerHelp");
   }
@@ -34,6 +35,7 @@ function contextTitle(ctx: StorageContext, t: TFunction<"storage">): string {
 /** How full the main disk is, so it is clear what there is to win back. */
 export function DiskSummary({ filesystems, context = null }: { filesystems: StorageFilesystem[]; context?: StorageContext | null }) {
   const { t } = useTranslation("storage");
+  const hideSensitive = usePrivacyMode();
   const main = mainFilesystem(filesystems);
   if (!main) return null;
   return (
@@ -76,8 +78,8 @@ export function DiskSummary({ filesystems, context = null }: { filesystems: Stor
               </p>
             ) : null}
             {context ? (
-              <p className="st-disk__ctx" title={contextTitle(context, t)}>
-                {contextText(context, t)}
+              <p className="st-disk__ctx" title={contextTitle(context, t, hideSensitive)}>
+                {contextText(context, t, hideSensitive)}
               </p>
             ) : null}
           </div>

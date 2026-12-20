@@ -124,6 +124,7 @@ export function createModelPricesHandler(opts = {}) {
   let disk = null; // parsed disk fallback — served stale, never promoted to fresh
   let lastAttempt = 0; // ms timestamp of the last refresh attempt
   let inflight = null; // shared refresh promise
+  let lastError = null; // { message, at } of the last failed refresh
 
   const persist = (payload) => {
     try {
@@ -149,22 +150,36 @@ export function createModelPricesHandler(opts = {}) {
     if (models.length === 0) throw new Error("price source had no usable entries");
     const payload = { models, fetchedAt: at, source: LITELLM_PRICES_URL, stale: false };
     mem = { at, payload };
+    lastError = null;
     persist(payload);
     return payload;
   };
 
-  return async (_req, res) => {
+  const respond = (res, payload) => res.json({ ...payload, refreshEnabled: enabled });
+
+  const handler = async (req, res) => {
     const at = now();
-    if (mem && at - mem.at < ttlMs) {
-      res.json(mem.payload);
+    const forced = String(req?.method || "GET").toUpperCase() === "POST";
+    if (forced && !enabled) {
+      res.status(409).json({
+        error: "Outbound price refresh is disabled. Set MODEL_PRICES_FETCH=1 on the server to refresh from GitHub.",
+        refreshEnabled: false,
+      });
+      return;
+    }
+    if (!forced && mem && at - mem.at < ttlMs) {
+      respond(res, mem.payload);
       return;
     }
     if (enabled) {
-      // One attempt per retry window, shared by concurrent requests.
-      if (!inflight && at - lastAttempt >= retryMs) {
+      // One attempt per retry window, shared by concurrent requests. A manual
+      // POST refresh skips the TTL/retry window but still shares an in-flight fetch.
+      const mayStart = forced ? !inflight : !inflight && at - lastAttempt >= retryMs;
+      if (mayStart) {
         lastAttempt = at;
         inflight = refresh(at)
           .catch((error) => {
+            lastError = { message: String(error?.message || error), at: now() };
             log.warn?.(
               `[Fox-Dash] model price refresh failed (${error?.message || error}); serving cached prices`
             );
@@ -176,29 +191,56 @@ export function createModelPricesHandler(opts = {}) {
       if (inflight) {
         const fresh = await inflight;
         if (fresh) {
-          res.json(fresh);
+          respond(res, fresh);
           return;
         }
       }
     }
     // Memory copy even if stale, else the last good catalog from disk — both out of date.
     if (mem) {
-      res.json({ ...mem.payload, stale: true });
+      respond(res, { ...mem.payload, stale: true });
       return;
     }
     const fallback = loadDisk();
     if (fallback) {
-      res.json({ ...fallback, stale: true });
+      respond(res, { ...fallback, stale: true });
       return;
     }
     if (!enabled) {
-      res.json({ models: [], source: LITELLM_PRICES_URL, stale: false });
+      respond(res, { models: [], source: LITELLM_PRICES_URL, stale: false });
       return;
     }
     res.status(502).json({
-      error: enabled
-        ? "Could not fetch the model price catalog. Try again shortly."
-        : "Model prices are not loaded. Set MODEL_PRICES_FETCH=1 to fetch the catalog, or drop a catalog at MODEL_PRICES_JSON_PATH.",
+      error: "Could not fetch the model price catalog. Try again shortly.",
     });
   };
+
+  /** Catalog status for /api/data-sources (no network, no fetch side effects). */
+  handler.status = () => {
+    const payload = mem?.payload ?? loadDisk();
+    const fresh = Boolean(mem && now() - mem.at < ttlMs);
+    return {
+      refreshEnabled: enabled,
+      source: LITELLM_PRICES_URL,
+      fetchedAt: payload?.fetchedAt ?? null,
+      stale: payload ? !fresh : false,
+      models: Array.isArray(payload?.models) ? payload.models.length : 0,
+      lastError: lastError ? { ...lastError } : null,
+    };
+  };
+
+  /** Forget the cached catalog (memory + disk); the next read re-fetches or serves empty. */
+  handler.clearCache = () => {
+    const existed = (() => { try { return fs.existsSync(cachePath); } catch { return false; } })();
+    mem = null;
+    disk = null;
+    try {
+      fs.rmSync(cachePath, { force: true });
+    } catch {
+      /* best-effort */
+    }
+    return { removed: existed };
+  };
+
+  return handler;
 }

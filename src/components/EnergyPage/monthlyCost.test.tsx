@@ -117,3 +117,27 @@ describe("MonthlyEnergy under time of use", () => {
     expect(container.querySelector('svg[aria-label="Energy in kWh per month, 2026"] circle')).not.toBeNull();
   });
 });
+describe("monthly budget bar", () => {
+  it("shows usage-versus-budget with a pace projection for the open month", async () => {
+    const halfway = OCT + 15.5 * 24 * H;
+    vi.mocked(fetchMonthlyEnergy).mockResolvedValue({
+      estimated: true,
+      generatedAt: halfway,
+      foldedThroughMs: halfway,
+      months: [october({ closed: false })],
+    } as never);
+    const { container } = render(<MonthlyEnergy nameOf={(id) => id} price={0.2} currency="$" budgetKwh={4} />);
+    await flush();
+    const bar = container.querySelector(".en-budget");
+    expect(bar?.textContent).toContain("3.50 of 4.00 kWh budget used");
+    expect(bar?.textContent).toContain("87.5%");
+    expect(bar?.textContent).toContain("Projected month-end: 7.00 kWh");
+    expect(bar?.textContent).toContain("80% of the monthly budget has been reached");
+  });
+
+  it("hides the budget bar without a budget target", async () => {
+    const { container } = render(<MonthlyEnergy nameOf={(id) => id} price={0.2} currency="$" />);
+    await flush();
+    expect(container.querySelector(".en-budget")).toBeNull();
+  });
+});

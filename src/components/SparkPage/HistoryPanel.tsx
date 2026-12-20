@@ -13,6 +13,7 @@ import type {
 } from "../../api/types";
 import { formatBytesPerSec, formatKvTokens, formatMb } from "../../shared/formatBytes";
 import { configuredTimeZone } from "../../shared/timeZone";
+import { resolveHourCycle } from "../../shared/dateFormat";
 import { HEADROOM_THRESHOLDS_MB, memoryModelFor } from "../../shared/vramBreakdown";
 import { Panel } from "../ui/Panel";
 import { ChartIcon } from "../ui/icons";
@@ -72,7 +73,8 @@ const tokS = (v: number) =>
 function timeFormatters(range: MetricsHistoryRange) {
   const timeZone = configuredTimeZone() ?? undefined;
   const long = range === "7d" || range === "30d";
-  const time = new Intl.DateTimeFormat(undefined, { timeZone, hour: "2-digit", minute: "2-digit" });
+  const cycle = resolveHourCycle();
+  const time = new Intl.DateTimeFormat(undefined, { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: cycle });
   const day = new Intl.DateTimeFormat(undefined, { timeZone, month: "short", day: "numeric" });
   const dayTime = new Intl.DateTimeFormat(undefined, {
     timeZone,
@@ -80,6 +82,7 @@ function timeFormatters(range: MetricsHistoryRange) {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: cycle,
   });
   return {
     tooltip: (t: number) => (range === "1h" || range === "6h" ? time.format(t) : dayTime.format(t)),

@@ -2,7 +2,7 @@ import { withPageTransition } from "./pageTransition";
 import { useEffect, useCallback, useMemo, useState } from "react";
 import { KIOSK_ID, idToPath, pathToId } from "../constants";
 
-export type RouteMode = "app" | "showcase" | "kiosk";
+export type RouteMode = "app" | "showcase" | "kiosk" | "demo";
 
 export interface AppRoute {
   mode: RouteMode;
@@ -11,6 +11,7 @@ export interface AppRoute {
 }
 
 function parsePath(pathname: string): AppRoute {
+  if (pathname === "/demo") return { mode: "demo", showcaseSparkId: null };
   if (pathToId(pathname) === KIOSK_ID) return { mode: "kiosk", showcaseSparkId: null };
   const showcase = pathname.match(/^\/showcase\/([^/]+)/);
   if (showcase) {

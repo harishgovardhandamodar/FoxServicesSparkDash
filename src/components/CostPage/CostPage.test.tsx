@@ -3,7 +3,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { render, flush } from "../../testing/render";
 import { setLocale } from "../../i18n";
 import { CostPage } from "./CostPage";
+import { resetTokenUsageForTests } from "../../api/sharedQueries";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
+import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { TokenHistoryRow } from "../../api/types";
 import { bucketKeys } from "../TokensPage/tokenStats";
@@ -17,8 +19,11 @@ const pricing = (id: string, provider: string, over: Record<string, unknown> = {
 });
 vi.mock("../../api/client", () => ({ fetchTokenHistory: vi.fn(async () => history) }));
 vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: vi.fn(async () => ({ series: [] })) }));
-vi.mock("../../api/costClient", () => ({ fetchModelPrices: vi.fn(async () => ({
+const catalogPayload = () => ({
   source: "fixture",
+  fetchedAt: Date.now() - 2 * 3600_000,
+  stale: false,
+  refreshEnabled: true,
   models: [
     pricing("unrelated-first-model", "test"),
     pricing("deepseek/deepseek-v4.1-flash", "deepseek"),
@@ -27,9 +32,15 @@ vi.mock("../../api/costClient", () => ({ fetchModelPrices: vi.fn(async () => ({
     pricing("gpt-6-luna", "openai"),
     pricing("opencode_go/gpt-6-luna", "opencode_go", { mode: "responses" }),
   ],
-})) }));
+});
+vi.mock("../../api/costClient", () => ({
+  fetchModelPrices: vi.fn(async () => catalogPayload()),
+  fetchModelPricesRefresh: vi.fn(async () => catalogPayload()),
+}));
 
 beforeEach(() => {
+  window.history.replaceState(null, "", window.location.pathname);
+  resetTokenUsageForTests();
   void setLocale("en");
   localStorage.clear();
   history.hour = [];
@@ -158,4 +169,101 @@ it("keeps the measured cached share when the engine reports one", async () => {
   await flush();
   expect(container.textContent).toContain("of them cached");
   expect(container.textContent).not.toContain("reports no cached share");
+});
+
+it("shows the catalog source, age, refresh state and covered providers", async () => {
+  localStorage.setItem("foxdash.cost.model", "unrelated-first-model");
+  const { container } = render(<CostPage />);
+  await flush();
+  expect(container.textContent).toContain("LiteLLM catalog");
+  expect(container.textContent).toMatch(/Catalog age: 2h\./);
+  expect(container.textContent).toMatch(/Covers 6 hosted models from:/);
+  expect(container.textContent).toContain("OpenAI");
+  expect(container.textContent).toContain("OpenCode");
+  expect(container.textContent).toContain("Only hosted chat/completion/responses models");
+  expect(container.textContent).toContain("refreshed daily");
+});
+
+it("refreshes the price catalog in place and keeps the previous copy on failure", async () => {
+  localStorage.setItem("foxdash.cost.model", "unrelated-first-model");
+  vi.mocked(fetchModelPricesRefresh).mockResolvedValueOnce({
+    ...catalogPayload(),
+    fetchedAt: Date.now() - 10_000,
+    models: [...catalogPayload().models, pricing("mistral-large", "mistral")],
+  });
+  const { container } = render(<CostPage />);
+  await flush();
+  const refresh = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Refresh prices")!;
+  act(() => refresh().click());
+  await flush();
+  expect(fetchModelPricesRefresh).toHaveBeenCalledTimes(1);
+  expect(container.textContent).toMatch(/Covers 7 hosted models from:/);
+  expect(container.textContent).toContain("mistral");
+  expect(container.textContent).toMatch(/Catalog age: 10s\./);
+
+  vi.mocked(fetchModelPricesRefresh).mockRejectedValueOnce(new Error("GitHub down"));
+  act(() => refresh().click());
+  await flush();
+  expect(container.textContent).toContain("Could not refresh the price catalog; showing the previously loaded prices.");
+  expect(container.textContent).toContain("GitHub down");
+  expect(container.textContent).toMatch(/Covers 7 hosted models from:/);
+});
+
+it("disables refresh and explains why when the server has outbound refresh off", async () => {
+  localStorage.setItem("foxdash.cost.model", "unrelated-first-model");
+  vi.mocked(fetchModelPrices).mockResolvedValueOnce({ ...catalogPayload(), refreshEnabled: false });
+  const { container } = render(<CostPage />);
+  await flush();
+  const refresh = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Refresh prices")!;
+  expect(refresh.disabled).toBe(true);
+  expect(container.textContent).toContain("Outbound catalog refresh is off on the server");
+  expect(container.textContent).toContain("MODEL_PRICES_FETCH=1");
+});
+
+it("compares up to four selected models side by side with cheapest delta and monthly projection", async () => {
+  history.day = [dayRow({ promptTokens: 1_000_000, completionTokens: 0 })];
+  vi.mocked(fetchModelPrices).mockResolvedValueOnce({
+    source: "fixture",
+    fetchedAt: Date.now(),
+    stale: false,
+    refreshEnabled: true,
+    models: [
+      pricing("cheap-model", "test", { inputCostPerToken: 1e-7, outputCostPerToken: 2e-7 }),
+      pricing("pricey-model", "test", { inputCostPerToken: 1e-6, outputCostPerToken: 2e-6 }),
+    ],
+  } as never);
+  localStorage.setItem("foxdash.cost.models", JSON.stringify(["pricey-model", "cheap-model"]));
+  const { container } = render(<CostPage />);
+  await flush();
+
+  expect(container.textContent).toContain("Side-by-side comparison");
+  expect(container.textContent).toContain("2 models selected");
+  expect(container.textContent).toContain("Cheapest");
+  // 1M prompt tokens: pricey $1.00 vs cheap $0.10 over the 7-day range.
+  expect(container.textContent).toContain("$1.00");
+  expect(container.textContent).toContain("$0.10");
+  expect(container.textContent).toContain("+$0.90");
+  // Monthly pace over 7 days: $1.00 -> $4.29, $0.10 -> $0.43.
+  expect(container.textContent).toContain("$4.29");
+  expect(container.textContent).toContain("$0.43");
+  expect(JSON.parse(localStorage.getItem("foxdash.cost.models")!)).toEqual(["pricey-model", "cheap-model"]);
+
+  // Toggling a model off in the picker drops the comparison back to single-model.
+  act(() => (container.querySelector(".cp-toggle") as HTMLButtonElement).click());
+  await flush();
+  const pricey = [...container.querySelectorAll<HTMLButtonElement>(".cp-item")].find((b) => b.querySelector(".cp-item__id")?.textContent === "pricey-model")!;
+  act(() => pricey.click());
+  await flush();
+  expect(container.textContent).not.toContain("Side-by-side comparison");
+  expect(JSON.parse(localStorage.getItem("foxdash.cost.models")!)).toEqual(["cheap-model"]);
+});
+
+it("initializes range and selected models from the URL", async () => {
+  window.history.replaceState(null, "", "/cost?range=30d&models=claude-sonnet-5,gpt-6-luna");
+  const { container } = render(<CostPage />);
+  await flush();
+  expect(container.textContent).toContain("Side-by-side comparison");
+  expect(container.textContent).toContain("claude-sonnet-5");
+  expect(container.textContent).toContain("gpt-6-luna");
+  expect(window.location.search).toContain("range=30d");
 });

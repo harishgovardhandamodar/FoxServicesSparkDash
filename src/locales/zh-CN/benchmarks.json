@@ -1,5 +1,6 @@
 {
   "page": {
+    "loading": "正在加载基准测试…",
     "unknown": "未知基准测试。",
     "benchmarks": "基准测试",
     "benchmark": "基准测试",

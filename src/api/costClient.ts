@@ -10,6 +10,11 @@ export function fetchModelPrices(): Promise<ModelPricesResponse> {
   return apiFetch("/api/model-prices");
 }
 
+/** Ask the server to refresh the catalog from upstream now (bypasses its daily TTL). */
+export function fetchModelPricesRefresh(): Promise<ModelPricesResponse> {
+  return apiFetch("/api/model-prices/refresh", { method: "POST" });
+}
+
 async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
   const res = await fetch(path, { headers: { ...authHeaders(), ...(opts?.headers as Record<string, string> | undefined) } });
   if (!res.ok) {

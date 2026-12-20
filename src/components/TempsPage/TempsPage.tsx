@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { getGpuHistory, type GpuHistoryResponse } from "../../api/client";
 import type { SparkSnapshot } from "../../api/types";
 import { seriesSegments, type Pt } from "../SparkPage/chartMath";
@@ -44,13 +47,34 @@ function writePref(value: TempsRange) {
 
 export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t } = useTranslation("statistics");
-  const [range, setRange] = useState<TempsRange>(() => parseTempsRange(readPref()));
+  const [range, setRange] = useState<TempsRange>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl ? parseTempsRange(fromUrl) : parseTempsRange(readPref());
+  });
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
+    try {
+      const raw = localStorage.getItem("foxdash.temps.custom");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
+    } catch {
+      /* ignore */
+    }
+    return { start: isoDaysAgo(6), end: todayIso() };
+  });
+  const customBounds = range === "custom"
+    ? { startMs: Date.parse(`${customRange.start}T00:00:00Z`), endMs: Date.parse(`${customRange.end}T00:00:00Z`) + 86_400_000 }
+    : null;
   const [data, setData] = useState<Record<string, GpuHistoryResponse>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   const rangeDef = TEMPS_RANGES.find((r) => r.id === range)!;
-  const rangeMs = rangeDef.ms;
+  const rangeMs = range === "custom" && customBounds && Number.isFinite(customBounds.startMs)
+    ? Math.min(366 * 86_400_000, Math.max(3_600_000, Date.now() - customBounds.startMs))
+    : rangeDef.ms;
   // The id list only changes when the fleet does, so the poll refetches then (and on range change).
   const sparkIds = useMemo(() => sparks.map((s) => s.id).join(","), [sparks]);
 
@@ -90,6 +114,26 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
     writePref(id);
   };
 
+  useEffect(() => {
+    writeViewParams({
+      range,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, customRange]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r) setRange(parseTempsRange(r));
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
+      }),
+    []
+  );
+
   const withData = sparks.filter((s) => data[s.id]?.t.length);
 
   return (
@@ -105,10 +149,24 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
           <div className="seg" role="group" aria-label={t("temps.rangeAria")}>
             {TEMPS_RANGES.map((r) => (
               <button key={r.id} type="button" aria-pressed={range === r.id} className={range === r.id ? "is-on" : ""} onClick={() => pickRange(r.id)}>
-                {r.id === "24h" ? t("temps.last24") : t("temps.last7")}
+                {r.id === "24h" ? t("temps.last24") : r.id === "7d" ? t("temps.last7") : r.id === "14d" ? t("temps.last14") : r.id === "30d" ? t("temps.last30") : t("temps.rangeCustom")}
               </button>
             ))}
           </div>
+          {range === "custom" ? (
+            <CustomRangePicker
+              value={customRange}
+              onApply={(next) => {
+                setCustomRange(next);
+                try {
+                  localStorage.setItem("foxdash.temps.custom", JSON.stringify(next));
+                } catch {
+                  /* ignore */
+                }
+              }}
+            />
+          ) : null}
+          <CopyViewLinkButton />
         </div>
       </div>
       {error && !loaded ? (
@@ -129,7 +187,7 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
       ) : (
         <div className="tp-grid">
           {withData.map((s, i) => (
-            <TempCard key={s.id} spark={s} resp={data[s.id]} rangeMs={rangeMs} color={FLEET_COLORS[i % FLEET_COLORS.length]} onSelectSpark={onSelectSpark} />
+            <TempCard key={s.id} spark={s} resp={data[s.id]} rangeMs={rangeMs} color={FLEET_COLORS[i % FLEET_COLORS.length]} onSelectSpark={onSelectSpark} bounds={range === "custom" ? customBounds : null} />
           ))}
         </div>
       )}
@@ -138,7 +196,15 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
 }
 
 function tempsRangeLong(t: ReturnType<typeof useTranslation>["t"], range: TempsRange) {
-  return range === "24h" ? t("temps.range24hLong") : t("temps.range7dLong");
+  return range === "24h"
+    ? t("temps.range24hLong")
+    : range === "7d"
+      ? t("temps.range7dLong")
+      : range === "14d"
+        ? t("temps.range14dLong")
+        : range === "30d"
+          ? t("temps.range30dLong")
+          : t("temps.rangeCustomLong");
 }
 
 interface Line {
@@ -153,12 +219,14 @@ function TempCard({
   rangeMs,
   color,
   onSelectSpark,
+  bounds = null,
 }: {
   spark: SparkSnapshot;
   resp: GpuHistoryResponse | undefined;
   rangeMs: number;
   color: string;
   onSelectSpark?: (id: string) => void;
+  bounds?: { startMs: number; endMs: number } | null;
 }) {
   const { t } = useTranslation("statistics");
   const endAt = resp?.t.length ? resp.t[resp.t.length - 1] : 0;
@@ -170,9 +238,14 @@ function TempCard({
     return series.map((s, i) => ({
       label: s.label,
       color: multi ? FLEET_COLORS[i % FLEET_COLORS.length] : color,
-      segs: seriesSegments(toPoints(resp.t, s.c), rangeMs, endAt, MAX_POINTS),
+      segs: seriesSegments(
+        toPoints(resp.t, s.c).filter((p) => !bounds || (p.at >= bounds.startMs && p.at < bounds.endMs)),
+        rangeMs,
+        endAt,
+        MAX_POINTS
+      ),
     }));
-  }, [resp, series, multi, endAt, rangeMs, color]);
+  }, [resp, series, multi, endAt, rangeMs, color, bounds]);
 
   const [axA, axB] = tempsAxisLabels(rangeMs);
   const now = spark.online ? spark.metrics?.gpu?.temperature : null;

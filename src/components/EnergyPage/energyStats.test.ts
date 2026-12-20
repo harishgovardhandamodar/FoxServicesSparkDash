@@ -14,7 +14,9 @@ import {
   sortNodes,
   summarize,
   toCsv,
+  dollarsPerMillionTokens,
   whPer1kTokens,
+  whPerMillionTokens,
   type TzOffsetFn,
 } from "./energyStats";
 
@@ -91,8 +93,19 @@ describe("rangeWindow", () => {
   });
 
   it("falls back to the full range with no rows", () => {
-    const w = rangeWindow("31d", NOW, []);
+    const w = rangeWindow("30d", NOW, []);
     expect(w.windowStartMs).toBe(w.startMs);
+  });
+
+  it("custom range spans the picked hours and clamps to recorded rows", () => {
+    const startMs = floorHour(NOW) - 72 * HOUR_MS;
+    const endMs = floorHour(NOW) + 1;
+    const w = rangeWindow("custom", NOW, hours(24), { startMs, endMs });
+    expect(w.startMs).toBe(startMs);
+    expect(w.endHourMs).toBe(floorHour(NOW));
+    expect(w.hours).toBe(73);
+    expect(w.prevStartMs).toBe(startMs - 73 * HOUR_MS);
+    expect(w.windowStartMs).toBe(floorHour(NOW) - 23 * HOUR_MS);
   });
 });
 
@@ -240,6 +253,15 @@ describe("efficiency", () => {
     const s = summarize(rows, rangeWindow("24h", NOW, rows), NODES, null);
     expect(s.coveredTokens).toBe(24 * 50_000);
     expect(s.whPer1kTokens).toBeCloseTo((24 * 150) / (24 * 50_000) * 1000, 9);
+  });
+
+  it("scales to per-million KPIs and stays null when unknown or unpriced", () => {
+    expect(whPerMillionTokens(3)).toBe(3000);
+    expect(whPerMillionTokens(null)).toBeNull();
+    expect(whPerMillionTokens(0)).toBeNull();
+    expect(dollarsPerMillionTokens(24, 2_000_000)).toBeCloseTo(12, 9);
+    expect(dollarsPerMillionTokens(null, 2_000_000)).toBeNull();
+    expect(dollarsPerMillionTokens(24, 0)).toBeNull();
   });
 
   it("is null when there is no token data", () => {

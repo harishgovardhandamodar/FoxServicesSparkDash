@@ -83,3 +83,11 @@
   color: var(--color-muted);
   font-size: 11px;
 }
+
+/* Activity marker dots (clickable when a handler is given) */
+.chart__marker {
+  cursor: pointer;
+}
+.chart__marker:hover {
+  stroke: var(--color-text-strong);
+}

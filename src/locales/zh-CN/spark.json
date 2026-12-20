@@ -636,5 +636,27 @@
       "title": "长上下文负载",
       "detail": "提示 token 是生成 token 的 {{ratio}} 倍（每请求 {{promptPerRequest}} 提示 vs {{outputPerRequest}} 输出）；{{cachedShare}} 的提示 token 来自缓存。"
     }
+  },
+  "quickTest": {
+    "title": "快速测试",
+    "help": "向此设备上正在服务的模型发送一条简短的聊天补全并查看回复。可在“模型”面板中加载模型；这里只发送一次有上限的请求。",
+    "port": "端口",
+    "model": "模型",
+    "modelPlaceholder": "端口上的第一个模型",
+    "maxTokens": "最大 token 数",
+    "notServingHint": "该端口目前没有模型在报告 — 可从“模型”面板加载一个，或输入模型 id 直接向接受请求的端点发送。",
+    "system": "系统提示（可选）",
+    "systemPlaceholder": "You are a helpful assistant",
+    "prompt": "提示词",
+    "promptPlaceholder": "输入提示词，或从下方选择示例",
+    "samples": "示例：",
+    "sampleHaiku": "写一首关于 DGX Spark 集群的俳句。",
+    "sampleExplain": "用两句话向初学者解释量化。",
+    "sampleJson": "只输出 JSON，包含 status 和 model 两个键。",
+    "run": "运行测试",
+    "running": "运行中…",
+    "meta": "{{ms}} 毫秒 · 输入 {{prompt}} token · 输出 {{completion}} token",
+    "failed": "快速测试失败：{{error}}",
+    "emptyReply": "（空回复）"
   }
 }

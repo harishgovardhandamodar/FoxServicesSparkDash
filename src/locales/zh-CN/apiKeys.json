@@ -3,6 +3,7 @@
   "subtitle": "通过主机端桥接服务只读查看 LiteLLM 虚拟密钥。",
   "refresh": "刷新",
   "refreshing": "正在刷新…",
+  "loading": "正在加载密钥…",
   "status": { "bridge": "桥接服务 {{state}}", "upstream": "LiteLLM {{state}}", "retrying": "{{seconds}} 秒后重试" },
   "errors": { "keys": "无法加载密钥：{{error}}", "key": "无法加载密钥：{{error}}" },
   "keys": { "title": "密钥（{{count}}）", "empty": "桥接服务未报告任何密钥。" },

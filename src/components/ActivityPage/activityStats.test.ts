@@ -3,7 +3,7 @@ import { setConfiguredTimeZone } from "../../shared/timeZone";
 import type { ActivityEvent } from "../../api/types";
 import {
   EMPTY_FILTER, NO_SPARK, categorize, countByCategory, countBySeverity, countBySpark, dayLabel, eventsPerDay,
-  exportText, filterEvents, formatClock, formatStamp, groupByDay, isFilterActive, localDayKey, mergeEvents,
+  exportCsv, exportText, filterEvents, formatClock, formatStamp, groupByDay, isFilterActive, localDayKey, mergeEvents,
   sparkOptions, summarize, typeLabel,
 } from "./activityStats";
 
@@ -34,6 +34,13 @@ describe("categorize / typeLabel", () => {
     expect(categorize("alert.notify.sent")).toBe("alerts");
     expect(categorize("alert.notify.failed")).toBe("alerts");
     expect(typeLabel("alert.notify.failed")).toBe("Notification failed");
+    // Audit-trail events land in Other with a plain label.
+    expect(categorize("api.mutation")).toBe("other");
+    expect(categorize("auth.login")).toBe("other");
+    expect(typeLabel("api.mutation")).toBe("Dashboard change");
+    expect(typeLabel("auth.login")).toBe("Signed in");
+    expect(typeLabel("auth.login.failed")).toBe("Sign-in rejected");
+    expect(typeLabel("auth.logout")).toBe("Signed out");
   });
   it("falls back to other for unknown types", () => {
     expect(categorize("weird.thing")).toBe("other");
@@ -166,6 +173,16 @@ describe("local days", () => {
     expect(formatClock(Date.UTC(2026, 9, 7, 4, 5), NY)).toBe("00:05");
     expect(formatStamp(NOW, TOKYO)).toBe("2026-10-08 00:00:00");
   });
+  it("follows the stored 12-hour preference", () => {
+    localStorage.setItem("foxdash-hour-cycle", "h12");
+    try {
+      expect(formatClock(NOW, NY)).toBe("11:00 AM");
+      expect(formatStamp(NOW, TOKYO)).toBe("2026-10-08 12:00:00 AM");
+    } finally {
+      localStorage.removeItem("foxdash-hour-cycle");
+    }
+    expect(formatClock(NOW, NY)).toBe("11:00");
+  });
   it("groups by local day in first-seen order", () => {
     const events = [
       ev({ id: 4, ts: NOW }),
@@ -256,5 +273,32 @@ describe("exportText", () => {
       "2026-10-07 10:00:00 [Success] Decode bench - done",
     ]);
     expect(exportText([], NY)).toBe("");
+  });
+});
+
+describe("exportCsv", () => {
+  it("writes a header, escapes cells and serializes data", () => {
+    const events = [
+      ev({
+        id: 7,
+        ts: NOW,
+        severity: "warn",
+        type: "gpu.throttle.thermal",
+        sparkId: "a",
+        sparkName: 'Alpha, "A"',
+        message: "hot,\nline two",
+        data: { temp: 90, note: 'a "quote"' },
+      }),
+      ev({ id: 8, ts: NOW - H, severity: "info", type: "spark.online", sparkId: null, sparkName: null, message: "back", data: undefined }),
+    ];
+    const csv = exportCsv(events, NY);
+    const lines = csv.split("\n");
+    expect(lines[0]).toBe("id,timestamp_utc,timestamp_local,severity,type,category,spark_id,spark_name,message,data_json");
+    // The embedded newline in the message keeps the cell on one quoted field spanning two lines.
+    expect(lines.slice(1, 3).join("\n")).toBe(
+      '7,2026-10-07T15:00:00.000Z,2026-10-07 11:00:00,warn,gpu.throttle.thermal,thermal,a,"Alpha, ""A""","hot,\nline two","{""temp"":90,""note"":""a \\""quote\\""""}"'
+    );
+    expect(lines.slice(3).join("\n")).toBe("8,2026-10-07T14:00:00.000Z,2026-10-07 10:00:00,info,spark.online,status,,,back,\n");
+    expect(exportCsv([], NY)).toBe("id,timestamp_utc,timestamp_local,severity,type,category,spark_id,spark_name,message,data_json\n");
   });
 });

@@ -7,6 +7,33 @@ function ensureDir(filePath) {
 }
 
 /**
+ * Recent state-write failures, newest last, for /api/diagnostics. Only the
+ * basename and a path-sanitized message are kept — never host paths. Capped
+ * so a failing writer polled every second cannot grow memory without bound.
+ */
+const MAX_WRITE_FAILURES = 50;
+const writeFailures = [];
+
+export function recordWriteFailure(filePath, err) {
+  const dir = path.dirname(filePath);
+  const raw = String(err?.message ?? err ?? "write failed");
+  const message = dir && dir !== "." ? raw.split(dir).join(".") : raw;
+  writeFailures.push({ name: path.basename(filePath), message, at: Date.now() });
+  if (writeFailures.length > MAX_WRITE_FAILURES) {
+    writeFailures.splice(0, writeFailures.length - MAX_WRITE_FAILURES);
+  }
+}
+
+/** Most recent write failures first (copies, safe to serialize). */
+export function recentWriteFailures(limit = 20) {
+  return writeFailures.slice(-Math.max(0, limit)).reverse().map((f) => ({ ...f }));
+}
+
+export function resetWriteFailures() {
+  writeFailures.length = 0;
+}
+
+/**
  * Atomic write that works even if an older root-owned 0600 file is in the way.
  *
  * Writes to a stable per-target, per-pid temp file (so a crashed write is
@@ -34,6 +61,7 @@ export function atomicWrite(filePath, contents, mode = 0o600) {
     fs.writeFileSync(tmp, contents, { mode });
   } catch (err) {
     cleanup();
+    recordWriteFailure(filePath, err);
     throw new Error(`Failed to write ${filePath}: ${err.message}`);
   }
   try {
@@ -57,6 +85,7 @@ export function atomicWrite(filePath, contents, mode = 0o600) {
       fs.renameSync(tmp, filePath);
     } catch (err2) {
       cleanup();
+      recordWriteFailure(filePath, err2);
       throw new Error(
         `Failed to write ${filePath}: ${err2.message}. ` +
           `If this is a root-owned file: sudo chown $(id -u):$(id -g) ${filePath}`
@@ -96,6 +125,7 @@ export async function atomicWriteAsync(filePath, contents, mode = 0o600, { shoul
     await fsp.writeFile(tmp, contents, { mode });
   } catch (err) {
     await cleanup();
+    recordWriteFailure(filePath, err);
     throw new Error(`Failed to write ${filePath}: ${err.message}`);
   }
   await fsp.chmod(tmp, mode).catch(() => {});
@@ -114,6 +144,7 @@ export async function atomicWriteAsync(filePath, contents, mode = 0o600, { shoul
       await fsp.rename(tmp, filePath);
     } catch (err2) {
       await cleanup();
+      recordWriteFailure(filePath, err2);
       throw new Error(
         `Failed to write ${filePath}: ${err2.message}. ` +
           `If this is a root-owned file: sudo chown $(id -u):$(id -g) ${filePath}`

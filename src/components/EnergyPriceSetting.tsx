@@ -32,6 +32,7 @@ export function EnergyPriceSetting({ settings, update }: { settings: Settings; u
   const message = energyPeriodsMessage(settings, t);
 
   return (
+    <>
     <SettingRow id="settings-section-energy" title={t("electricityPrice.title")} help={tou ? t("electricityPrice.touHelp") : t("electricityPrice.help")} htmlFor="settings-energy-price" stack>
       <div className="set-tariff">
         <div className="seg" role="radiogroup" aria-label={t("electricityPrice.mode")}>
@@ -125,5 +126,28 @@ export function EnergyPriceSetting({ settings, update }: { settings: Settings; u
         ) : null}
       </div>
     </SettingRow>
+    <SettingRow title={t("electricityPrice.budgetMonthly")} help={t("electricityPrice.budgetHelp")} htmlFor="settings-energy-budget">
+      <div className="set-price">
+        <input
+          id="settings-energy-budget"
+          type="number"
+          min={0}
+          step="1"
+          inputMode="numeric"
+          placeholder="500"
+          aria-label={t("electricityPrice.budgetMonthly")}
+          value={settings.energyBudgetMonthlyKwh ?? ""}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (raw === "") return update({ energyBudgetMonthlyKwh: null });
+            const val = parseFloat(raw);
+            if (!isNaN(val) && val >= 0) update({ energyBudgetMonthlyKwh: val });
+          }}
+          className="field-input field-input--price"
+        />
+        <span className="set-tariff__unit">{t("electricityPrice.budgetUnit")}</span>
+      </div>
+    </SettingRow>
+    </>
   );
 }

@@ -211,6 +211,65 @@ test("disabled handler returns an empty catalog without fetching on a fresh inst
   assert.equal(res.statusCode, 200);
 });
 
+test("manual POST refresh skips a fresh cache and reports whether refresh is enabled", async () => {
+  const dir = tmpDir();
+  const cachePath = path.join(dir, "model-prices.json");
+  let fetches = 0;
+  let clock = 7_000_000;
+  const handler = createModelPricesHandler({
+    enabled: true,
+    cachePath,
+    ttlMs: 24 * 60 * 60 * 1000,
+    retryMs: 60_000,
+    now: () => clock,
+    fetchJson: async () => {
+      fetches += 1;
+      return SAMPLE;
+    },
+    log: { warn: () => {} },
+  });
+  const first = fakeRes();
+  await handler({ method: "GET" }, first);
+  assert.equal(first.body.refreshEnabled, true);
+  assert.equal(fetches, 1);
+
+  // A fresh GET is cached; the manual POST still goes back to the source.
+  await handler({ method: "GET" }, fakeRes());
+  assert.equal(fetches, 1);
+  clock += 5000;
+  const forced = fakeRes();
+  await handler({ method: "POST" }, forced);
+  assert.equal(forced.statusCode, 200);
+  assert.equal(forced.body.fetchedAt, clock);
+  assert.equal(forced.body.stale, false);
+  assert.equal(forced.body.refreshEnabled, true);
+  assert.equal(fetches, 2);
+
+  // Disabled handlers expose that fact and refuse outbound refresh without fetching.
+  let disabledFetches = 0;
+  const disabled = createModelPricesHandler({
+    enabled: false,
+    cachePath: path.join(dir, "missing.json"),
+    ttlMs: 0,
+    now: () => clock,
+    fetchJson: async () => {
+      disabledFetches += 1;
+      return SAMPLE;
+    },
+    log: { warn: () => {} },
+  });
+  const disabledGet = fakeRes();
+  await disabled({ method: "GET" }, disabledGet);
+  assert.equal(disabledGet.statusCode, 200);
+  assert.equal(disabledGet.body.refreshEnabled, false);
+  const disabledPost = fakeRes();
+  await disabled({ method: "POST" }, disabledPost);
+  assert.equal(disabledPost.statusCode, 409);
+  assert.equal(disabledPost.body.refreshEnabled, false);
+  assert.match(disabledPost.body.error, /MODEL_PRICES_FETCH/);
+  assert.equal(disabledFetches, 0);
+});
+
 test("default fetch disables redirects and caps the body size", async () => {
   const dir = tmpDir();
   const cachePath = path.join(dir, "model-prices.json");

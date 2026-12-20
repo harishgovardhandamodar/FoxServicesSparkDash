@@ -45,3 +45,23 @@ describe("LineAreaChart overlays", () => {
     expect(tip.textContent).toContain("CPU: —");
   });
 });
+
+describe("LineAreaChart markers", () => {
+  it("draws marker dots for matching point keys and fires clicks", () => {
+    const onMarkerClick = vi.fn();
+    const { container } = render(
+      <LineAreaChart
+        points={points}
+        format={(v) => String(v)}
+        ariaLabel="power"
+        markers={[{ key: "1", label: "GPU is running hot", kind: "alert", eventId: 3 }]}
+        onMarkerClick={onMarkerClick}
+      />
+    );
+    const dots = container.querySelectorAll("circle.chart__marker");
+    expect(dots).toHaveLength(1);
+    expect(dots[0].querySelector("title")?.textContent).toBe("GPU is running hot");
+    act(() => dots[0].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(onMarkerClick).toHaveBeenCalledWith(expect.objectContaining({ eventId: 3 }));
+  });
+});

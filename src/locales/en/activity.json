@@ -45,7 +45,8 @@
   "range": {
     "h24": "24 h",
     "d7": "7 d",
-    "all": "All"
+    "all": "All",
+    "d30": "30 d"
   },
   "updated": {
     "connecting": "connecting",
@@ -102,7 +103,8 @@
   "action": {
     "resetFilters": "Reset filters",
     "copyText": "Copy as text",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "downloadCsv": "Download CSV"
   },
   "title": "Activity",
   "loading": "Loading…",
@@ -181,6 +183,10 @@
     "notifyFailed": "Notification failed",
     "shutdown": "Shutdown",
     "wake": "Wake",
+    "apiMutation": "Dashboard change",
+    "authLogin": "Signed in",
+    "authLoginFailed": "Sign-in rejected",
+    "authLogout": "Signed out",
     "benchDecode": "Decode bench",
     "benchPrefill": "Prefill bench",
     "benchQuality": "Quality bench",

@@ -17,14 +17,18 @@
     "storageManager": "Storage Manager",
     "fleet": "Fleet",
     "brandOverview": "Fox-Dash overview",
-    "openSearch": "Open command palette",
+    "openSearch": "Open command palette", "skipToContent": "Skip to main content",
     "showSidebar": "Show sidebar",
     "showSidebarTitle": "Show sidebar (Ctrl+B)",
     "apiKeys": "API Keys",
     "llmServers": "LLM Servers",
-    "training": "Training"
+    "training": "Training",
+    "diagnostics": "Diagnostics"
   },
   "sidebar": {
+    "hideSensitive": "Hide IPs & hosts",
+    "hideSensitiveTitle": "Mask IP addresses, hostnames and serials across the dashboard",
+    "privacyOn": "On",
     "sortable": "sortable",
     "dragStart": "Picked up draggable item {{id}}.",
     "dragOver": "Draggable item {{id}} was moved over droppable area {{over}}.",
@@ -47,7 +51,10 @@
     "livePoll": "Live · {{seconds}} s poll",
     "reconnecting": "Reconnecting…",
     "credit": "Fox-Dash",
-    "github": "Fox-Dash on GitHub"
+    "github": "Fox-Dash on GitHub",
+    "logOut": "Log out",
+    "readOnly": "Read-only",
+    "account": "Account"
   },
   "mobile": {
     "primary": "Primary",
@@ -87,13 +94,41 @@
       "blurb": "Benchmark vLLM servers running in Podman containers on a unit."
     }
   },
-  "palette": {
+        "demo": {
+    "banner": "Demo mode — synthetic data, no hardware or secrets. Actions still talk to the real server; use a throwaway host for screenshots.",
+    "exit": "Exit demo"
+  },
+"views": {
+    "customRange": "Custom date range",
+    "customStart": "Start",
+    "customEnd": "End",
+    "customApply": "Apply",
+    "copyLink": "Copy view link",
+    "copied": "Copied"
+  },
+"presets": {
+    "views": "Views",
+    "save": "Save view",
+    "namePlaceholder": "Preset name",
+    "delete": "Delete preset",
+    "cancel": "Cancel",
+    "issuesOnly": "Issues only",
+    "onlineOnly": "Online only",
+    "byModel30d": "By model (30d)",
+    "bySpark": "By Spark",
+    "errors": "Errors",
+    "errors24h": "Errors (24h)",
+    "last30d": "Last 30 days",
+    "last31d": "Last 31 days"
+  },
+"palette": {
     "dialogLabel": "Command palette",
     "placeholder": "Jump to a Spark, run an action, open settings…",
     "searchLabel": "Search commands",
     "escapeKey": "Esc",
     "listLabel": "Commands",
     "noMatch": "No match for “{{query}}”.",
+    "recent": "Recent",
     "move": "↑↓ to move",
     "open": "↵ to open",
     "close": "Esc to close"
@@ -120,7 +155,9 @@
     "white": "white",
     "light": "light",
     "dark": "dark",
-    "oled": "oled"
+    "oled": "oled",
+    "auto": "Auto",
+    "autoResolved": "Auto ({{theme}})"
   },
   "connection": {
     "ageSeconds": "{{seconds}}s",
@@ -147,6 +184,8 @@
     "goTo": "Go to",
     "actions": "Actions",
     "benchmarks": "Benchmarks",
+    "models": "Models",
+    "alerts": "Alerts",
     "page": "Page",
     "wallDisplay": "Wall display",
     "online": "online",
@@ -174,11 +213,28 @@
     "unknown": "unknown"
   },
   "app": {
+    "loadingRoute": "Loading page…",
     "settingsError": "Could not load settings: {{detail}}. Reload to retry.",
     "refreshError": "Could not refresh Sparks: {{detail}}. Previous data remains visible.",
     "reorderError": "Could not save the Spark order: {{detail}}. The previous order was restored.",
     "emptyTitle": "No Spark registered",
     "emptyDescription": "Add a DGX Spark or GPU host to start monitoring.",
     "addSpark": "Add Spark"
+  },
+  "freshness": {
+    "aria": "Telemetry freshness",
+    "live": "Live",
+    "stale": "Stale",
+    "reconnecting": "Reconnecting",
+    "error": "Telemetry error",
+    "age": "Updated {{age}} ago",
+    "lastData": "Last data {{age}} ago",
+    "poll": "Poll every {{seconds}}s",
+    "offline": "Offline",
+    "retryIn": "Next retry in {{seconds}}s"
+  },
+  "dataStatus": {
+    "stale": "Stale",
+    "partial": "Partial"
   }
 }

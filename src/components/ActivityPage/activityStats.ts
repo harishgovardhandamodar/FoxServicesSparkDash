@@ -1,5 +1,6 @@
 import type { ActivityEvent } from "../../api/types";
 import { configuredTimeZone } from "../../shared/timeZone";
+import { resolveHourCycle } from "../../shared/dateFormat";
 
 /** Pure logic for the Activity page: categories, labels, filtering, counts, day grouping, export. */
 
@@ -35,7 +36,7 @@ const HOUR_MS = 3_600_000;
 /** Spark filter value for events that belong to no Spark. */
 export const NO_SPARK = "__none__";
 
-export type RangeId = "24h" | "7d" | "all";
+export type RangeId = "24h" | "7d" | "30d" | "all";
 
 export interface ActivityFilter {
   /** Empty = every severity. */
@@ -91,6 +92,10 @@ const KNOWN_LABELS: Record<string, string> = {
   "alert.notify.failed": "Notification failed",
   "power.shutdown": "Shutdown",
   "power.wake": "Wake",
+  "api.mutation": "Dashboard change",
+  "auth.login": "Signed in",
+  "auth.login.failed": "Sign-in rejected",
+  "auth.logout": "Signed out",
 };
 
 const BENCH_NAME: Record<string, string> = { decode: "Decode bench", prefill: "Prefill bench", quality: "Quality bench" };
@@ -137,7 +142,7 @@ export function sparkKey(e: ActivityEvent): string {
 }
 
 function rangeCutoff(range: RangeId, now: number): number {
-  return range === "24h" ? now - DAY_MS : range === "7d" ? now - 7 * DAY_MS : -Infinity;
+  return range === "24h" ? now - DAY_MS : range === "7d" ? now - 7 * DAY_MS : range === "30d" ? now - 30 * DAY_MS : -Infinity;
 }
 
 type Dim = keyof ActivityFilter;
@@ -205,7 +210,7 @@ const dtfCache = new Map<string, Intl.DateTimeFormat>();
 function dtf(key: string, tz: string | undefined, opts: Intl.DateTimeFormatOptions, locale = "en-US"): Intl.DateTimeFormat {
   // No explicit zone: the Settings time zone, else the browser's.
   const zone = tz ?? configuredTimeZone() ?? undefined;
-  const k = `${key}|${zone ?? ""}|${locale}`;
+  const k = `${key}|${zone ?? ""}|${locale}|${opts.hourCycle ?? ""}`;
   let f = dtfCache.get(k);
   if (!f) {
     f = new Intl.DateTimeFormat(locale, { ...opts, timeZone: zone });
@@ -262,16 +267,18 @@ export function dayLabel(key: string, now: number = Date.now(), tz?: string, cop
   return formatDayKey(key, sameYear ? { weekday: "long", month: "short", day: "numeric" } : { weekday: "long", month: "short", day: "numeric", year: "numeric" }, locale);
 }
 
-/** "14:05" 24-hour local time. */
+/** "14:05" (or "2:05 PM" with a 12-hour preference) in `tz` / the Settings zone. */
 export function formatClock(ts: number, tz?: string): string {
-  return dtf("clock", tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ts));
+  return dtf("clock", tz, { hour: "2-digit", minute: "2-digit", hourCycle: resolveHourCycle() }).format(new Date(ts));
 }
 
-/** "2026-10-07 14:05:09" in `tz`. */
+/** "2026-10-07 14:05:09" in `tz` (12-hour preference appends AM/PM). */
 export function formatStamp(ts: number, tz?: string): string {
-  const parts = dtf("stamp", tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts));
+  const cycle = resolveHourCycle();
+  const parts = dtf("stamp", tz, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: cycle }).formatToParts(new Date(ts));
   const g = (t: string) => parts.find((p) => p.type === t)?.value ?? "00";
-  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}`;
+  const dayPeriod = cycle === "h12" ? parts.find((p) => p.type === "dayPeriod")?.value : undefined;
+  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}${dayPeriod ? ` ${dayPeriod}` : ""}`;
 }
 
 export interface DayGroup {
@@ -396,4 +403,45 @@ export function exportText(events: readonly ActivityEvent[], tz?: string): strin
       return `${formatStamp(e.ts, tz)} [${SEVERITY_LABEL[e.severity] ?? e.severity}] ${typeLabel(e.type)} - ${e.message}`.replace(/\s+/g, " ");
     })
     .join("\n");
+}
+
+const csvCell = (v: string | number): string => {
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** Spreadsheet export of the given events (UTC ISO timestamp plus formatted local stamp). */
+export function exportCsv(events: readonly ActivityEvent[], tz?: string): string {
+  const head = [
+    "id",
+    "timestamp_utc",
+    "timestamp_local",
+    "severity",
+    "type",
+    "category",
+    "spark_id",
+    "spark_name",
+    "message",
+    "data_json",
+  ];
+  const lines = [head.join(",")];
+  for (const e of events) {
+    lines.push(
+      [
+        e.id,
+        new Date(e.ts).toISOString(),
+        formatStamp(e.ts, tz),
+        e.severity,
+        e.type,
+        categorize(e.type),
+        e.sparkId ?? "",
+        e.sparkName ?? "",
+        e.message,
+        e.data === undefined ? "" : JSON.stringify(e.data),
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+  }
+  return lines.join("\n") + "\n";
 }

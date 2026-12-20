@@ -1,4 +1,5 @@
 import type { EnergyPricePeriod } from "../shared/energyTariff";
+import type { AlertThresholds } from "../shared/alertThresholds";
 
 /** Additive display metadata; its associated English field remains authoritative for compatibility. */
 export interface LocalizedMessage {
@@ -43,6 +44,8 @@ export interface SparkConfig {
    * `detectedMacAddress` from the enP7s7 interface.
    */
   macAddress?: string | null;
+  /** Per-unit alert threshold overrides; null/absent fields inherit global defaults. */
+  alertThresholds?: AlertThresholds | null;
   /** Last MAC read from enP7s7 while the Spark was online (read-only). */
   detectedMacAddress?: string | null;
   isLocal: boolean;
@@ -118,6 +121,8 @@ export interface SparkConfig {
   atticMonitoring?: boolean;
   /** When true, storage is only updated on manual refresh, not auto-polled. */
   storagePollDisabled?: boolean;
+  /** Maintenance window end (epoch ms) while alerting is suppressed; null/absent = not in maintenance. */
+  maintenanceUntil?: number | null;
 }
 
 export type SparkRole = "head" | "worker" | "standalone";
@@ -1410,6 +1415,10 @@ export interface SparkSnapshot {
   disabledDevices: string[];
   disabledInterfaces: string[];
   storagePollDisabled?: boolean;
+  /** Maintenance window end (epoch ms) while alerting is suppressed; null/absent = not in maintenance. */
+  maintenanceUntil?: number | null;
+  /** Per-unit alert threshold overrides in effect for this unit. */
+  alertThresholds?: AlertThresholds | null;
   /** Cluster role (head / worker / standalone) */
   role?: SparkRole;
   /** Distributed LLM worker — LLM card inactive / not shown (role === worker) */
@@ -1513,6 +1522,8 @@ export interface AlertsResponse {
   active: AlertInstance[];
   pending: AlertInstance[];
   recent: AlertEvent[];
+  /** Global snooze deadline (epoch ms) while alert evaluation is paused, else null/absent. */
+  snoozedUntil?: number | null;
 }
 
 /** A rule as GET /api/alerts/config describes it: where it comes from, on/off and `for`. */
@@ -1520,7 +1531,7 @@ export interface AlertRule {
   id: string;
   name: string;
   description: string;
-  source: "health" | "strip";
+  source: "health" | "strip" | "fleet";
   defaults: { enabled: boolean; forSec: number };
   /** Only the values the user changed. */
   overrides: { enabled?: boolean; forSec?: number };
@@ -1722,6 +1733,14 @@ export interface Settings {
   timeZone?: string;
   /** Electricity price per kWh for cost estimates on the energy page; null = not set. */
   energyPricePerKwh: number | null;
+  /** Monthly energy budget target in kWh; null = off. */
+  energyBudgetMonthlyKwh?: number | null;
+  /** Daily token buckets retained (7-90); absent on older servers. */
+  tokenRetentionDays?: number;
+  /** Hourly token buckets retained (24-240). */
+  tokenRetentionHours?: number;
+  /** Activity events retained (100-10000). */
+  eventsRetentionCount?: number;
   /** Currency symbol shown with cost estimates. */
   energyCurrency: string;
   /** "tou": the hours in energyPricePeriods have their own price; other hours cost energyPricePerKwh. */

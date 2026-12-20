@@ -649,6 +649,11 @@
   background: #000000;
   color: #e9ecf0;
 }
+.sw--auto {
+  background: linear-gradient(90deg, #eaedf1 50%, #12151a 50%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
 .sw.is-on {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-accent-soft);
@@ -1837,6 +1842,21 @@
 }
 .set-token__state.is-set i {
   background: var(--color-success);
+}
+.set-backup-preview {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-elevated);
+  font-size: 12.5px;
+  color: var(--color-muted-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.set-backup-preview p {
+  margin: 0;
 }
 
 /* Fleet-wide GPU clock cap (Settings). */

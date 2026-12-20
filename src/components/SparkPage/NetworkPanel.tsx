@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import type { NetworkMetrics } from "../../api/types";
 import { updateDisabledInterfaces } from "../../api/client";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { Panel } from "../ui/Panel";
 import { NetworkIcon, GearIcon } from "../ui/icons";
 import { TrendLine } from "../ui/TrendLine";
@@ -42,6 +43,7 @@ export function NetworkPanel({
   className,
 }: NetworkPanelProps) {
   const { t } = useTranslation("hardware");
+  const hideSensitive = usePrivacyMode();
   const [showSettings, setShowSettings] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -166,7 +168,7 @@ export function NetworkPanel({
                 const isPrimary = iface.name === primary;
                 return (
                   <div key={iface.name} className={`sp-list-row ${isPrimary ? "is-primary" : ""}`}>
-                    <span className="mono sp-clip">{iface.ip || iface.name}</span>
+                    <span className="mono sp-clip">{iface.ip ? maskValue(iface.ip, hideSensitive) : iface.name}</span>
                     <span className="mono sp-nowrap">
                       <span className="text-accent">↑</span> {formatBytesPerSec(iface.txSpeed)}
                       <span className="sp-sep">·</span>

@@ -35,10 +35,43 @@ export function fuzzyScore(query: string, text: string): number {
   return score;
 }
 
-export function filterCommands(commands: PaletteCommand[], query: string): PaletteCommand[] {
-  if (!query.trim()) return commands;
+const RECENT_KEY = "foxdash.palette.recent";
+const RECENT_LIMIT = 5;
+
+/** Recently run command ids, most recent first (this browser only). */
+export function readRecentIds(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string").slice(0, RECENT_LIMIT) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentId(id: string): string[] {
+  const next = [id, ...readRecentIds().filter((x) => x !== id)].slice(0, RECENT_LIMIT);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    /* private mode: recents just don't persist */
+  }
+  return next;
+}
+
+export function filterCommands(commands: PaletteCommand[], query: string, recentIds: readonly string[] = []): PaletteCommand[] {
+  if (!query.trim()) {
+    if (recentIds.length === 0) return commands;
+    const rank = new Map(recentIds.map((id, i) => [id, i]));
+    const recent = commands.filter((c) => rank.has(c.id)).sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+    const rest = commands.filter((c) => !rank.has(c.id));
+    return [...recent, ...rest];
+  }
   return commands
-    .map((c) => ({ c, s: Math.max(fuzzyScore(query, c.label), fuzzyScore(query, `${c.group} ${c.keywords ?? ""}`) - 40) }))
+    .map((c) => ({
+      c,
+      s: Math.max(fuzzyScore(query, c.label), fuzzyScore(query, `${c.group} ${c.keywords ?? ""}`) - 40) + (recentIds.includes(c.id) ? 15 : 0),
+    }))
     .filter((x) => Number.isFinite(x.s))
     .sort((a, b) => b.s - a.s)
     .map((x) => x.c);
@@ -58,13 +91,14 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
   const { t } = useTranslation("shell");
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState(0);
+  const [recentIds, setRecentIds] = useState<string[]>(() => readRecentIds());
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const trapRef = useFocusTrap(open);
   useInertBackground(open);
 
-  const results = useMemo(() => filterCommands(commands, query), [commands, query]);
+  const results = useMemo(() => filterCommands(commands, query, recentIds), [commands, query, recentIds]);
   // A locale change can shrink the results without changing the typed query.
   const selectedIndex = Math.max(0, Math.min(sel, results.length - 1));
 
@@ -85,6 +119,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
 
   const run = (cmd: PaletteCommand | undefined) => {
     if (!cmd) return;
+    setRecentIds(recordRecentId(cmd.id));
     onClose();
     cmd.run();
   };
@@ -140,8 +175,9 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
             <div className="palette__empty">{t("palette.noMatch", { query })}</div>
           ) : (
             results.map((cmd, i) => {
-              const header = cmd.group !== lastGroup ? cmd.group : null;
-              lastGroup = cmd.group;
+              const group = !query.trim() && recentIds.includes(cmd.id) ? t("palette.recent") : cmd.group;
+              const header = group !== lastGroup ? group : null;
+              lastGroup = group;
               return (
                 <div key={cmd.id} role="presentation">
                   {header ? <div className="palette__group" role="presentation">{header}</div> : null}

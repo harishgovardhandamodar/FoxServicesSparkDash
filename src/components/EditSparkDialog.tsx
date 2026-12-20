@@ -25,6 +25,7 @@ import { GpuPowerSection } from "./GpuPowerSection";
 import { XIcon } from "./ui/icons";
 import { MacAgentFields } from "./MacAgentFields";
 import { NasOptionsFields } from "./NasOptionsFields";
+import { AlertThresholdFields } from "./AlertThresholdFields";
 import { hasNasOptionErrors } from "../shared/nasDefaults";
 import "../styles/dialogs.css";
 
@@ -299,6 +300,7 @@ export function EditSparkDialog({
         comfyMonitoring: Boolean(config.comfyMonitoring),
         agent: config.kind === "mac" ? config.agent ?? null : null,
         nas: config.kind === "nas" ? config.nas ?? null : null,
+        alertThresholds: config.alertThresholds ?? null,
         comfyPort: (() => {
           const n = Number(config.comfyPort);
           return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 8188;
@@ -819,6 +821,10 @@ export function EditSparkDialog({
               {sparkId && config.kind === "host" && config.platform !== "windows" && config.platform !== "darwin" && (
                 <GpuPowerSection sparkId={sparkId} />
               )}
+              <AlertThresholdFields
+                thresholds={config.alertThresholds ?? null}
+                onChange={(next) => update({ alertThresholds: next })}
+              />
             </div>
           )}
 

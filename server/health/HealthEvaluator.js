@@ -1,4 +1,5 @@
 import { healthI18n } from "../i18n/messages.js";
+import { effectiveAlertThresholds } from "../../src/shared/alertThresholds.js";
 
 /**
  * Fleet health findings: small, explainable rules over metrics foxDash
@@ -150,6 +151,7 @@ export class HealthEvaluator {
       const mem = metrics?.unifiedMemory ?? null;
       const net = metrics?.network ?? null;
       const llm = Array.isArray(metrics?.llm) ? metrics.llm : [];
+      this._eff = effectiveAlertThresholds(metrics?.alertThresholds ?? null, this._thresholds());
       this._trackLlmProgress(llm, domain, metrics?.headLlmProgressAt);
       this._thermal(gpu, out);
       this._lowPower(gpu, domain, out);
@@ -170,8 +172,7 @@ export class HealthEvaluator {
 
   _thermal(gpu, out) {
     const t = num(gpu?.temperature);
-    let { warnC, criticalC } = this._thresholds() ?? {};
-    if (num(warnC) == null || num(criticalC) == null || warnC >= criticalC) ({ warnC, criticalC } = DEFAULT_TEMP_THRESHOLDS);
+    const { warnC, criticalC } = this._eff ?? effectiveAlertThresholds(null, this._thresholds());
     if (t == null || t < warnC) return;
     const critical = t >= criticalC;
     out.push({
@@ -255,8 +256,9 @@ export class HealthEvaluator {
     const avail = num(mem?.available);
     const total = num(mem?.total);
     if (avail == null || total == null || total <= 0) return;
-    if (avail >= MEM_AVAIL_WARN_MB) return;
-    const critical = avail < MEM_AVAIL_CRITICAL_MB;
+    const { memoryWarnMb, memoryCriticalMb } = this._eff ?? effectiveAlertThresholds(null, this._thresholds());
+    if (avail >= memoryWarnMb) return;
+    const critical = avail < memoryCriticalMb;
     out.push({
       id: "memory",
       severity: critical ? "critical" : "warn",
@@ -322,11 +324,12 @@ export class HealthEvaluator {
 
   _link(net, out) {
     const mbps = num(net?.linkSpeedMbps);
-    if (mbps == null || mbps <= 0 || mbps >= LINK_MIN_MBPS) return;
+    const linkMinMbps = this._eff?.linkMinMbps ?? LINK_MIN_MBPS;
+    if (mbps == null || mbps <= 0 || mbps >= linkMinMbps) return;
     out.push({
       id: "link-speed",
       severity: "warn",
-      title: "Network link is slower than 1 Gb/s",
+      title: `Network link is slower than ${linkMinMbps / 1000} Gb/s`,
       detail: `${net?.primaryInterface ?? "The primary interface"} negotiated ${mbps} Mb/s.`,
       hint: "Check the cable and the switch port. A cluster running over a degraded link slows every tensor-parallel step.",
     });

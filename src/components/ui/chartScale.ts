@@ -23,3 +23,33 @@ export function labelIndexes(count: number, widthPx: number, minPx = 56): number
   for (let i = count - 1; i >= 0; i -= every) out.unshift(i);
   return out;
 }
+
+/** Activity overlay markers: benchmark finishes, alerts, maintenance, deploys. */
+export type ChartMarkerKind = "bench" | "alert" | "maintenance" | "deploy";
+
+export interface ChartMarker {
+  /** Bucket/point key this marker attaches to. */
+  key: string;
+  /** Tooltip text (the event message). */
+  label: string;
+  kind: ChartMarkerKind;
+  eventId?: number;
+}
+
+export const MARKER_COLORS: Record<ChartMarkerKind, string> = {
+  bench: "var(--color-accent)",
+  alert: "var(--color-danger)",
+  maintenance: "var(--color-warning)",
+  deploy: "var(--color-info)",
+};
+
+/** Group markers by bucket key, preserving order, capped per bucket for rendering. */
+export function groupMarkersByKey(markers: readonly ChartMarker[] | undefined): Map<string, ChartMarker[]> {
+  const map = new Map<string, ChartMarker[]>();
+  for (const m of markers ?? []) {
+    const list = map.get(m.key) ?? [];
+    if (list.length < 3) list.push(m);
+    map.set(m.key, list);
+  }
+  return map;
+}

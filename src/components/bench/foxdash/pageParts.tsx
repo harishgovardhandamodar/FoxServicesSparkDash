@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import "../../../styles/benchpages.css";
 import type { HistoryRow } from "./historyRows";
 import { useTranslation } from "react-i18next";
+import { resolveHourCycle } from "../../../shared/dateFormat";
 
 /** Two-column page body: run configuration on the left, progress / results / history on the right. */
 export function PageLayout({
@@ -72,6 +73,7 @@ function formatWhen(ts: number): string {
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hourCycle: resolveHourCycle(),
   });
 }
 

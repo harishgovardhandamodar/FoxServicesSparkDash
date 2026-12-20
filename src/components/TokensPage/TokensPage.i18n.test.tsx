@@ -6,9 +6,10 @@ import { makeSpark } from "../../testing/fixtures";
 import { flush, render } from "../../testing/render";
 import { bucketKeys } from "./tokenStats";
 import { TokensPage } from "./TokensPage";
+import { resetTokenUsageForTests } from "../../api/sharedQueries";
 
 const { fetchHistory, fetchTotals, fetchRequests } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn(), fetchRequests: vi.fn() }));
-vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn() }));
+vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn(), fetchTokenChart: vi.fn(async () => { throw new Error("no chart endpoint in test"); }) }));
 vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: fetchTotals, fetchLlmRequests: fetchRequests }));
 
 const row = (t: string): TokenHistoryRow => ({
@@ -19,6 +20,9 @@ const button = (container: HTMLElement, text: string) => [...container.querySele
 const geometry = (container: HTMLElement) => [...container.querySelectorAll(".chart svg rect")].map((n) => ["x", "y", "width", "height"].map((a) => n.getAttribute(a)));
 
 beforeEach(async () => {
+  window.history.replaceState(null, "", window.location.pathname);
+  localStorage.removeItem("foxdash.range.tokens");
+  resetTokenUsageForTests();
   const now = Date.now();
   const history: TokenHistory = {
     generatedAt: now, retention: { days: 35, hours: 72 }, firstDay: null, firstHour: null,
@@ -107,6 +111,19 @@ it("shows a localized retryable error when loading rejects with a non-Error valu
   await act(() => setLocale("zh-CN"));
   expect(container.querySelector('[role="alert"]')?.textContent).toContain("无法加载 Token 历史");
   expect(fetchHistory).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the last loaded data visible behind a stale banner when a refresh fails", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  fetchHistory.mockRejectedValueOnce(new Error("backend down"));
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await flush();
+
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain("Showing the last loaded data. Refresh failed: backend down");
+  expect(container.textContent).toContain("raw/model:Q4");
 });
 
 it("includes OpenCode usage by default and can exclude it from history and lifetime totals", async () => {
@@ -212,4 +229,77 @@ it("includes OpenCode usage by default and can exclude it from history and lifet
   await act(() => setLocale("zh-CN"));
   expect(container.textContent).toContain("包含 OpenCode");
   localStorage.clear();
+});
+
+it("filters models and endpoints by search and drills into a chart bucket", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  const search = container.querySelector<HTMLInputElement>('input[aria-label="Search models and endpoints"]')!;
+  const type = (v: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, v);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  type("nomatchxyz");
+  await flush();
+  expect(container.textContent).toContain("No models or endpoints match the current filters.");
+  expect(container.textContent).toContain("Matching \u201cnomatchxyz\u201d");
+
+  type("raw/model");
+  await flush();
+  expect(container.textContent).toContain("raw/model:Q4");
+
+  // Drill into the (only) chart bucket, then toggle it back off.
+  const slot = container.querySelector<SVGRectElement>('rect[tabindex="0"]')!;
+  act(() => slot.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await flush();
+  expect(container.textContent).toMatch(/Showing .+ only/);
+  expect(container.textContent).toContain("raw/model:Q4");
+  act(() => slot.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await flush();
+  expect(container.textContent).not.toMatch(/Showing .+ only/);
+
+  const clear = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Clear filters")!;
+  act(() => clear.click());
+  await flush();
+  expect(container.textContent).not.toContain("Matching");
+});
+
+it("initializes range and grouping from the URL and keeps them synced", async () => {
+  window.history.replaceState(null, "", "/tokens?range=30d&group=spark");
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("30 d");
+  const groupPressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Chart grouping"] button, div[role="group"][aria-label="Group chart by"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(groupPressed?.textContent).toBe("Spark");
+  // Changing the range rewrites the shareable URL.
+  act(() => [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.textContent?.trim() === "Last 24 h")!.click());
+  await flush();
+  expect(window.location.search).toContain("range=24h");
+  expect(window.location.search).toContain("group=spark");
+});
+
+it("restores view state on Back/Forward (popstate)", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  window.history.replaceState(null, "", "/tokens?range=14d");
+  act(() => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("14 d");
+});
+
+it("honors a custom date range from the URL", async () => {
+  window.history.replaceState(null, "", "/tokens?range=custom&customStart=2026-01-01&customEnd=2026-01-03");
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("Custom");
+  const start = container.querySelector<HTMLInputElement>('input[aria-label="Start"]')!;
+  expect(start.value).toBe("2026-01-01");
 });

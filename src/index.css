@@ -16,15 +16,15 @@
   --color-text-strong: #000000;
   --color-muted: #5a6370;
   --color-muted-strong: #3b424d;
-  --color-faint: #8b93a0;
+  --color-faint: #5c616a;
   --color-accent: #e8a21c;
   --color-accent-hover: #d4920e;
   --color-accent-soft: rgba(232, 162, 28, 0.16);
-  --color-accent-text: #8c5a00;
+  --color-accent-text: #865600;
   --color-on-accent: #1c1404; /* text on accent/warning fills: amber needs dark text */
-  --color-danger: #cf3038;
-  --color-warning: #c85a10;
-  --color-success: #12915f;
+  --color-danger: #b62a31;
+  --color-warning: #a0480d;
+  --color-success: #0e6e48;
   --color-info: #2a6fdb;
   --color-violet: #7a4fd8;
   --color-grid: rgba(15, 23, 42, 0.07);
@@ -74,7 +74,7 @@
   --color-text-strong: #ffffff;
   --color-muted: #8a919c;
   --color-muted-strong: #b3b9c2;
-  --color-faint: #5b626d;
+  --color-faint: #7c818a;
   --color-accent: #f0b03a;
   --color-accent-hover: #f6c05a;
   --color-accent-soft: rgba(240, 176, 58, 0.14);
@@ -130,15 +130,15 @@
   --color-text-strong: #000000;
   --color-muted: #5c6470;
   --color-muted-strong: #3c424c;
-  --color-faint: #8e95a1;
+  --color-faint: #696e77;
   --color-accent: #e8a21c;
   --color-accent-hover: #d4920e;
   --color-accent-soft: rgba(232, 162, 28, 0.15);
   --color-accent-text: #8c5a00;
   --color-on-accent: #1c1404;
   --color-danger: #cf3038;
-  --color-warning: #c85a10;
-  --color-success: #12915f;
+  --color-warning: #b4510e;
+  --color-success: #0f7d52;
   --color-info: #2a6fdb;
   --color-violet: #7a4fd8;
   --color-grid: rgba(15, 23, 42, 0.05);
@@ -186,7 +186,7 @@
   --color-text-strong: #ffffff;
   --color-muted: #858c97;
   --color-muted-strong: #b3b9c2;
-  --color-faint: #555b65;
+  --color-faint: #777c84;
   --color-accent: #f0b03a;
   --color-accent-hover: #f6c05a;
   --color-accent-soft: rgba(240, 176, 58, 0.14);
@@ -396,6 +396,67 @@ input:disabled {
 }
 
 
+
+.freshness {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0 0 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 11px;
+  width: fit-content;
+  max-width: 100%;
+}
+.freshness__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-success);
+  flex: 0 0 auto;
+}
+.freshness__state {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.freshness--stale {
+  border-color: color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+}
+.freshness--stale .freshness__dot { background: var(--color-warning); }
+.freshness--reconnecting .freshness__dot { background: var(--color-warning); }
+.freshness--error {
+  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
+}
+.freshness--error .freshness__dot { background: var(--color-danger); }
+.freshness--offline {
+  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
+}
+.freshness--offline .freshness__dot { background: var(--color-danger); }
+.freshness__poll {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  color: var(--color-warning);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.data-status--partial {
+  border-style: dashed;
+}
 
 .connection-banner {
   display: flex;
@@ -880,4 +941,51 @@ html {
   .overview-card.is-link:active {
     transform: none;
   }
+}
+
+/* Touch targets: coarse pointers get taller controls (mouse density unchanged). */
+@media (pointer: coarse) {
+  .seg button {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+  .btn {
+    min-height: 40px;
+  }
+  .btn--sm {
+    min-height: 36px;
+  }
+  .rail-item {
+    min-height: 40px;
+  }
+  .palette__item {
+    min-height: 44px;
+  }
+  .tk-table th button {
+    min-height: 36px;
+  }
+}
+
+/* Skip link: hidden until keyboard focus, then jumps past the rail to <main>. */
+.skip-link {
+  position: fixed;
+  top: -48px;
+  left: 12px;
+  z-index: 200;
+  padding: 8px 14px;
+  border-radius: 0 0 10px 10px;
+  background: var(--color-accent);
+  color: #1a1206;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus-visible {
+  top: 0;
+  outline: 2px solid var(--color-text-strong);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
 }

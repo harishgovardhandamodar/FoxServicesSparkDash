@@ -141,6 +141,16 @@ export function MoonStarIcon({ className = "" }: { className?: string }) {
   );
 }
 
+/** Half-filled circle — the Auto theme that follows the system or schedule. */
+export function AutoThemeIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg {...baseProps(className)}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function EditIcon({ className = "" }: { className?: string }) {
   return (
     <svg {...baseProps(className)}>

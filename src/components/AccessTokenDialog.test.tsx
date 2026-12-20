@@ -2,17 +2,38 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessTokenPrompt } from "./AccessTokenDialog";
 import { fetchSparks } from "../api/client";
-import { getToken, requestTokenPrompt } from "../api/authToken";
+import { getToken, hasSession, logoutSession, requestTokenPrompt } from "../api/authToken";
 import { flush, render } from "../testing/render";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-/** Server stub: every API call needs `accepted`; /api/auth/status answers for any token. */
-function stubServer(accepted: string) {
+/**
+ * Server stub: every API call needs `accepted` (bearer) or an established mock
+ * cookie session; /api/auth/status answers for any token and /api/auth/login
+ * exchanges the accepted token for that session.
+ */
+function stubServer(accepted: string, opts: { loginStatus?: number } = {}) {
+  let loggedIn = false;
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/auth/logout") {
+      loggedIn = false;
+      return json({ ok: true });
+    }
+    if (url === "/api/auth/login") {
+      if (opts.loginStatus === 429) return json({ error: "Too many failed authentication attempts" }, 429);
+      let token = "";
+      try {
+        token = String((JSON.parse(String(init?.body ?? "{}")) as { token?: string }).token ?? "");
+      } catch {
+        token = "";
+      }
+      if (token !== accepted) return json({ error: "Authentication required" }, 401);
+      loggedIn = true;
+      return json({ tokenRequired: true, authenticated: true, session: true });
+    }
     const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? "";
-    const ok = auth === `Bearer ${accepted}`;
+    const ok = auth === `Bearer ${accepted}` || loggedIn;
     if (url === "/api/auth/status") return json({ tokenRequired: true, authenticated: ok });
     return ok ? json({ sparks: [] }) : json({ error: "Authentication required" }, 401);
   });
@@ -46,13 +67,14 @@ describe("AccessTokenPrompt", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await logoutSession();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     localStorage.removeItem("foxdashToken");
   });
 
-  it("opens on a 401 and saving stores the token the server accepts", async () => {
+  it("opens on a 401 and exchanges the accepted token for a cookie session", async () => {
     const fetchMock = stubServer("s3cret");
     render(<AccessTokenPrompt />);
     expect(dialog()).toBeNull();
@@ -68,14 +90,22 @@ describe("AccessTokenPrompt", () => {
     act(() => button("Save").click());
     await settle();
 
-    expect(fetchMock).toHaveBeenLastCalledWith("/api/auth/status", {
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/status", {
       headers: { Authorization: "Bearer s3cret" },
     });
-    expect(getToken()).toBe("s3cret");
+    expect(fetchMock).toHaveBeenCalledWith("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "s3cret" }),
+    });
+    // The token is exchanged for the HttpOnly cookie, not kept in localStorage.
+    expect(getToken()).toBe("");
+    expect(localStorage.getItem("foxdashToken")).toBeNull();
+    expect(hasSession()).toBe(true);
     act(() => vi.advanceTimersByTime(300));
     expect(dialog()).toBeNull();
 
-    // The next request carries the saved token and succeeds.
+    // The next request rides the cookie session and succeeds.
     await expect(fetchSparks()).resolves.toEqual({ sparks: [] });
   });
 
@@ -91,6 +121,22 @@ describe("AccessTokenPrompt", () => {
 
     expect(dialog()!.querySelector('[role="alert"]')?.textContent).toMatch(/rejected this token/);
     expect(getToken()).toBe("");
+    expect(hasSession()).toBe(false);
+  });
+
+  it("reports rate limiting after too many failed attempts", async () => {
+    stubServer("s3cret", { loginStatus: 429 });
+    render(<AccessTokenPrompt />);
+    await expect(fetchSparks()).rejects.toThrow();
+    await settle();
+
+    typeInto(dialog()!.querySelector<HTMLInputElement>("input")!, "s3cret");
+    act(() => button("Save").click());
+    await settle();
+
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toMatch(/Too many failed attempts/);
+    expect(dialog()).not.toBeNull();
+    expect(hasSession()).toBe(false);
   });
 
   it("says the saved token was rejected when it reopens with one stored", async () => {

@@ -145,7 +145,7 @@ A **NAS** (Synology DSM, UGOS Pro, or any Linux box without a GPU) can be added 
 - Fixes: "Frontend not built" after a Docker upgrade, the SSH tunnel for benchmarks, model launchers inheriting `PORT=5555`, and a token-protected remote bind showing a blank page. Everything since 2.0.0 is in the [CHANGELOG](./CHANGELOG.md).
 
 ### Version 2.0.0 — a new foxDash
-- **New shell**: sidebar, command palette (Ctrl/⌘ K), four themes (White, Light, Dark, OLED), smooth page transitions and real links everywhere (right-click, new tab).
+- **New shell**: sidebar, command palette (Ctrl/⌘ K — pages, units by name/IP/model, served models, firing alerts, benchmarks and actions, with recently used commands first), themes (White, Light, Dark, OLED, Auto), smooth page transitions and real links everywhere (right-click, new tab).
 - **Rebuilt Overview**: per-Spark cards with the model row, head/worker relations, a Model/System memory bar, and a launcher to load a model from the card.
 - **Benchmarks section**: Decode, Prefill, Quality and the new **Tool Eval Bench** (trials, side-by-side compare, one-click upgrade).
 - **Showcase** is now an in-app page with much smoother streaming; **Token totals**, **Fleet energy** and **Activity** get their own pages.
@@ -187,7 +187,7 @@ Full history: [CHANGELOG.md](./CHANGELOG.md)
 | **Spark roles** | **Head** / **Worker** / **Standalone** — worker label + head link; standalone can disable LLM monitoring; optional hide workers from Overview and tabs |
 | **Unified memory** | GB10 128 GB LPDDR5X pool (~273 GB/s), GPU/CPU split, bandwidth via `nvidia-smi dmon`. Non-Spark hosts show discrete **VRAM** (nvidia-smi) and system **RAM** separately |
 | **Health findings** | Small explainable rules over metrics already collected: GPU running hot (85 / 90 °C), GPU stuck in a low-power state, unified memory low (under 3 GB warns, under 1.5 GB critical), NVIDIA **Xid** errors and kernel **OOM kills**, several models loaded while memory is busy, a link slower than 1 Gb/s, and RoCE link / loss / receiver pressure. Shown as chips on the cards and in full on the unit page; changes are logged to **Activity** |
-| **Fleet pages** | **Token totals** (per model, hourly / daily history), **Fleet energy** (rolling 24 h / 31 d plus a permanent monthly archive, optional cost), and **Activity** (event log with filters). Each page can be cleared or reset from its **Clear / Reset…** menu |
+| **Fleet pages** | **Token totals** (per model, hourly / daily history; searchable by model/endpoint, click a model or a chart bucket to drill in, imported Fox-services/OpenCode series are tagged **External**), **Fleet energy** (rolling 24 h / 31 d plus a permanent monthly archive, optional cost, unified Wh and $ per 1M generated tokens with coverage caveats), and **Activity** (event log with filters; benchmark finishes, health alerts, maintenance windows and Hermes updates also appear as clickable markers on the token/energy charts, jumping to the matching Activity search). The Overview opens with a dismissible **Since your last visit** digest (new/resolved alerts, units that came online/offline, today's token and rolling-24h energy deltas) compared against a baseline kept only in this browser, and its **Weekly report** button builds a copyable/downloadable/printable Markdown summary (availability, firing alerts, 7-day tokens + cost at the Cost-compare model, energy, recent benchmark finishes). Each page can be cleared or reset from its **Clear / Reset…** menu, and each filterable page (Overview search, Token totals, Cost compare, Fleet energy, Activity) has a **Views** bar with built-in presets plus your own saved filter combinations. Ranges, filters, grouping and the Cost-compare model selection also live in the URL (`?range=30d&group=model`, `?models=…`, `?sev=error&range=24h` on Activity, …) so Back/Forward works and **Copy view link** shares the exact view; ranges are aligned (24 h / 7 d / 14 d / 30 d) across Token totals, Cost compare, Fleet energy and Temps, and Token totals/Cost/Fleet energy/Temps also offer a **Custom** start–end date range (whole UTC days for tokens, hour-bounded windows for energy/temps) within retained history. Every mutation through the API (settings saves, unit edits/deletes, resets/clears, imports, restarts, data-source sync/clear) is also written to Activity as a `Dashboard change` event with method, path, outcome status and credential role — including refused (401/403) attempts; sign-ins/outs are logged too. Bodies, query strings and tokens are never recorded |
 | **RoCE / RDMA** | Per-port link state and rate, traffic, drops, PFC and QoS (trust mode, DSCP), and RDMA counters, read from sysfs / ethtool / `mlnx_qos` on the Spark (see [RoCE / RDMA monitoring](#roce--rdma-monitoring)) |
 | **Windows PCs** | A Windows PC with an NVIDIA GPU is a first-class unit over the built-in OpenSSH server; an AMD-iGPU Windows host (Strix Halo) works too — its GPU usage comes from Windows' GPU engine counters (see [Windows PCs](#windows-pcs)) |
 | **NAS units** | A GPU-less Linux NAS (Synology DSM, UGOS Pro, generic) monitored read-only over SSH: CPU, memory, volumes, network, per-drive SMART health and temperature, RAID arrays and rebuilds, SSD cache and a NUT UPS, with health alerts (see [NAS units](#nas-units)) |
@@ -444,7 +444,7 @@ foxDash is a **PWA**: from a supported browser it installs to the home screen an
 ### Requirements
 
 - **HTTPS** is mandatory for install (or `localhost` for local testing). Use [Tailscale Serve](#tailscale-serve-https) or an authenticated TLS reverse proxy — a plain `http://<lan-ip>:5555` page cannot be installed.
-- The manifest and icons are static files served by the same Express server (`dist/` after `npm run build`); no extra configuration.
+- The manifest and icons are static files served by the same Express server (`dist/` after `npm run build`); no extra configuration. The manifest declares home-screen **shortcuts** (Token totals, Activity, Kiosk), wide/narrow **screenshots**, and a `standalone → minimal-ui → browser` display fallback. The `theme-color` meta follows the active theme (including Auto), so the browser/install chrome matches the dashboard.
 
 ### Installing
 
@@ -459,6 +459,8 @@ After installing, the icon sits on the home screen and the dashboard opens fulls
 ### Updating the installed app
 
 Service worker caching: hashed `assets/*` are cache-first (immutable), `index.html` and `/` are network-first with a cache fallback. After deploying a new build, the installed app picks it up on the next open; no manual cache clearing is needed. If you ever need to force it, bump the `CACHE` version in `public/sw.js`.
+
+Beyond the shell, the dashboard is offline read-only: the last valid fleet snapshot (sparks + firing alerts) is persisted in this browser and shown on reopen while the server is unreachable, with the freshness strip reporting its age; visited analytics (token history/totals, fleet-energy history/monthly, unit history) are cached locally and served as last-known data when the network drops or the server answers 5xx. Nothing is cached for a `401` — signing in again always goes to the server.
 
 ---
 
@@ -478,7 +480,7 @@ URL flags choose the layout without touching settings:
 |------|--------|
 | `?fit=scroll` | Cards of a fixed 3:2 shape that scroll, instead of fitting one screen (`shrink`, the default) |
 | `?cols=N` | A fixed number of columns (1–8) instead of the layout that gives the largest cards |
-| `?theme=oled` | A theme for this screen only (`white`, `light`, `dark`, `oled`); it is not saved |
+| `?theme=oled` | A theme for this screen only (`white`, `light`, `dark`, `oled`, `auto`); it is not saved |
 
 ## Glance integration
 
@@ -704,7 +706,7 @@ Nothing new is detected here. The conditions are the ones foxDash already shows,
 
 Each can be switched off, and given its own wait. Timing works like Prometheus: a condition has to hold for its wait before it fires (until then it is *pending*), and a firing alert clears only after the condition has stayed clear for the same wait (at least 30 s), so a reading hovering on a threshold does not notify on every crossing. An offline unit keeps its other alerts as they are instead of clearing them. The firing set is saved, so a restart neither repeats a notification nor resets a duration.
 
-The Activity log keeps recording what happened, as before; on top, every notification sent or failed is an `alert.notify.sent` / `alert.notify.failed` event (category *Alert notifications*), which names the channel and the alert — never the URL, never what the server answered.
+The Activity log keeps recording what happened, as before; on top, every notification sent or failed is an `alert.notify.sent` / `alert.notify.failed` event (category *Alert notifications*), which names the channel and the alert — never the URL, never what the server answered. **Maintenance windows** and a global **snooze** pause the alarming without stopping collection: a unit's Maintenance button (unit page, 1 h or 24 h) suppresses its Overview exceptions and alert notifications until the window ends or is cleared, and **Settings → Alerts → Snooze notifications** freezes all alert evaluation for 1 h or 24 h (cancel anytime).
 
 ### Channels
 
@@ -1092,7 +1094,7 @@ ssh -N -L 5555:127.0.0.1:5555 user@foxdash-host
 
 Then open `http://127.0.0.1:5555` on that computer. For shared access, use an authenticated TLS reverse proxy, Tailscale Serve, or set `BIND_HOST=0.0.0.0` **and** `FOXDASH_TOKEN`. A direct LAN bind without a token is **open by default**: anyone who can reach the port can change settings and power units off, and the header shows an **Open access** warning. Set `FOXDASH_TOKEN` to require a token, or `FOXDASH_ALLOW_OPEN_REMOTE=0` to make a tokenless LAN bind refuse to start.
 
-When the server has `FOXDASH_TOKEN` set, the dashboard asks for it: the first request or live-telemetry connection the server turns away opens an **Access token** dialog. Enter the token once; it is checked against the server, stored in this browser only, and the live connection reconnects with it — no reload, no devtools. **Settings → Access token** shows whether one is stored and lets you change or clear it.
+When the server has `FOXDASH_TOKEN` set, the dashboard asks for it: the first request or live-telemetry connection the server turns away opens an **Access token** dialog. Enter the token once; it is checked against the server and exchanged for an **HttpOnly, SameSite=Strict session cookie** (derived from the token, valid for 30 days and invalidated when `FOXDASH_TOKEN` changes), so the token itself is not kept in localStorage or readable by page scripts. The live connection reconnects with the cookie — no reload, no devtools. **Settings → Access token** shows whether a session is active and lets you change it or log out; the sidebar rail also has a **Log out** button while signed in. Bearer tokens remain supported for API clients (`Authorization: Bearer …`), and failed credential guesses are rate-limited per client (10 failures in 5 minutes, then `429` with `Retry-After`). An optional **`FOXDASH_READONLY_TOKEN`** signs viewers (kiosk, Home Assistant, Glance) in read-only: reads and live telemetry work, mutations answer `403`, and the UI tags the session **Read-only** (sidebar account area and Settings → Access token); `GET /api/auth/status` reports the current `role`.
 
 For development with Docker (source-mounted, HMR):
 ```bash
@@ -1217,13 +1219,18 @@ foxDash/
 | GET | `/api/fleet-energy` | Estimated fleet watts, rolling energy, coverage, and Wh/output-token |
 | GET | `/api/fleet-energy/history` | Hourly / daily energy buckets for the Fleet energy page |
 | GET/DELETE | `/api/fleet-energy/monthly` | Permanent per-UTC-month energy totals; `DELETE` needs `?month=YYYY-MM` or `?all=true&confirm=delete-all-history` |
-| GET | `/api/llm-token-totals` · `/api/llm-token-totals/history` | Cumulative LLM tokens by model, and the hourly / daily history behind the Token totals page |
+| GET | `/api/llm-token-totals` · `/api/llm-token-totals/history` · `/api/llm-token-totals/chart?range=&groupBy=&start=&end=` | Cumulative LLM tokens by model, the hourly / daily history behind the Token totals page, and server-aggregated chart buckets for a window/grouping (ETag-cached like the history endpoints; the Token totals chart renders from it when available and falls back to client aggregation) |
 | GET | `/api/sparks/:id/gpu-history` | GPU utilization, temperature and power % (`windowMs`; up to 8 h at ~2 s resolution, up to 7 days at minute resolution from the long-retention store; parallel arrays) |
 | GET | `/api/sparks/:id/history` | Bucketed unit history, `range=1h\|6h\|24h\|7d\|30d` (default `1h`): `points` of `{ t, <series>: { avg, max, min? } }` plus per-port `llm` series, at most ~500 points; `{ enabled: false }` while `metricsHistory` is off, `400` for another range |
 | GET/POST | `/api/restart` | `GET` says whether the server can restart itself (Docker with a restart policy); `POST` shuts down cleanly so Docker starts it again |
 | DELETE | `/api/events` · `/api/fleet-energy` | Clear Activity or Fleet energy: everything, or only entries older than `?olderThanMs=` |
 | DELETE | `/api/llm-token-totals` | Reset Token totals (all Sparks, or one with `?sparkId=`) |
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
+| GET | `/api/diagnostics` | Self-check snapshot for the Diagnostics page: process/event-loop health, per-collector poll status, state-file sizes |
+| GET · POST | `/api/data-sources` · `/api/data-sources/:id/sync|clear` | Import status (Fox-services cursors, OpenCode snapshot, LiteLLM catalog) + retention windows; sync/clear one source |
+| GET · POST | `/api/config/export` · `/api/config/import/preview` · `/api/config/import` | Redacted configuration bundle (settings, public unit configs, alert rules; never secrets) and validated import with preview |
+| POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
+| GET · POST | `/api/model-prices` · `/api/model-prices/refresh` | Hosted-model price catalog for Cost compare; `POST` forces an upstream refresh when `MODEL_PRICES_FETCH=1` |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |
 | GET · PUT · DELETE | `/api/sparks/:id/gpu-clock` | GPU clock cap on a Spark unit: status, apply (`maxMHz`, `persist`), remove (see [GPU clock cap](#gpu-clock-cap)) |
 | POST | `/api/sparks/gpu-clock-all` | GPU clock cap on every Spark at once: `{ maxMHz, persist? }`, or `{ reset: true }`; one result per unit (see [GPU clock cap](#gpu-clock-cap)) |
@@ -1303,6 +1310,10 @@ Gear icon in the header, or `GET`/`PUT` `/api/settings`:
 | Detailed VRAM breakdown | true | The VRAM bar on the Overview cards and the GPU panel is split by what holds the memory — LLM engine (largest GPU process while an endpoint is serving), system/CPU (GB10 unified pool), other GPU use — over a free track, and turns amber/red on low free memory (GB10: under 8 / 4 GB; discrete GPU: under 2 / 1 GB) rather than on a high percentage. Hover or focus for the breakdown, including the engine's KV fill where the backend reports it. Turn it off for the single percentage bar |
 | Show Fleet Energy | true | Overview card with rolling fleet power estimates (the Fleet energy page is always in the sidebar) |
 | Electricity price / currency | not set / `$` | Per kWh, for the estimated cost on the Fleet energy page; empty hides cost |
+| Monthly energy budget | _(empty)_ | Target kWh for the month (`energyBudgetMonthlyKwh`): the monthly panel shows usage vs budget with a pace-based month-end projection, and the `energy-budget` alert rule warns at 80% and goes critical at 100% |
+| Token / event retention | `35` d · `72` h · `2000` events | How much token history (`tokenRetentionDays` 7-90, `tokenRetentionHours` 24-240) and Activity history (`eventsRetentionCount` 100-10000) the server keeps. Settings → Retention previews how many buckets/events a change would prune before saving; saving prunes immediately. Disk usage per state file is on the Diagnostics page |
+| Per-unit alert thresholds | _(inherit)_ | Optional per-unit overrides (`alertThresholds` on the unit: GPU warn/critical °C, disk %, memory-free GB warn/critical, min link Gb/s) set in Edit unit; blank fields inherit the global temperature settings and built-in defaults. Invalid pairs (warn ≥ critical) fall back to the globals |
+| Browser preferences sync | _(local)_ | Theme (+schedule), hour cycle, sidebar, page ranges and Cost-compare models sync across browsers via `GET/PUT /api/preferences` (last-write-wins, stored in `config/browser-prefs.json`); localStorage remains the working copy |
 | Show LLM Token Totals | true | Overview card with cumulative tokens per model |
 | Show Recent activity | true | Overview card with the latest health and kernel events (the Activity page is always in the sidebar) |
 | Show Fleet decode / Fleet power / Memory in use / Tokens in last 24 hours tile | true | Each of the four Overview tiles can be hidden on its own; the rest share the row (Tokens in last 24 hours also covers the Online count that replaces it when no tokens are tracked) |
@@ -1355,7 +1366,8 @@ Copy `.env.example` to `.env` if needed:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BIND_HOST` | `127.0.0.1` | HTTP and WebSocket listen address. A non-loopback bind without `FOXDASH_TOKEN` is open to anyone who can reach it (see `FOXDASH_ALLOW_OPEN_REMOTE`). |
-| `FOXDASH_TOKEN` | _(empty)_ | Bearer token. When set, it is required for every mutation and WebSocket connection, and for REST reads on a non-loopback bind. The browser prompts for it when needed (Settings → Access token to change it). |
+| `FOXDASH_TOKEN` | _(empty)_ | Bearer token. When set, it is required for every mutation and WebSocket connection, and for REST reads on a non-loopback bind. The browser prompts for it when needed and exchanges it for an HttpOnly session cookie (Settings → Access token to change it or log out); API clients can keep sending `Authorization: Bearer`. |
+| `FOXDASH_READONLY_TOKEN` | _(empty)_ | Optional read-only bearer token for kiosk/Home Assistant/Glance viewers. Requires `FOXDASH_TOKEN`: reads and the live socket work, every mutation is refused with `403`. Exchanging it at `/api/auth/login` mints a read-only cookie session; `GET /api/auth/status` reports the `role` (`admin`/`readonly`). Ignored when no admin token is set. |
 | `FOXDASH_ALLOW_OPEN_REMOTE` | `1` | Unset, empty, or `1`: a non-loopback bind without `FOXDASH_TOKEN` stays open. `0`: refuse to start without a token (fail closed). |
 | `FOXDASH_ALLOWED_HOSTS` | _(empty)_ | Only for a reverse proxy on a custom domain: comma-separated names a loopback bind should also answer to. `localhost`, IP addresses, this machine's hostname and its Tailscale name work without it. |
 | `FOXDASH_UPDATE_CHECK` | _(empty)_ | Set to `off` (`0`, `false`, `no` also work) to disable the dashboard's outbound check for a newer upstream version. Unset keeps the check on. |
@@ -1407,7 +1419,7 @@ Copy `.env.example` to `.env` if needed:
 | `GPU_HISTORY_LONG_JSON_PATH` | `config/gpu-history-long.json` | 7-day minute-resolution GPU history (Temps page) |
 | `METRICS_HISTORY_JSON_PATH` | `config/metrics-history.json` | 48 h / 30 d unit history (only with `metricsHistory` on) |
 | `ALERTS_JSON_PATH` | `config/alerts.json` | Alert rule switches, channel settings (no URLs) and the firing set |
-| `MODEL_PRICES_FETCH` | `0` | **Cost compare**: when `1`, the server refreshes the hosted-model price catalog once a day from `raw.githubusercontent.com` (the community litellm list). Opt-in so an install never phones out unasked; while off, the Cost compare page serves the last catalog on disk and makes no requests. Docker compose passes it through; set it in `.env` |
+| `MODEL_PRICES_FETCH` | `0` | **Cost compare**: when `1`, the server refreshes the hosted-model price catalog once a day from `raw.githubusercontent.com` (the community litellm list), and the page's **Refresh prices** button can fetch on demand. Opt-in so an install never phones out unasked; while off, the Cost compare page serves the last catalog on disk, disables the refresh button, and makes no requests. Docker compose passes it through; set it in `.env` |
 | `MODEL_PRICES_JSON_PATH` | `config/model-prices.json` | **Cost compare**: where the last good price catalog is persisted (the offline / opt-out fallback). Pre-seed it to use the page with `MODEL_PRICES_FETCH` off. Docker compose passes it through; set it in `.env` |
 
 For compatibility, `SSH_CONTROL_PERSIST` is accepted as a seconds-based fallback when `SSH_CONTROL_PERSIST_SECONDS` is unset. The existing `SSH_MULTIPLEX=0` switch also disables reuse. SSH tunnels always use an independent connection.
@@ -1564,8 +1576,19 @@ Choose a theme in **Settings → Appearance** (or the sun / moon button in the s
 | **Light** | Warm paper whites |
 | **White** | Cool neutral whites |
 | **OLED** | True black for OLED panels |
+| **Auto** | Follows the operating system's light/dark colour scheme; optionally, the **Daytime schedule** switch uses Light from 07:00–19:00 local time and Dark otherwise |
 
-Choice is stored in `localStorage`.
+Choice is stored in `localStorage` (the schedule flag under `foxdash-theme-schedule`); the sidebar button cycles through all five preferences and shows the theme Auto currently resolves to.
+
+**Settings → Appearance → Time format** picks the clock style (Auto from the locale, 24-hour, or 12-hour; default 24-hour) for times shown in Activity, chart ticks/tooltips, the kiosk clock and history charts. It is stored only in this browser (`foxdash-hour-cycle`), applies instantly, and is independent of the configured time zone, which still decides the zone itself; dates keep following the interface language. Stacked bar charts are keyboard navigable (Tab to a bucket, ←/→/Home/End to move, Esc to clear, Enter/Space to drill in where supported), tap-to-pin their tooltips on touch screens, and expose their values as a screen-reader data table; wide tables keep their first column sticky while scrolling sideways, and coarse pointers get taller touch targets throughout. The shell starts with a **Skip to main content** link, dialogs trap focus and restore it to their trigger on close, and theme text colors are regression-tested to WCAG AA contrast (4.5:1) in all four themes.
+
+### Demo mode
+
+Open `/demo` for a deterministic synthetic fleet (DGX Spark, Mac Studio, Synology NAS and an offline host with seeded token/energy/GPU history) — no hardware or secrets needed, handy for UI review and screenshots. The banner reminds you actions on that host still talk to the real server, so use a throwaway host for screenshots that might click things.
+
+### Diagnostics
+
+**Diagnostics** (`/diagnostics`) is the server self-check page: process uptime/memory and event-loop lag, each unit's collector domains with last success/poll ages, last poll duration and last error, the state files on disk with their sizes and modification times, and recent state-write failures recorded by the shared atomic-write helpers (in memory since server start; basenames and sanitized messages only). Its **Data sources** section shows the Fox-services import cursors, the OpenCode CSV snapshot fingerprint and last import, and the LiteLLM catalog's fetch age/count — each with **Sync now** and a two-step **Clear** (`POST /api/data-sources/:id/sync|clear`, mutations token-gated like the rest of the API) — plus the token/metrics retention windows. It refreshes every 15 seconds, keeps the last snapshot visible when a refresh fails, and **Copy JSON** copies the whole `GET /api/diagnostics` payload for bug reports. File entries expose only basenames, never host paths; collector error messages are shown verbatim as diagnostics.
 
 ---
 
@@ -1577,7 +1600,7 @@ Choice is stored in `localStorage`.
 - **Target validation** rejects clearly unsafe IPv4 targets (link-local `169.254.0.0/16`, `0.0.0.0/8`, multicast/reserved ≥ 224). Private, loopback, and public addresses are allowed so LAN and remote Sparks work.
 - SSH and HTTP probes use short timeouts (about 5 s SSH connect, 3 s HTTP) so a hung host cannot stall the poll loop.
 - Prefer **SSH keys** over passwords. In Docker, mount the private key into `/root/.ssh` (see Quick start); passwords are the only SSH secret the app stores itself.
-- Loopback installs remain local-trust. A remote bind (`BIND_HOST` not loopback) **without** `FOXDASH_TOKEN` is open by default: anyone who can reach the port can read telemetry, change settings and power units off, and the header shows an **Open access** warning (dismissible per browser). Set `FOXDASH_TOKEN` to require a bearer token for mutations and remote telemetry/WebSocket, and `FOXDASH_ALLOW_OPEN_REMOTE=0` to refuse to start a remote bind without one. `GET /api/health` reports which applies as `authMode`: `loopback-open`, `bearer`, `open-remote`, or `required-missing`.
+- Loopback installs remain local-trust. A remote bind (`BIND_HOST` not loopback) **without** `FOXDASH_TOKEN` is open by default: anyone who can reach the port can read telemetry, change settings and power units off, and the header shows an **Open access** warning (dismissible per browser). Set `FOXDASH_TOKEN` to require a bearer token for mutations and remote telemetry/WebSocket, and `FOXDASH_ALLOW_OPEN_REMOTE=0` to refuse to start a remote bind without one. The browser exchanges that token for an HttpOnly, SameSite=Strict session cookie; API clients can keep using bearer tokens. Failed credential guesses are limited to 10 per client in 5 minutes (`429` with `Retry-After`). `GET /api/health` reports which applies as `authMode`: `loopback-open`, `bearer`, `open-remote`, or `required-missing`.
 - One-off remote benchmark hosts must be listed in `FOXDASH_BENCH_HOSTS`.
 - Tested operator capacity for this remediation: **12 units**.
 
@@ -1593,6 +1616,8 @@ Choice is stored in `localStorage`.
 | `npm run dev:client` | Vite only |
 | `npm run build` | Production frontend → `dist/` |
 | `npm run build:watch` | Rebuild `dist/` on every save |
+| `npm run bundle:budget` | Fail when the built frontend exceeds gzip size budgets |
+| `npm run bundle:analyze` | Per-file raw/gzip breakdown of `dist/` (`-- --json` for machine-readable output) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Server tests (`node --test`) and frontend tests (`vitest`); also `npm run test:server` / `test:frontend` |
 | `npm start` | Production server (`node server/index.js`) |
@@ -1716,7 +1741,9 @@ The translated surfaces include the foundation's Settings rows and embedded brow
 
 Known API responses, health findings and activity summaries also carry optional locale-neutral display descriptors. They render in the selected language without changing legacy text, stored records, action values or raw expanded diagnostics. Descriptor output is shallow and bounded to three entries and 16 KiB UTF-8 JSON.
 
-`src/i18n/index.ts` owns one i18next/react-i18next instance, initialized by `src/main.tsx` before React mounts. The `settings`, `language`, `shell`, `overview`, `spark`, `activity`, `statistics`, `devices`, `hardware`, `shareCards`, `toolMessages`, `tooleval`, `benchmarks`, `showcase`, `apiKeys`, `training`, `storage` and `serverMessages` catalogs are bundled eagerly. English JSON in `src/locales/en/` is the source of truth and fallback; `src/locales/zh-CN/` mirrors each page or namespace. Add future namespace imports and resources to this same loader.
+Heavy routes — Storage, Showcase, and the benchmark pages — are code-split with `React.lazy` in `src/lazyRoutes.ts` and each benchmark type loads its own chunk from `src/components/bench/benchLoaders.ts`; hovering or focusing those sidebar links prefetches the chunk. `npm run bundle:budget` enforces the gzip budgets in `scripts/bundle-size.mjs` (also run in CI), and `npm run bundle:analyze` prints the per-file breakdown.
+
+`src/i18n/index.ts` owns one i18next/react-i18next instance, initialized by `src/main.tsx` before React mounts. The `settings`, `language`, `shell`, `overview`, `spark`, `activity`, `statistics`, `devices`, `hardware`, `shareCards`, `toolMessages`, `tooleval`, `benchmarks`, `showcase`, `apiKeys`, `training`, `storage`, `diagnostics` and `serverMessages` catalogs are bundled eagerly. English JSON in `src/locales/en/` is the source of truth and fallback; `src/locales/zh-CN/` mirrors each page or namespace. Add future namespace imports and resources to this same loader.
 
 Use `const { t } = useTranslation("settings")` with static keys such as `t("dialog.save")`. Add the English entry first, then its translation. Use plain i18next interpolation (`"Hello, {{name}}"`) and ordinary plural keys (`items_one` / `items_other` with a numeric `count`); there is no ICU plugin or `intl-messageformat`. React escapes rendered text. Keep IDs, settings values and raw diagnostics separate from display text, and store stable message reasons rather than translated strings so feedback updates on language changes.
 
@@ -1756,7 +1783,7 @@ Built for the **NVIDIA DGX Spark (GB10)** on ARM64.
 
 ### Cost compare without a price catalog
 
-On a fresh install, Cost compare shows **No price data yet** until a catalog is supplied. Catalog fetching is off by default: set `MODEL_PRICES_FETCH=1` and restart the server to opt in, or pre-seed `MODEL_PRICES_JSON_PATH` for offline use, then click **Retry**. A failed enabled fetch remains an error unless a cached catalog is available. Choose a hosted model explicitly to compare costs; the page does not infer a provider from local model names.
+On a fresh install, Cost compare shows **No price data yet** until a catalog is supplied. Catalog fetching is off by default: set `MODEL_PRICES_FETCH=1` and restart the server to opt in, or pre-seed `MODEL_PRICES_JSON_PATH` for offline use, then click **Retry**. A failed enabled fetch remains an error unless a cached catalog is available. The page shows the catalog source, fetch age, stale state and which providers are covered, and **Refresh prices** asks `POST /api/model-prices/refresh` to refresh on demand without reloading the page (a failed refresh keeps the last loaded catalog visible). Choose a hosted model explicitly to compare costs; the page does not infer a provider from local model names. Select up to four models in the picker to compare them side by side — blended $/1M tokens, total and cache savings for the range, a monthly projection from the range pace, and the delta over the cheapest — while the chart and tiles keep showing the first selected model.
 
 The catalog includes chat, completion and Responses-mode models, so the picker's provider filters cover **DeepSeek**, **Qwen** (DashScope / Model Studio / Qwen Cloud), **Anthropic**, **OpenAI** and **OpenCode** hosted serving (`opencode_go`). The selected provider chip composes with the text search. Lifetime "All time" calculations use the Token totals lifetime series (including imported Fox-services and OpenCode usage); shorter ranges use the same retained history buckets as the Token totals page.
 

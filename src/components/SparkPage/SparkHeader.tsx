@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { SparkSnapshot } from "../../api/types";
 import { resolveSparkRole } from "../../api/sparkRole";
 import { backendLabel } from "../../shared/llmBackends.js";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { Tag } from "../ui/Tag";
 import { OVERVIEW_ID } from "../../constants";
 import { SparkActions } from "./SparkActions";
@@ -27,6 +28,7 @@ function formatUptime(seconds: number): string {
 
 export function SparkHeader({ spark, onEdit, onNavigate }: SparkHeaderProps) {
   const { t } = useTranslation("hardware");
+  const hideSensitive = usePrivacyMode();
   const { hardware } = spark;
   const online = spark.online;
   const hermes = spark.hermes;
@@ -113,11 +115,11 @@ export function SparkHeader({ spark, onEdit, onNavigate }: SparkHeaderProps) {
           </div>
         </div>
         <p className="sp-header__meta">
-          {spark.lanIp && <span className="mono">{spark.lanIp}</span>}
+          {spark.lanIp && <span className="mono">{maskValue(spark.lanIp, hideSensitive)}</span>}
           {tailscaleIp && (
             <>
               {spark.lanIp && <span className="sp-sep">·</span>}
-              <span className="mono">{tailscaleIp}</span> <span>(tailscale)</span>
+              <span className="mono">{maskValue(tailscaleIp, hideSensitive)}</span> <span>(tailscale)</span>
             </>
           )}
           {(spark.lanIp || tailscaleIp) && hw.length > 0 && <span className="sp-sep">·</span>}

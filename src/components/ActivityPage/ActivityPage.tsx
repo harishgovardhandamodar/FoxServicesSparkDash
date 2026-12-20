@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { useTranslation } from "react-i18next";
 import { useActivityLabels } from "./useActivityLabels";
 import type { SparkSnapshot } from "../../api/types";
@@ -6,11 +9,13 @@ import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBa
 import { RotateIcon, SearchIcon, XIcon } from "../ui/icons";
 import { EventRow } from "./EventRow";
 import { ClearMenu } from "../ui/ClearMenu";
+import { DataStatus } from "../ui/DataStatus";
 import {
   CATEGORIES, EMPTY_FILTER, NO_SPARK, SEVERITIES, dayLabel, countByCategory, countBySeverity, countBySpark,
-  eventsPerDay, exportText, filterEvents, groupByDay, isFilterActive, sparkOptions, summarize,
+  eventsPerDay, exportCsv, exportText, filterEvents, groupByDay, isFilterActive, sparkOptions, summarize,
   type ActivityFilter, type CategoryId, type RangeId, type Severity,
 } from "./activityStats";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import { useActivityFeed } from "./useActivityFeed";
 import "../../styles/activity.css";
 
@@ -36,6 +41,7 @@ function legacyCopy(text: string): boolean {
 
 export function ActivityPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t, i18n } = useTranslation("activity");
+  const { t: tShell } = useTranslation("shell");
   const { severityLabels, categoryLabels } = useActivityLabels();
   const locale = i18n.resolvedLanguage === "zh-CN" ? "zh-CN" : "en-US";
 const ACTIVITY_CLEAR = [
@@ -54,6 +60,7 @@ const SERIES: readonly BarSeries[] = [
 const RANGES: readonly { id: RangeId; label: string }[] = [
   { id: "24h", label: t("range.h24") },
   { id: "7d", label: t("range.d7") },
+  { id: "30d", label: t("range.d30") },
   { id: "all", label: t("range.all") },
 ];
 
@@ -71,7 +78,49 @@ function formatUpdated(ts: number | null, now: number): string {
 }
 
 
-  const [filter, setFilter] = useState<ActivityFilter>(EMPTY_FILTER);
+  const [filter, setFilter] = useState<ActivityFilter>(() => ({
+    severities: (readViewParam("sev") ?? "").split(",").filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info"),
+    category: (() => {
+      const c = readViewParam("cat");
+      return c && (c === "all" || CATEGORIES.some((x) => x.id === c)) ? (c as ActivityFilter["category"]) : "all";
+    })(),
+    sparkId: readViewParam("spark") ?? "all",
+    query: readViewParam("q") ?? "",
+    range: (() => {
+      const r = readViewParam("range");
+      return r === "24h" || r === "7d" || r === "30d" || r === "all" ? r : "all";
+    })(),
+  }));
+
+  useEffect(() => {
+    writeViewParams({
+      sev: filter.severities.length > 0 ? filter.severities.join(",") : null,
+      cat: filter.category === "all" ? null : filter.category,
+      spark: filter.sparkId === "all" ? null : filter.sparkId,
+      q: filter.query.trim() || null,
+      range: filter.range === "all" ? null : filter.range,
+    });
+  }, [filter]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        setFilter({
+          severities: (readViewParam("sev") ?? "").split(",").filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info"),
+          category: (() => {
+            const c = readViewParam("cat");
+            return c && (c === "all" || CATEGORIES.some((x) => x.id === c)) ? (c as ActivityFilter["category"]) : "all";
+          })(),
+          sparkId: readViewParam("spark") ?? "all",
+          query: readViewParam("q") ?? "",
+          range: (() => {
+            const r = readViewParam("range");
+            return r === "24h" || r === "7d" || r === "30d" || r === "all" ? r : "all";
+          })(),
+        });
+      }),
+    []
+  );
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const [away, setAway] = useState(false);
@@ -146,6 +195,10 @@ function formatUpdated(ts: number | null, now: number): string {
     }
     setCopyMsg({ ok, count: visible.length });
     setTimeout(() => setCopyMsg(null), 2500);
+  };
+
+  const downloadAllCsv = () => {
+    downloadCsv(csvFilename(["foxdash", "activity", filter.range]), exportCsv(visible));
   };
 
   const jumpToNewest = () => {
@@ -287,6 +340,7 @@ function formatUpdated(ts: number | null, now: number): string {
           </p>
         </div>
         <div className="page-head__tools">
+          {feed.pollError && feed.status === "ready" ? <DataStatus kind="stale" /> : null}
           <span className={`ac-live ac-live--${live}`} role="status">
             <i className="ac-live__dot" aria-hidden="true" />
             {liveText}
@@ -295,7 +349,10 @@ function formatUpdated(ts: number | null, now: number): string {
             <RotateIcon className={`h-3.5 w-3.5${feed.refreshing ? " ac-spin" : ""}`} />
             {t("action.refresh")}
           </button>
-          <button type="button" className="btn btn--sm" onClick={() => void copyAll()} disabled={visible.length === 0}>
+          <button type="button" className="btn btn--sm" onClick={downloadAllCsv} disabled={visible.length === 0}>
+            {t("action.downloadCsv")}
+          </button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => void copyAll()} disabled={visible.length === 0}>
             {t("action.copyText")}
           </button>
           <ClearMenu
@@ -351,6 +408,37 @@ function formatUpdated(ts: number | null, now: number): string {
           ariaLabel={t("chart.aria", { total: chartTotal })}
         />
       </section>
+
+      <ViewPresetBar
+        kind="activity"
+        builtins={[
+          { id: "builtin:errors", label: tShell("presets.errors"), params: { severities: ["error"], category: "all", sparkId: "all", query: "", range: "all" } },
+          { id: "builtin:errors24h", label: tShell("presets.errors24h"), params: { severities: ["error"], category: "all", sparkId: "all", query: "", range: "24h" } },
+        ]}
+        currentParams={{
+          severities: [...filter.severities],
+          category: filter.category,
+          sparkId: filter.sparkId,
+          query: filter.query,
+          range: filter.range,
+        }}
+        onApply={(params) => {
+          const severities = Array.isArray(params.severities)
+            ? params.severities.filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info")
+            : [];
+          setFilter({
+            severities,
+            category: typeof params.category === "string" ? (params.category as ActivityFilter["category"]) : "all",
+            sparkId: typeof params.sparkId === "string" ? params.sparkId : "all",
+            query: typeof params.query === "string" ? params.query : "",
+            range: params.range === "24h" || params.range === "7d" || params.range === "30d" || params.range === "all" ? params.range : "all",
+          });
+        }}
+      />
+
+      <div className="preset-bar">
+        <CopyViewLinkButton />
+      </div>
 
       <section className="panel ac-filters" aria-label={t("filters.aria")}>
         <div className="ac-filters__row">

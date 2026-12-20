@@ -21,11 +21,12 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { AuthMode, SparkSnapshot } from "../../api/types";
 import { isWorkerSpark } from "../../api/sparkRole";
-import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID } from "../../constants";
+import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
 import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
-import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon } from "../ui/icons";
+import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { OpenAccessChip } from "../OpenAccessChip";
 import { ThemeSwitch } from "../ThemeSwitch";
+import { PrivacyToggle } from "./PrivacyToggle";
 import { isThrottling, railSubLabel } from "./sparkSummary";
 import { useBenchLabels } from "./useBenchLabels";
 
@@ -40,11 +41,18 @@ interface AppSidebarProps {
   /** Benchmark type whose page is showing, if any. */
   benchType?: string | null;
   onSelectBench?: (type: string) => void;
+  /** Warm the chunk for a split route when the pointer or focus lands on its link. */
+  onPrefetch?: (target: string) => void;
   connected: boolean;
   /** Poll interval in ms for the footer caption. */
   refreshInterval?: number | null;
   /** Server auth posture; an open remote bind shows a gentle note above the credit line. */
   authMode?: AuthMode | null;
+  /** A token or cookie session is active for this browser; shows the visible logout control. */
+  signedIn?: boolean;
+  /** Current credential role; a read-only viewer gets a tag next to Log out. */
+  role?: "admin" | "readonly" | null;
+  onLogout?: () => void;
   /** Hide the sidebar (a strip with a show button stays behind). */
   onCollapse?: () => void;
   /** Show the opt-in API Keys entry (Settings → API Keys). */
@@ -185,9 +193,13 @@ export function AppSidebar({
   onOpenSearch,
   benchType = null,
   onSelectBench,
+  onPrefetch,
   connected,
   refreshInterval,
   authMode = null,
+  signedIn = false,
+  role = null,
+  onLogout,
   onCollapse,
   showApiKeys = false,
   showTraining = false,
@@ -249,6 +261,13 @@ export function AppSidebar({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates, keyboardCodes: RAIL_KEYBOARD_CODES })
   );
   const canReorder = Boolean(onReorder) && sparks.length > 1;
+  const prefetch = (target: string) =>
+    onPrefetch
+      ? {
+          onMouseEnter: () => onPrefetch(target),
+          onFocus: () => onPrefetch(target),
+        }
+      : {};
 
   const handleDragEnd = (event: DragEndEvent) => {
     markRailDrop();
@@ -439,6 +458,7 @@ export function AppSidebar({
           </a>
           <a
             href={idToPath(STORAGE_ID)}
+            {...prefetch(STORAGE_ID)}
             className={`rail-item ${activeId === STORAGE_ID ? "is-active" : ""}`}
             onClick={inApp(() => onSelect(STORAGE_ID))}
             aria-current={activeId === STORAGE_ID ? "page" : undefined}
@@ -448,12 +468,22 @@ export function AppSidebar({
           </a>
           <a
             href={idToPath(SHOWCASE_ID)}
+            {...prefetch(SHOWCASE_ID)}
             className={`rail-item ${activeId === SHOWCASE_ID ? "is-active" : ""}`}
             onClick={inApp(() => onSelect(SHOWCASE_ID))}
             aria-current={activeId === SHOWCASE_ID ? "page" : undefined}
           >
             <TerminalIcon className="h-4 w-4" />
             <span className="rail-item__name">{t("nav.showcase")}</span>
+          </a>
+          <a
+            href={idToPath(DIAGNOSTICS_ID)}
+            className={`rail-item ${activeId === DIAGNOSTICS_ID ? "is-active" : ""}`}
+            onClick={inApp(() => onSelect(DIAGNOSTICS_ID))}
+            aria-current={activeId === DIAGNOSTICS_ID ? "page" : undefined}
+          >
+            <WrenchIcon className="h-4 w-4" />
+            <span className="rail-item__name">{t("nav.diagnostics")}</span>
           </a>
           <a href={idToPath(KIOSK_ID)} className="rail-item" title={t("sidebar.kioskTitle")}>
             <ExpandIcon className="h-4 w-4" />
@@ -479,6 +509,7 @@ export function AppSidebar({
               <div key={b.id}>
                 <a
                   href={idToPath(benchId(b.id))}
+                  {...prefetch(benchId(b.id))}
                   className={`rail-item rail-item--compact ${benchNavActive(b, benchType) ? "is-active" : ""}`}
                   onClick={inApp(() => onSelectBench(b.id))}
                   aria-current={benchNavActive(b, benchType) ? "page" : undefined}
@@ -507,9 +538,19 @@ export function AppSidebar({
               <GearIcon className="h-4 w-4" />
               <span className="rail-item__name">{t("nav.settings")}</span>
             </button>
+            <PrivacyToggle />
           </nav>
           <ThemeSwitch />
         </div>
+        {signedIn && onLogout ? (
+          <nav className="rail-list" aria-label={t("sidebar.account")}>
+            <button type="button" className="rail-item" onClick={onLogout} title={t("sidebar.logOut")}>
+              <PowerOffIcon className="h-4 w-4" />
+              <span className="rail-item__name">{t("sidebar.logOut")}</span>
+              {role === "readonly" ? <span className="tag tag--warn">{t("sidebar.readOnly")}</span> : null}
+            </button>
+          </nav>
+        ) : null}
         <div className="rail-conn" role="status">
           <i className={`sdot ${connected ? "" : "sdot--warn"}`} aria-hidden />
           <span>{connected ? refreshInterval ? t("sidebar.livePoll", { seconds: Math.round(refreshInterval / 100) / 10 }) : t("sidebar.live") : t("sidebar.reconnecting")}</span>

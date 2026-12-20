@@ -264,6 +264,10 @@ export class SparkMonitor {
     this._lastUpdate = {};
     /** domain → epoch ms of the last poll that returned real data (see _domainSucceeded). Not in snapshot(): it would defeat the broadcast cache. */
     this._lastSuccess = {};
+    /** domain → { ms, at } of the most recent poll attempt (any outcome), for /api/diagnostics. */
+    this._lastPollDurationMs = {};
+    /** domain → { message, at } of the most recent thrown poll failure, cleared by the next success. */
+    this._lastPollError = {};
     this._metricCollectionSuccessful = { gpu: false, cpu: false };
     /**
      * Last poll (epoch ms) in which each LLM port generated or prefilled
@@ -322,6 +326,8 @@ export class SparkMonitor {
     this.collector.invalidatePendingCollections();
     this._runGeneration += 1;
     this._inflight = {};
+    this._lastPollDurationMs = {};
+    this._lastPollError = {};
     this._metricCollectionSuccessful = { gpu: false, cpu: false };
     const kindChanged = this.spark?.kind !== spark?.kind;
     // The agent endpoint is baked into the collector, so moving or removing it
@@ -850,6 +856,8 @@ export class SparkMonitor {
       disabledDevices: this.spark.disabledDevices || [],
       disabledInterfaces: this.spark.disabledInterfaces || [],
       storagePollDisabled: Boolean(this.spark.storagePollDisabled),
+      maintenanceUntil: this.spark.maintenanceUntil ?? null,
+      alertThresholds: this.spark.alertThresholds ?? null,
       workerNode: Boolean(this.spark.workerNode),
       role: this.spark.role || (this.spark.workerNode ? "worker" : "standalone"),
       workerLabel: this.spark.workerLabel || null,
@@ -955,6 +963,7 @@ export class SparkMonitor {
           roce: this._metrics.roce,
           nas: this._metrics.nas,
           nasThresholds: this.spark?.kind === "nas" ? this.spark.nas ?? null : null,
+          alertThresholds: this.spark.alertThresholds ?? null,
           llm: this._metrics.llm,
           headLlmProgressAt: this._headLlmProgressAt(),
         runtimes: this._metrics.runtimes,
@@ -1081,6 +1090,54 @@ export class SparkMonitor {
     return Number.isFinite(ms) && ms > 0 ? ms : null;
   }
 
+  /**
+   * Self-check view for /api/diagnostics: per-domain last poll/success times,
+   * last poll duration and error, and a derived status. Unknown measurements
+   * stay null — a domain that never polled must not read as healthy.
+   */
+  diagnostics() {
+    const SUCCESS_TRACKED = new Set([
+      "gpu", "cpu", "ram", "memory", "network", "storage", "residentModels", "llm", "nas",
+    ]);
+    const domains = new Set([
+      ...Object.keys(this._lastUpdate),
+      ...Object.keys(this._lastSuccess),
+      ...Object.keys(this._lastPollDurationMs),
+      ...Object.keys(this._lastPollError),
+    ]);
+    // Mirror lastSuccess(): domains that are no longer polled must not linger.
+    if (this.spark.storagePollDisabled) domains.delete("storage");
+    if (!this._llmMonitoringEnabled()) domains.delete("llm");
+    const out = {};
+    for (const domain of [...domains].sort()) {
+      const lastPollAt = this._lastUpdate[domain] ?? null;
+      const lastSuccessAt = this._lastSuccess[domain] ?? null;
+      const error = this._lastPollError[domain] ?? null;
+      const duration = this._lastPollDurationMs[domain] ?? null;
+      let status;
+      if (error && (!lastPollAt || error.at > lastPollAt)) status = "error";
+      else if (!lastPollAt) status = "unknown";
+      else if (domain === "gpu" || domain === "cpu") status = this.collectionOk(domain) ? "ok" : "error";
+      else if (!SUCCESS_TRACKED.has(domain)) status = "ok";
+      else status = lastSuccessAt === lastPollAt ? "ok" : "error";
+      out[domain] = {
+        status,
+        lastPollAt,
+        lastSuccessAt,
+        lastDurationMs: duration ? duration.ms : null,
+        lastDurationAt: duration ? duration.at : null,
+        lastError: error ? { message: error.message, at: error.at } : null,
+        pollIntervalMs: this.pollIntervalMs(domain),
+      };
+    }
+    return {
+      sparkId: this.spark.id,
+      name: this.spark.name || this.spark.id,
+      online: this.online === true,
+      domains: out,
+    };
+  }
+
   _noteThrottle(gpu) {
     if (!collectionWasSuccessful(gpu)) return;
     const thermal = gpu?.throttle?.reason === "thermal" && Boolean(gpu?.throttle?.active);
@@ -1170,7 +1227,11 @@ export class SparkMonitor {
     this._sshInvalidations += 1;
     const c = this.collector;
     // Their data is gone; the series must restart from the first fresh poll after recovery.
-    for (const key of ["gpu", "cpu", "ram", "memory", "network", "storage", "roce", "nas"]) delete this._lastSuccess[key];
+    for (const key of ["gpu", "cpu", "ram", "memory", "network", "storage", "roce", "nas"]) {
+      delete this._lastSuccess[key];
+      delete this._lastPollDurationMs[key];
+      delete this._lastPollError[key];
+    }
     // A NAS has no GPU domain at all; its drive / RAID / UPS sample is as stale as the rest.
     this._metrics.gpu = this.spark.kind === "nas" ? null : c._defaultGpu();
     this._metrics.nas = null;
@@ -1265,6 +1326,7 @@ export class SparkMonitor {
     const sshInvalidations = this._sshInvalidations;
     const pollToken = Symbol(domain);
     this._inflight[domain] = pollToken;
+    const pollStartedAt = Date.now();
     try {
       let result;
       let roce;
@@ -1416,6 +1478,7 @@ export class SparkMonitor {
       }
       this._lastUpdate[domain] = Date.now();
       if (this._domainSucceeded(domain, result)) this._lastSuccess[domain] = this._lastUpdate[domain];
+      delete this._lastPollError[domain];
       // RoCE keeps its last good sample through a few failed reads: stamp it with when it was
       // actually read, so a stalled RoCE read ages instead of looking fresh.
       if (domain === "network" && roce?.sampledAt) this._lastSuccess.roce = roce.sampledAt;
@@ -1432,9 +1495,16 @@ export class SparkMonitor {
       ) {
         this._metricCollectionSuccessful[domain] = false;
       }
+      if (this._running && this._runGeneration === runGeneration) {
+        this._lastPollError[domain] = { message: String(err?.message ?? err), at: Date.now() };
+      }
       console.error(`[SparkMonitor] ${this.spark.id} ${domain} poll error:`, err.message);
     } finally {
       if (this._inflight[domain] === pollToken) {
+        this._lastPollDurationMs[domain] = {
+          ms: Date.now() - pollStartedAt,
+          at: Date.now(),
+        };
         this._inflight[domain] = false;
       }
     }
@@ -1453,6 +1523,7 @@ export class SparkMonitor {
       this._metrics.storage = result;
       this._lastUpdate[domain] = Date.now();
       if (this._domainSucceeded(domain, result)) this._lastSuccess[domain] = this._lastUpdate[domain];
+      delete this._lastPollError[domain];
     } catch (err) {
       console.error(`[SparkMonitor] ${this.spark.id} ${domain} refresh error:`, err.message);
     } finally {

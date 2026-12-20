@@ -12,6 +12,7 @@ describe("parseKioskOptions", () => {
   it("reads fit, cols and theme, and ignores values it does not know", () => {
     expect(parseKioskOptions("?fit=scroll&cols=4&theme=oled")).toEqual({ fit: "scroll", cols: 4, theme: "oled" });
     expect(parseKioskOptions("?fit=zoom&cols=0&theme=neon")).toEqual({ fit: "shrink", cols: 0, theme: null });
+    expect(parseKioskOptions("?theme=auto").theme).toBe("auto");
     expect(parseKioskOptions("?cols=2.5").cols).toBe(0);
     expect(parseKioskOptions("?cols=9").cols).toBe(0);
   });

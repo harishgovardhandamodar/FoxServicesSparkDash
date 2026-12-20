@@ -1,9 +1,11 @@
 import { act } from "react";
-import { TRAINING_ID } from "../../constants";
+import { SHOWCASE_ID, STORAGE_ID, TRAINING_ID, benchId, idToPath } from "../../constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar, RAIL_KEYBOARD_CODES, markRailDrop } from "./AppSidebar";
 import { MobileTabBar } from "./MobileTabBar";
 import { CommandPalette, filterCommands, fuzzyScore, type PaletteCommand } from "./CommandPalette";
+import { ViewPresetBar } from "./ViewPresetBar";
+import { deleteViewPreset, readViewPresets, saveViewPreset } from "../../shared/viewPresets";
 import { railSubLabel, showcaseTarget } from "./sparkSummary";
 import { makeSpark } from "../../testing/fixtures";
 import { render } from "../../testing/render";
@@ -22,6 +24,14 @@ describe("command palette matching", () => {
     expect(filterCommands(all, "set").map((c) => c.id)).toEqual(["c"]);
     expect(filterCommands(all, "nomatchxyz")).toHaveLength(0);
   });
+
+  it("puts recents first with no query and boosts them while searching", () => {
+    const all = [cmd("a", "Settings"), cmd("b", "Spark settings"), cmd("c", "Overview")];
+    expect(filterCommands(all, "", ["c", "a"]).map((c) => c.id)).toEqual(["c", "a", "b"]);
+    // Both a/b match "settings" equally; the recent one wins the tie.
+    expect(filterCommands(all, "settings", ["b"])[0].id).toBe("b");
+    expect(filterCommands(all, "settings")[0].id).toBe("a");
+  });
 });
 
 describe("CommandPalette", () => {
@@ -35,6 +45,26 @@ describe("CommandPalette", () => {
     });
     expect(onClose).toHaveBeenCalled();
     expect(run).toHaveBeenCalled();
+  });
+
+  it("records a run as recent and surfaces it under Recent on the next open", () => {
+    localStorage.clear();
+    const run = vi.fn();
+    const commands = [cmd("a", "Overview", "Go to", run), cmd("b", "Token totals", "Go to")];
+    const first = render(<CommandPalette open onClose={() => {}} commands={commands} />);
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]')!;
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem("foxdash.palette.recent")!)).toEqual(["a"]);
+    first.root.unmount();
+
+    render(<CommandPalette open onClose={() => {}} commands={commands} />);
+    const groups = [...document.querySelectorAll(".palette__group")].map((g) => g.textContent);
+    expect(groups[0]).toBe("Recent");
+    expect(document.querySelector('[role="option"]')?.textContent).toContain("Overview");
+    localStorage.clear();
   });
 
   it("renders nothing when closed", () => {
@@ -102,6 +132,57 @@ describe("AppSidebar", () => {
     expect(link.getAttribute("aria-current")).toBe("page");
     act(() => link.click());
     expect(props.onSelect).toHaveBeenCalledWith(TRAINING_ID);
+  });
+
+  it("shows a visible logout control in the rail only while signed in", () => {
+    const onLogout = vi.fn();
+    const props = { sparks: [], activeId: null, onSelect: vi.fn(), onAdd: vi.fn(), onOpenSettings: vi.fn(), onOpenSearch: vi.fn(), connected: true };
+    const off = render(<AppSidebar {...props} onLogout={onLogout} />);
+    expect(off.container.querySelector('button[title="Log out"]')).toBeNull();
+    const on = render(<AppSidebar {...props} signedIn onLogout={onLogout} />);
+    const button = on.container.querySelector<HTMLButtonElement>('button[title="Log out"]')!;
+    expect(button.textContent).toContain("Log out");
+    act(() => button.click());
+    expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it("tags a read-only session in the rail account area", () => {
+    const props = { sparks: [], activeId: null, onSelect: vi.fn(), onAdd: vi.fn(), onOpenSettings: vi.fn(), onOpenSearch: vi.fn(), connected: true };
+    const admin = render(<AppSidebar {...props} signedIn onLogout={() => {}} />);
+    expect(admin.container.textContent).not.toContain("Read-only");
+    const viewer = render(<AppSidebar {...props} signedIn role="readonly" onLogout={() => {}} />);
+    expect(viewer.container.querySelector("button[title=\"Log out\"]")?.textContent).toContain("Read-only");
+  });
+
+  it("prefetches a split route when its navigation link is hovered or focused", () => {
+    const onPrefetch = vi.fn();
+    const { container } = render(
+      <AppSidebar
+        sparks={[]}
+        activeId={null}
+        onSelect={() => {}}
+        onAdd={() => {}}
+        onOpenSettings={() => {}}
+        onOpenSearch={() => {}}
+        onSelectBench={() => {}}
+        onPrefetch={onPrefetch}
+        connected
+      />
+    );
+    const focus = (href: string) => {
+      const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+      act(() => link.focus());
+    };
+    focus(idToPath(STORAGE_ID));
+    expect(onPrefetch).toHaveBeenLastCalledWith(STORAGE_ID);
+    focus(idToPath(SHOWCASE_ID));
+    expect(onPrefetch).toHaveBeenLastCalledWith(SHOWCASE_ID);
+    focus(idToPath(benchId("decode")));
+    expect(onPrefetch).toHaveBeenLastCalledWith(benchId("decode"));
+    // Non-split destinations do not trigger a prefetch.
+    const calls = onPrefetch.mock.calls.length;
+    focus("/temps");
+    expect(onPrefetch).toHaveBeenCalledTimes(calls);
   });
 
   it("links the Temps page with a deep-linkable href", () => {
@@ -217,6 +298,20 @@ describe("rail drag native click", () => {
 });
 
 describe("CommandPalette accessibility", () => {
+  it("restores focus to the trigger when the palette closes", () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Open palette";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const { root } = render(<CommandPalette open onClose={() => {}} commands={[cmd("a", "Overview")]} />);
+    expect(document.activeElement).not.toBe(trigger);
+    act(() => {
+      root.render(<CommandPalette open={false} onClose={() => {}} commands={[cmd("a", "Overview")]} />);
+    });
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
   const cmds = [cmd("a", "Overview"), cmd("b", "Energy")];
   const input = () => document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]')!;
 
@@ -305,7 +400,7 @@ describe("MobileTabBar sheet", () => {
     expect(props.onSelect).toHaveBeenCalledWith(TRAINING_ID);
   });
 
-  it("Stats opens Token totals, Fleet energy, Temps, Activity and Storage; Sparks lists Storage under Benchs & Tools; Showcase follows Prefill", () => {
+  it("Stats opens Token totals, Fleet energy, Temps, Activity, Storage and Diagnostics; Sparks lists Storage under Benchs & Tools; Showcase follows Prefill", () => {
     const onSelect = vi.fn();
     const { container } = render(
       <MobileTabBar sparks={[makeSpark("a")]} activeId={null} onSelect={onSelect} onAdd={() => {}} onOpenSettings={() => {}} />
@@ -314,7 +409,7 @@ describe("MobileTabBar sheet", () => {
     expect(tab("Search")).toBeUndefined();
     act(() => tab("Stats").click());
     let names = [...document.querySelectorAll(".sheet .rail-item__name")].map((n) => n.textContent);
-    expect(names).toEqual(["Token totals", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage"]);
+    expect(names).toEqual(["Token totals", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage", "Diagnostics"]);
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
@@ -333,5 +428,64 @@ describe("MobileTabBar sheet", () => {
     const storage = [...document.querySelectorAll<HTMLButtonElement>(".sheet .rail-item")].find((b) => b.textContent === "Storage")!;
     act(() => storage.click());
     expect(onSelect).toHaveBeenCalledWith("__storage__");
+  });
+});
+
+describe("view presets store", () => {
+  it("saves, reads and deletes custom presets per kind", () => {
+    localStorage.removeItem("foxdash.viewPresets.v1");
+    const created = saveViewPreset("tokens", "My view", { range: "30d", groupBy: "model" });
+    saveViewPreset("activity", "Other", { range: "24h" });
+    expect(readViewPresets().map((p) => p.name)).toEqual(["Other", "My view"]);
+    expect(readViewPresets().find((p) => p.id === created.id)?.params).toEqual({ range: "30d", groupBy: "model" });
+    deleteViewPreset(created.id);
+    expect(readViewPresets()).toHaveLength(1);
+    localStorage.removeItem("foxdash.viewPresets.v1");
+  });
+
+  it("tolerates corrupt storage", () => {
+    localStorage.setItem("foxdash.viewPresets.v1", "{nope");
+    expect(readViewPresets()).toEqual([]);
+    localStorage.setItem("foxdash.viewPresets.v1", JSON.stringify([{ id: 1 }, null, { id: "x", name: "Ok", kind: "tokens", params: { range: "7d" } }]));
+    expect(readViewPresets()).toHaveLength(1);
+    localStorage.removeItem("foxdash.viewPresets.v1");
+  });
+});
+
+describe("ViewPresetBar", () => {
+  it("applies a builtin preset and saves/deletes a custom one", async () => {
+    localStorage.removeItem("foxdash.viewPresets.v1");
+    const onApply = vi.fn();
+    const { container } = render(
+      <ViewPresetBar
+        kind="tokens"
+        builtins={[{ id: "builtin:by-model-30d", label: "By model (30d)", params: { range: "30d", groupBy: "model" } }]}
+        currentParams={{ range: "7d", groupBy: "type" }}
+        onApply={onApply}
+      />
+    );
+    const select = container.querySelector<HTMLSelectElement>("select")!;
+    act(() => {
+      select.value = "builtin:by-model-30d";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(onApply).toHaveBeenCalledWith({ range: "30d", groupBy: "model" });
+
+    const saveBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save view")!;
+    act(() => saveBtn.click());
+    const name = container.querySelector<HTMLInputElement>('input[aria-label="Preset name"]')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Mine");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const confirm = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save view")!;
+    act(() => confirm.click());
+    expect(readViewPresets().map((p) => p.name)).toEqual(["Mine"]);
+    expect(readViewPresets()[0].params).toEqual({ range: "7d", groupBy: "type" });
+
+    const del = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Delete preset")!;
+    act(() => del.click());
+    expect(readViewPresets()).toEqual([]);
+    localStorage.removeItem("foxdash.viewPresets.v1");
   });
 });

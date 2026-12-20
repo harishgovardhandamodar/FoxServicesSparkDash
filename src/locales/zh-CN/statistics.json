@@ -10,6 +10,8 @@
     "failed": "无法删除"
   },
   "tokens": {
+    "rangeCustom": "自定义",
+    "periodCustom": "所选时段",
     "reset": {
       "label": "重置…",
       "note": "计数将从零重新开始；不会触及推理引擎本身。此操作无法撤销。"
@@ -49,6 +51,7 @@
     "copyFailed": "复制失败：浏览器阻止了剪贴板访问",
     "includeOpenCode": "包含 OpenCode",
     "includeOpenCodeHint": "在这些统计中包含导入的 OpenCode 用量",
+    "searchLabel": "搜索模型和端点", "searchPlaceholder": "搜索模型或端点…", "external": "外部", "clearFilters": "清除筛选", "bucketFocus": "仅显示 {{bucket}}", "queryFocus": "匹配“{{query}}”", "noMatches": "没有模型或端点符合当前筛选条件。",
     "chartTitle": "每{{unit}} Token",
     "hour": "小时",
     "day": "天",
@@ -131,7 +134,7 @@
       "models": "个模型",
       "spark": "Spark",
       "port": "端口",
-      "modelsServed": "服务的模型",
+      "modelsServed": "服务的模型", "filterModel": "仅显示 {{model}}",
       "byEndpoint": "按 Spark 和端点统计的 Token 总量",
       "endpoints": "个端点",
       "openSpark": "打开 {{name}}"
@@ -163,9 +166,16 @@
     "hour_one": "小时",
     "hour_other": "小时",
     "day_one": "天",
-    "day_other": "天"
+    "day_other": "天",
+    "downloadCsv": "下载 CSV"
   },
   "temps": {
+    "last14": "最近 14 天",
+    "last30": "最近 30 天",
+    "range14dLong": "14 天",
+    "range30dLong": "30 天",
+    "rangeCustomLong": "所选时段",
+    "rangeCustom": "自定义",
     "title": "温度",
     "subtitle": "最近 {{range}} 的集群 GPU 温度。服务器保留一周的分钟级历史，因此刷新后图表仍会保留。",
     "rangeAria": "时间范围",
@@ -241,8 +251,17 @@
     "roleWorker": "工作节点"
   },
   "cost": {
+    "periodCustom": "所选时段",
     "usageLoadFailed": "无法加载使用历史",
     "catalogLoadFailed": "无法加载价格目录",
+    "catalogAge": "目录年龄：{{age}}。",
+    "catalogCoverage": "覆盖 {{count}} 个托管模型，来自：{{providers}}。",
+    "catalogCoverageHint": "此处仅包含社区目录中的托管 chat/completion/responses 模型；本地模型和未列出的提供商没有标价。",
+    "catalogMoreProviders": "以及另外 {{count}} 个",
+    "catalogRefreshDisabled": "服务器已关闭价格目录在线刷新（设置 MODEL_PRICES_FETCH=1 可从 GitHub 刷新）。",
+    "catalogRefreshFailed": "无法刷新价格目录；继续显示上次加载的价格。{{error}}",
+    "refreshPrices": "刷新价格",
+    "refreshingPrices": "正在刷新…",
     "catalogPrefix": "价格来自社区维护的",
     "catalogLink": "LiteLLM 目录",
     "catalogSuffix": "（每日刷新{{fetched}}{{stale}}）。",
@@ -284,6 +303,16 @@
     "retry": "重试",
     "pricedAs": "计价模型",
     "chooseModel": "选择一个托管模型来对比您的使用费用。",
+    "modelsSelected": "已选 {{count}} 个模型",
+    "removeModel": "移除 {{model}}",
+    "maxModels": "最多可比较 4 个模型",
+    "compareTitle": "并排对比",
+    "compareBlended": "混合价 / 100万 Token",
+    "compareTotal": "区间总费用",
+    "compareCacheSavings": "缓存节省",
+    "compareMonthly": "月度预测",
+    "compareDelta": "与最便宜差价",
+    "cheapest": "最便宜",
     "perUnit": "每 {{unit}} 费用",
     "rangeAria": "时间范围",
     "emptyChart": "此范围内尚无 Token 流量，因此没有可计价的数据。",
@@ -310,7 +339,8 @@
     "providerOpenCode": "OpenCode",
     "searchPlaceholder": "搜索 {{count}} 个模型…",
     "searchAria": "搜索模型",
-    "noModels": "没有模型匹配“{{query}}”。"
+    "noModels": "没有模型匹配“{{query}}”。",
+    "downloadCsv": "下载 CSV"
   },
   "energy": {
     "clear": {
@@ -360,6 +390,11 @@
     "efficiencyChartAria": "每{{unit}}每 1,000 个生成 Token 的能耗",
     "tableCaption": "最近 {{range}} 各节点能耗",
     "efficiencyValue": "{{value}} Wh / 1k tok",
+    "kpiWhPerMillion": "每 100 万生成 Token 的能耗 (Wh)",
+    "kpiDollarsPerMillion": "每 100 万生成 Token 的能源费用",
+    "kpiCoverage": "覆盖率",
+    "kpiNoPrice": "在设置中填写电价后即可核算能源费用",
+    "kpiHint": "两个指标都以有覆盖的时段能源 / 同期生成 Token 计算（闲置时间计入）；未覆盖时段被排除，绝不按零处理。",
     "insightTop": "{{node}} 的能耗最高：{{kwh}} kWh，占集群总能耗的 {{share}}%{{wattsSuffix}}{{spreadSuffix}}",
     "insightPeak": "功率最高的小时为 {{highAt}}（本地时间），功率为 {{highWatts}}{{lowSuffix}}",
     "insightDay": "{{day}} 的能耗最高，为 {{kwh}} kWh，比数据充分覆盖日期的平均值 {{average}} kWh 高 {{above}}%。",
@@ -378,6 +413,10 @@
     "share": "占比",
     "coverage": "覆盖率",
     "monthly": {
+      "budgetUsed": "已用 {{used}} / {{budget}} 千瓦时预算",
+      "budgetProjected": "按当前节奏预测月末用量：{{projected}} 千瓦时。",
+      "budgetWarn": "已达到月度预算的 80%。",
+      "budgetOver": "已超过月度预算。",
       "title": "月度历史",
       "subtitle": "按 UTC 月份永久保留的总量。它们会保留在重置、重启和集群变更后。月份使用 UTC，因此不一定与本地电费账单相符。",
       "viewAria": "月度视图",
@@ -415,6 +454,9 @@
     "range7d": "7 天",
     "range14d": "14 天",
     "range31d": "31 天",
+    "range30d": "30 天",
+    "range30dLong": "最近 30 天",
+    "rangeCustom": "自定义",
     "range24hLong": "最近 24 小时",
     "range7dLong": "最近 7 天",
     "range14dLong": "最近 14 天",
@@ -469,6 +511,7 @@
     "wallLine": "电表",
     "currentPowerFilled": "30 秒平均值，部分由估算补齐",
     "gpu": "GPU",
-    "cpu": "CPU"
+    "cpu": "CPU",
+    "downloadCsv": "下载 CSV"
   }
 }

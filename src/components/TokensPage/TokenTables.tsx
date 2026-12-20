@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { activeTimeZone } from "../../shared/timeZone";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { fmtPct, formatAgo, sortRows, type EndpointRow, type ModelRow, type SortDir } from "./tokenStats";
+import { isExternalTokenSource } from "../../shared/tokenSources";
+import { Tag } from "../ui/Tag";
 
 const INITIAL_ROWS = 10;
 const fmt = formatTokensCompact;
@@ -131,20 +133,26 @@ function CacheCell({ rate, cached, reported }: { rate: number | null; cached: nu
   return <span title={t("tokens.table.cachedPrompt", { count: cached.toLocaleString() })}>{fmtPct(rate)}</span>;
 }
 
-/** Chips for a list of names, folding the overflow into "+N". */
-function NameList({ names, max = 3 }: { names: readonly string[]; max?: number }) {
+/** Chips for a list of names, folding the overflow into "+N". Chips can drill down when onSelectName is given. */
+function NameList({ names, max = 3, onSelectName }: { names: readonly string[]; max?: number; onSelectName?: (name: string) => void }) {
   const extra = names.length - max;
   return (
     <span className="tk-names" title={names.join(", ")}>
-      {names.slice(0, max).map((n) => (
-        <span key={n} className="tk-chip">{n}</span>
-      ))}
+      {names.slice(0, max).map((n) =>
+        onSelectName ? (
+          <button key={n} type="button" className="tk-chip tk-chip--btn" onClick={() => onSelectName(n)} title={n}>
+            {n}
+          </button>
+        ) : (
+          <span key={n} className="tk-chip">{n}</span>
+        )
+      )}
       {extra > 0 ? <span className="tk-chip tk-chip--more">+{extra}</span> : null}
     </span>
   );
 }
 
-export function ModelTable({ rows, sparkName, nowMs }: { rows: readonly ModelRow[]; sparkName: (id: string) => string; nowMs: number }) {
+export function ModelTable({ rows, sparkName, nowMs, onSelectModel }: { rows: readonly ModelRow[]; sparkName: (id: string) => string; nowMs: number; onSelectModel?: (modelId: string) => void }) {
   const { t } = useTranslation("statistics");
   const cols: Col<ModelRow>[] = [
     { id: "model", label: t("tokens.table.model"), get: (r) => r.modelId },
@@ -167,7 +175,13 @@ export function ModelTable({ rows, sparkName, nowMs }: { rows: readonly ModelRow
       cell={(c, r) => {
         switch (c.id) {
           case "model":
-            return <span className="tk-name" title={r.modelId}>{r.modelId}</span>;
+            return onSelectModel ? (
+              <button type="button" className="tk-link tk-name" onClick={() => onSelectModel(r.modelId)} title={t("tokens.table.filterModel", { model: r.modelId })}>
+                {r.modelId}
+              </button>
+            ) : (
+              <span className="tk-name" title={r.modelId}>{r.modelId}</span>
+            );
           case "generated":
             return <span title={r.generated.toLocaleString()}>{fmt(r.generated)}</span>;
           case "prompt":
@@ -179,7 +193,7 @@ export function ModelTable({ rows, sparkName, nowMs }: { rows: readonly ModelRow
           case "share":
             return <ShareBar share={r.share} />;
           case "sparks":
-            return <NameList names={r.sparkIds.map(sparkName)} />;
+            return <NameList names={r.sparkIds.map((id) => (isExternalTokenSource(id) ? `${sparkName(id)} · ${t("tokens.external")}` : sparkName(id)))} />;
           default:
             return r.lastSeen ? <span title={new Date(r.lastSeen).toLocaleString(undefined, { timeZone: activeTimeZone() })}>{formatAgo(r.lastSeen, nowMs)}</span> : <span className="tk-faint">{"—"}</span>;
         }
@@ -193,12 +207,14 @@ export function EndpointTable({
   sparkName,
   knownSpark,
   onSelectSpark,
+  onSelectModel,
 }: {
   rows: readonly EndpointRow[];
   sparkName: (id: string) => string;
   /** True when the id belongs to a Spark that still exists (so it can be opened). */
   knownSpark: (id: string) => boolean;
   onSelectSpark?: (id: string) => void;
+  onSelectModel?: (modelId: string) => void;
 }) {
   const { t } = useTranslation("statistics");
   const cols: Col<EndpointRow>[] = [
@@ -222,17 +238,27 @@ export function EndpointTable({
       cell={(c, r) => {
         switch (c.id) {
           case "spark":
-            return onSelectSpark && knownSpark(r.sparkId) ? (
-              <button type="button" className="tk-link" onClick={() => onSelectSpark(r.sparkId)} title={t("tokens.table.openSpark", { name: sparkName(r.sparkId) })}>
-                {sparkName(r.sparkId)}
-              </button>
-            ) : (
-              <span className="tk-name">{sparkName(r.sparkId)}</span>
+            return (
+              <>
+                {onSelectSpark && knownSpark(r.sparkId) ? (
+                  <button type="button" className="tk-link" onClick={() => onSelectSpark(r.sparkId)} title={t("tokens.table.openSpark", { name: sparkName(r.sparkId) })}>
+                    {sparkName(r.sparkId)}
+                  </button>
+                ) : (
+                  <span className="tk-name">{sparkName(r.sparkId)}</span>
+                )}
+                {isExternalTokenSource(r.sparkId) ? (
+                  <>
+                    {" "}
+                    <Tag tone="neutral">{t("tokens.external")}</Tag>
+                  </>
+                ) : null}
+              </>
             );
           case "port":
             return r.port > 0 ? r.port : "—";
           case "models":
-            return <NameList names={r.models} max={2} />;
+            return <NameList names={r.models} max={2} onSelectName={onSelectModel} />;
           case "generated":
             return <span title={r.generated.toLocaleString()}>{fmt(r.generated)}</span>;
           case "prompt":

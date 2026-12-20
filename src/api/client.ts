@@ -73,6 +73,7 @@ import type {
   StorageAdvice,
   UpdateStatus,
 } from "./types";
+import { demoEnergyHistory, demoFleetEnergy, demoGpuHistory, demoTokenHistory, isDemoPath } from "../demo/demoFleet";
 import { authHeaders, reportAuthRequired } from "./authToken";
 
 const BASE = "";
@@ -95,6 +96,19 @@ export class ApiError extends Error {
 }
 
 // ─── Generic fetch wrapper ────────────────────────────────
+async function throwApiError(res: Response): Promise<never> {
+  // The server wants a token we do not have (or ours is stale): ask for one.
+  if (res.status === 401) reportAuthRequired();
+  const body = await res.json().catch(() => ({ error: res.statusText })) as Partial<ApiErrorBody> | null;
+  throw new ApiError(
+    body?.error || `HTTP ${res.status}`,
+    res.status,
+    typeof body?.code === "string" ? body.code : undefined,
+    body?.partial === true,
+    body?.i18n,
+  );
+}
+
 export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
   // Only set Content-Type for requests that actually carry a body. Setting it
   // on GET/DELETE was a no-op but could trigger an unnecessary CORS preflight
@@ -105,19 +119,103 @@ export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> 
     ...opts,
     headers: { ...headers, ...authHeaders(), ...(opts?.headers as Record<string, string> | undefined) },
   });
-  if (!res.ok) {
-    // The server wants a token we do not have (or ours is stale): ask for one.
-    if (res.status === 401) reportAuthRequired();
-    const body = await res.json().catch(() => ({ error: res.statusText })) as Partial<ApiErrorBody> | null;
-    throw new ApiError(
-      body?.error || `HTTP ${res.status}`,
-      res.status,
-      typeof body?.code === "string" ? body.code : undefined,
-      body?.partial === true,
-      body?.i18n,
-    );
-  }
+  if (!res.ok) await throwApiError(res);
   return res.json();
+}
+
+interface ConditionalEntry {
+  etag: string;
+  body: unknown;
+}
+
+/** Small LRU-ish cache of history responses keyed by URL; reused when the server answers 304. */
+const conditionalCache = new Map<string, ConditionalEntry>();
+const CONDITIONAL_CACHE_LIMIT = 64;
+
+/**
+ * Persisted copy of the conditional cache (offline read-only mode): the last
+ * good history/token/energy bodies survive a reload, so visited pages can
+ * show timestamped last-known data when the server is unreachable. Bounded
+ * per entry and in total; failures (private mode, quota) just skip persisting.
+ */
+const CONDITIONAL_CACHE_STORAGE_KEY = "foxdash.api.cache.v1";
+const CONDITIONAL_ENTRY_MAX_BYTES = 512 * 1024;
+const CONDITIONAL_TOTAL_MAX_BYTES = 2 * 1024 * 1024;
+
+function persistConditionalCache(): void {
+  try {
+    const entries: Record<string, ConditionalEntry> = {};
+    let total = 0;
+    for (const [path, entry] of conditionalCache) {
+      const size = JSON.stringify(entry.body).length;
+      if (size > CONDITIONAL_ENTRY_MAX_BYTES || total + size > CONDITIONAL_TOTAL_MAX_BYTES) continue;
+      total += size;
+      entries[path] = entry;
+    }
+    localStorage.setItem(CONDITIONAL_CACHE_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    /* storage unavailable: the in-memory cache still works for this session */
+  }
+}
+
+function hydrateConditionalCache(): void {
+  try {
+    const raw = localStorage.getItem(CONDITIONAL_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, ConditionalEntry>;
+    if (!parsed || typeof parsed !== "object") return;
+    for (const [path, entry] of Object.entries(parsed)) {
+      if (conditionalCache.size >= CONDITIONAL_CACHE_LIMIT) break;
+      if (entry && typeof entry.etag === "string" && entry.body !== undefined) {
+        conditionalCache.set(path, entry);
+      }
+    }
+  } catch {
+    /* corrupted cache: start cold */
+  }
+}
+hydrateConditionalCache();
+
+function rememberConditional(path: string, entry: ConditionalEntry) {
+  if (!conditionalCache.has(path) && conditionalCache.size >= CONDITIONAL_CACHE_LIMIT) {
+    const oldest = conditionalCache.keys().next().value;
+    if (oldest !== undefined) conditionalCache.delete(oldest);
+  }
+  conditionalCache.delete(path);
+  conditionalCache.set(path, entry);
+  persistConditionalCache();
+}
+
+/**
+ * GET a history endpoint with If-None-Match revalidation: a 304 resolves with
+ * the previous body, a 200 refreshes the cached copy when the server sends an ETag.
+ */
+export async function apiFetchConditional<T>(path: string): Promise<T> {
+  const cached = conditionalCache.get(path);
+  const headers: Record<string, string> = {};
+  if (cached) headers["If-None-Match"] = cached.etag;
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      headers: { ...headers, ...authHeaders() },
+    });
+  } catch (err) {
+    // Offline read-only mode: serve the last good body when the network is gone.
+    if (cached) return cached.body as T;
+    throw err;
+  }
+  if (res.status === 304) {
+    if (cached) return cached.body as T;
+    throw new ApiError("HTTP 304", 304);
+  }
+  if (!res.ok) {
+    if (res.status >= 500 && cached) return cached.body as T;
+    await throwApiError(res);
+  }
+  const etag = res.headers?.get?.("etag") ?? null;
+  const body = (await res.json()) as T;
+  if (etag) rememberConditional(path, { etag, body });
+  return body;
 }
 
 // ─── Sparks CRUD ─────────────────────────────────────────
@@ -126,6 +224,7 @@ export function fetchSparks(): Promise<{ sparks: SparkConfig[] }> {
 }
 
 export function fetchFleetEnergy(): Promise<FleetEnergy> {
+  if (isDemoPath()) return Promise.resolve(demoFleetEnergy());
   return apiFetch("/api/fleet-energy");
 }
 
@@ -193,17 +292,47 @@ export function fetchEventsPage(opts?: {
 
 /** Daily (35 d) and hourly (72 h) token buckets per Spark / port / model. */
 export function fetchTokenHistory(): Promise<TokenHistory> {
-  return apiFetch("/api/llm-token-totals/history");
+  if (isDemoPath()) return Promise.resolve(demoTokenHistory());
+  return apiFetchConditional("/api/llm-token-totals/history");
+}
+
+export interface TokenChartBucket {
+  key: string;
+  total: number;
+  values: Record<string, number>;
+}
+
+export interface TokenChartData {
+  generatedAt: number;
+  range: string;
+  groupBy: string;
+  unit: "hour" | "day";
+  buckets: TokenChartBucket[];
+  series: Array<{ id: string; label: string; total: number }>;
+}
+
+/** Server-aggregated chart buckets for a range/grouping (no full row payload). */
+export function fetchTokenChart(params: {
+  range: string;
+  groupBy: string;
+  start?: string;
+  end?: string;
+}): Promise<TokenChartData> {
+  const q = new URLSearchParams({ range: params.range, groupBy: params.groupBy });
+  if (params.start) q.set("start", params.start);
+  if (params.end) q.set("end", params.end);
+  return apiFetchConditional(`/api/llm-token-totals/chart?${q.toString()}`);
 }
 
 /** Hourly fleet energy for up to 31 days, per node. */
 export function fetchEnergyHistory(): Promise<EnergyHistory> {
-  return apiFetch("/api/fleet-energy/history");
+  if (isDemoPath()) return Promise.resolve(demoEnergyHistory());
+  return apiFetchConditional("/api/fleet-energy/history");
 }
 
 /** Permanent per-month fleet energy (survives resets, restarts and fleet changes). */
 export function fetchMonthlyEnergy(): Promise<MonthlyEnergy> {
-  return apiFetch("/api/fleet-energy/monthly");
+  return apiFetchConditional("/api/fleet-energy/monthly");
 }
 
 /** Latest metrics snapshot for one Spark (includes per-port LLM modelId). */
@@ -759,6 +888,40 @@ export function shutdownSpark(id: string): Promise<PowerResult> {
   return apiFetch(`/api/sparks/${id}/shutdown`, { method: "POST" });
 }
 
+/** Suppress this unit's alerts/exceptions for `minutes` (maintenance window). */
+export function setSparkMaintenance(id: string, minutes: number): Promise<{ id: string; maintenanceUntil: number }> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/maintenance`, {
+    method: "POST",
+    body: JSON.stringify({ minutes }),
+  });
+}
+
+/** End a unit's maintenance window now. */
+export function clearSparkMaintenance(id: string): Promise<{ id: string; maintenanceUntil: null }> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/maintenance`, { method: "DELETE" });
+}
+
+export interface QuickTestResult {
+  content: string;
+  modelId: string;
+  port: number;
+  via: string;
+  latencyMs: number;
+  finishReason: string | null;
+  usage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+}
+
+/** One chat completion against a Spark's LLM port (direct or SSH-tunnelled by the server). */
+export function quickTestLlm(
+  id: string,
+  body: { port?: number; modelId?: string; prompt: string; system?: string; maxTokens?: number; temperature?: number }
+): Promise<QuickTestResult> {
+  return apiFetch(`/api/sparks/${encodeURIComponent(id)}/llm/quick-test`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Send a Wake-on-LAN magic packet to a single Spark. */
 export function wakeSpark(id: string): Promise<PowerResult> {
   return apiFetch(`/api/sparks/${id}/wake`, { method: "POST" });
@@ -989,6 +1152,15 @@ export function fetchAlerts(): Promise<AlertsResponse> {
   return apiFetch("/api/alerts");
 }
 
+/** Pause all alert evaluation/notifications for `minutes` (global snooze). */
+export function snoozeAlerts(minutes: number): Promise<{ snoozedUntil: number }> {
+  return apiFetch("/api/alerts/snooze", { method: "POST", body: JSON.stringify({ minutes }) });
+}
+
+export function clearAlertsSnooze(): Promise<{ snoozedUntil: null }> {
+  return apiFetch("/api/alerts/snooze", { method: "DELETE" });
+}
+
 export function fetchAlertsConfig(): Promise<AlertsConfig> {
   return apiFetch("/api/alerts/config");
 }
@@ -1210,7 +1382,8 @@ export interface GpuHistoryResponse {
 }
 
 export function getGpuHistory(sparkId: string, windowMs: number): Promise<GpuHistoryResponse> {
-  return apiFetch<GpuHistoryResponse>(`/api/sparks/${encodeURIComponent(sparkId)}/gpu-history?windowMs=${Math.round(windowMs)}`);
+  if (isDemoPath()) return Promise.resolve(demoGpuHistory(windowMs));
+  return apiFetchConditional<GpuHistoryResponse>(`/api/sparks/${encodeURIComponent(sparkId)}/gpu-history?windowMs=${Math.round(windowMs)}`);
 }
 
 /** The 48 h / 30 d unit history (Settings → Metrics history; `{ enabled: false }` while off). */
@@ -1220,7 +1393,7 @@ export function getUnitHistory(
   withCounts = false
 ): Promise<MetricsHistoryResponse> {
   const counts = withCounts ? "&counts=1" : "";
-  return apiFetch<MetricsHistoryResponse>(
+  return apiFetchConditional<MetricsHistoryResponse>(
     `/api/sparks/${encodeURIComponent(sparkId)}/history?range=${range}${counts}`
   );
 }

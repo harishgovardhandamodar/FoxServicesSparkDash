@@ -100,6 +100,58 @@ describe("SettingsDialog fleet GPU clock and Save", () => {
     expect(container.textContent).toContain(`Fox-Dash v${packageJson.version}`);
   });
 
+  it("offers Auto with an optional daytime schedule, applied instantly", async () => {
+    localStorage.setItem("foxdash-theme", "dark");
+    localStorage.removeItem("foxdash-theme-schedule");
+    const { container } = render(<SettingsDialog open onClose={vi.fn()} onSaved={vi.fn()} />);
+    await settle();
+
+    const scheduleSwitch = () =>
+      container.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Follow the daytime schedule"]');
+    expect(scheduleSwitch()).toBeNull();
+
+    container.querySelector<HTMLButtonElement>(".sw--auto")!.click();
+    await settle();
+    expect(localStorage.getItem("foxdash-theme")).toBe("auto");
+    const toggle = scheduleSwitch()!;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+
+    toggle.click();
+    await settle();
+    const hour = new Date().getHours();
+    const scheduled = hour >= 7 && hour < 19 ? "light" : "dark";
+    expect(localStorage.getItem("foxdash-theme-schedule")).toBe("1");
+    expect(document.documentElement.getAttribute("data-theme")).toBe(scheduled);
+    expect(scheduleSwitch()!.getAttribute("aria-checked")).toBe("true");
+
+    scheduleSwitch()!.click();
+    await settle();
+    expect(localStorage.getItem("foxdash-theme-schedule")).toBe("0");
+    // Back to the system scheme; jsdom reports none, which resolves to dark.
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("applies the time-format preference instantly and stores it locally", async () => {
+    localStorage.removeItem("foxdash-hour-cycle");
+    const { container } = render(<SettingsDialog open onClose={vi.fn()} onSaved={vi.fn()} />);
+    await settle();
+
+    const option = (label: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time format"] button')].find((b) => b.textContent?.trim() === label)!;
+    expect(option("24-hour").getAttribute("aria-checked")).toBe("true");
+
+    option("12-hour").click();
+    await settle();
+    expect(localStorage.getItem("foxdash-hour-cycle")).toBe("h12");
+    expect(option("12-hour").getAttribute("aria-checked")).toBe("true");
+
+    option("Auto").click();
+    await settle();
+    expect(localStorage.getItem("foxdash-hour-cycle")).toBe("auto");
+    expect(option("Auto").getAttribute("aria-checked")).toBe("true");
+  });
+
   it("enables Save for a cap pick alone, and saves nothing while the fleet refuses it", async () => {
     const onClose = vi.fn();
     const onSaved = vi.fn();

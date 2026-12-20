@@ -6,6 +6,7 @@ import { StackedBarChart, type BarLine, type BarSeries } from "../ui/StackedBarC
 import { Tag } from "../ui/Tag";
 import { SettingsLink } from "../ui/SettingsLink";
 import { formatKwh, formatMoney, type HourPrice } from "./energyStats";
+import { budgetAlertLevel, budgetFraction, projectMonthEndKwh } from "../../shared/energyBudget";
 import { wallMonth } from "./wallStats";
 import {
   fleetCoverage,
@@ -29,6 +30,7 @@ interface ViewProps {
   colorOf: (id: string) => string;
   pricing: MonthPricing;
   currency: string;
+  budgetKwh?: number | null;
 }
 
 /** Permanent monthly totals: pick a month for per-node figures, or a year for twelve bars. */
@@ -37,6 +39,7 @@ export function MonthlyEnergy({
   price,
   hourPrice = null,
   currency,
+  budgetKwh = null,
   reloadToken = 0,
 }: {
   nameOf: (id: string) => string;
@@ -45,6 +48,8 @@ export function MonthlyEnergy({
   /** Time of use: each recorded hour is priced at its own rate. */
   hourPrice?: HourPrice | null;
   currency: string;
+  /** Monthly budget target in kWh; null hides the budget bar. */
+  budgetKwh?: number | null;
   /** Change this value (e.g. after a Reset) to refetch immediately. */
   reloadToken?: number;
 }) {
@@ -136,6 +141,7 @@ export function MonthlyEnergy({
           colorOf={colorOf}
           pricing={pricing}
           currency={currency}
+          budgetKwh={budgetKwh}
         />
       ) : (
         <YearView months={months} year={activeYear} nameOf={nameOf} colorOf={colorOf} pricing={pricing} currency={currency} />
@@ -152,6 +158,7 @@ function MonthView({
   colorOf,
   pricing,
   currency,
+  budgetKwh = null,
 }: ViewProps & { month: MonthlyEnergyMonth | null; label: string; now: number }) {
   const metered = month?.totalWallWh != null;
   const { t } = useTranslation("statistics");
@@ -163,6 +170,9 @@ function MonthView({
   const { cost, unbinnedKwh } = monthCost(month, pricing);
   const tou = pricing.hourPrice != null;
   const eff = month.whPerOutputToken != null ? month.whPerOutputToken * 1000 : null;
+  const budgetFractionUsed = budgetKwh ? budgetFraction(kwh, budgetKwh) : null;
+  const budgetProjected = budgetKwh ? projectMonthEndKwh({ monthKwh: kwh, monthStartMs: month.startMs, monthEndMs: month.endMs, nowMs: now }) : null;
+  const budgetLevel = budgetKwh ? budgetAlertLevel(kwh, budgetKwh) : null;
   return (
     <>
       <div className="en-monthly__stats" role="group" aria-label={t("energy.monthly.summaryAria", { label })}>
@@ -181,6 +191,24 @@ function MonthView({
           <Tag tone={month.closed ? "good" : "warn"}>{month.closed ? t("energy.monthly.closed") : t("energy.monthly.open")}</Tag>
         </div>
       </div>
+      {budgetKwh && budgetFractionUsed != null ? (
+        <div className="en-budget" role="status">
+          <div className="en-budget__head">
+            <span>{t("energy.monthly.budgetUsed", { used: formatKwh(kwh), budget: formatKwh(budgetKwh) })}</span>
+            <span className="mono">{pct(budgetFractionUsed)}</span>
+          </div>
+          <div className="en-budget__track" aria-hidden="true">
+            <i
+              className={budgetLevel === "critical" ? "is-over" : budgetLevel === "warning" ? "is-warn" : undefined}
+              style={{ width: `${Math.min(100, budgetFractionUsed * 100)}%` }}
+            />
+          </div>
+          <p className="en-panel__sub">
+            {budgetProjected != null ? t("energy.monthly.budgetProjected", { projected: formatKwh(budgetProjected) }) : ""}
+            {budgetLevel === "critical" ? ` ${t("energy.monthly.budgetOver")}` : budgetLevel === "warning" ? ` ${t("energy.monthly.budgetWarn")}` : ""}
+          </p>
+        </div>
+      ) : null}
       <div className="en-table-wrap">
         <table className="en-table">
           <caption className="sr-only">{t("energy.monthly.tableCaption", { label })}</caption>

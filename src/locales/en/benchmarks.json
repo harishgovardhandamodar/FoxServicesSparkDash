@@ -1,5 +1,6 @@
 {
   "page": {
+    "loading": "Loading benchmark…",
     "unknown": "Unknown benchmark.",
     "benchmarks": "Benchmarks",
     "benchmark": "Benchmark",

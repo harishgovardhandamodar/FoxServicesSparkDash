@@ -5,10 +5,11 @@ import { useModalPresence } from "../hooks/useModalPresence";
 import { useOverlayClose } from "../hooks/useOverlayClose";
 import { useFocusTrap } from "../hooks/useFocusTrap";
 import {
+  credentialKey,
   fetchAuthStatus,
-  getToken,
+  hasCredential,
+  loginWithToken,
   onAuthRequired,
-  setToken,
   type AuthPromptReason,
 } from "../api/authToken";
 
@@ -19,7 +20,7 @@ interface AccessTokenDialogProps {
   onClose: (saved?: boolean) => void;
 }
 
-type AccessTokenError = "rejected" | "savedRejected";
+type AccessTokenError = "rejected" | "savedRejected" | "rateLimited";
 
 export function AccessTokenDialog({ open, reason, onClose }: AccessTokenDialogProps) {
   const { t } = useTranslation("devices");
@@ -40,7 +41,7 @@ export function AccessTokenDialog({ open, reason, onClose }: AccessTokenDialogPr
       return;
     }
     // Reopened by a refusal while a token is stored: that token is the problem.
-    setError(reason === "rejected" && getToken() ? "savedRejected" : null);
+    setError(reason === "rejected" && hasCredential() ? "savedRejected" : null);
     const t = window.setTimeout(() => inputRef.current?.focus(), 50);
     return () => window.clearTimeout(t);
   }, [open, reason]);
@@ -71,10 +72,20 @@ export function AccessTokenDialog({ open, reason, onClose }: AccessTokenDialogPr
         return;
       }
     } catch {
-      // Could not verify (server unreachable); keep the token and let the
-      // next request decide.
+      // Could not verify (server unreachable); the login exchange below keeps a
+      // local token fallback so the next request can decide.
     }
-    setToken(candidate);
+    const outcome = await loginWithToken(candidate);
+    if (outcome === "rejected") {
+      setError("rejected");
+      setSubmitting(false);
+      return;
+    }
+    if (outcome === "rateLimited") {
+      setError("rateLimited");
+      setSubmitting(false);
+      return;
+    }
     onClose(true);
   };
 
@@ -132,7 +143,11 @@ export function AccessTokenDialog({ open, reason, onClose }: AccessTokenDialogPr
 
           {error && (
             <div role="alert" className="rounded bg-danger/20 px-3 py-2 text-xs text-danger">
-              {error === "rejected" ? t("accessToken.errors.rejected") : t("accessToken.errors.savedRejected")}
+              {error === "rejected"
+                ? t("accessToken.errors.rejected")
+                : error === "savedRejected"
+                  ? t("accessToken.errors.savedRejected")
+                  : t("accessToken.errors.rateLimited")}
             </div>
           )}
         </div>
@@ -179,7 +194,7 @@ export function AccessTokenPrompt() {
     () =>
       onAuthRequired((next) => {
         if (openRef.current) return;
-        if (next === "rejected" && dismissedFor.current === getToken()) return;
+        if (next === "rejected" && dismissedFor.current === credentialKey()) return;
         openRef.current = true;
         setReason(next);
         setOpen(true);
@@ -189,7 +204,7 @@ export function AccessTokenPrompt() {
 
   const handleClose = useCallback((saved?: boolean) => {
     openRef.current = false;
-    dismissedFor.current = saved ? null : getToken();
+    dismissedFor.current = saved ? null : credentialKey();
     setOpen(false);
   }, []);
 

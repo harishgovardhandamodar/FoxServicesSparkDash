@@ -22,6 +22,29 @@
   cursor: pointer;
   user-select: none;
 }
+.tk-search input {
+  width: 180px;
+  max-width: 44vw;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.tk-search input:focus {
+  border-color: var(--color-accent);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-accent-soft);
+}
+.tk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12.5px;
+  color: var(--color-muted-strong);
+}
 .tk-toggle input {
   position: absolute;
   width: 1px;
@@ -75,26 +98,6 @@
   color: var(--color-success);
 }
 .tk-copymsg.is-err {
-  color: var(--color-danger);
-}
-
-/* Notices */
-.tk-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 16px 18px;
-  font-size: 13.5px;
-  color: var(--color-muted-strong);
-}
-.tk-note b {
-  color: var(--color-text-strong);
-  font-weight: 600;
-}
-.tk-note--err {
-  justify-content: space-between;
-  border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
   color: var(--color-danger);
 }
 
@@ -267,6 +270,21 @@
   text-transform: uppercase;
   color: var(--color-muted);
 }
+/* Sticky first column keeps row identity visible while scrolling wide tables sideways. */
+.tk-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: 1px 0 0 var(--color-border);
+}
+.tk-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--color-surface-elevated);
+  box-shadow: 1px 0 0 var(--color-border);
+}
 .tk-table th button {
   display: inline-flex;
   align-items: center;
@@ -347,6 +365,14 @@
 }
 .tk-chip--more {
   flex: none;
+}
+button.tk-chip {
+  cursor: pointer;
+  font: inherit;
+}
+button.tk-chip:hover {
+  border-color: var(--color-accent);
+  color: var(--color-text-strong);
 }
 .tk-share {
   display: inline-flex;

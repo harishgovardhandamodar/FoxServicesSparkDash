@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import { authStatus, authorizeUpgrade, createAuthMiddleware, setTailscaleName } from "../../auth.js";
 
-const ENV_KEYS = ["FOXDASH_TOKEN", "DASHBOARD_TOKEN", "BIND_HOST", "FOXDASH_ALLOW_OPEN_REMOTE", "FOXDASH_ALLOWED_HOSTS"];
+const ENV_KEYS = ["FOXDASH_TOKEN", "DASHBOARD_TOKEN", "FOXDASH_READONLY_TOKEN", "BIND_HOST", "FOXDASH_ALLOW_OPEN_REMOTE", "FOXDASH_ALLOWED_HOSTS"];
 
 function withEnv(env, fn) {
   const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
@@ -43,18 +43,18 @@ function passesMiddleware(request) {
 test("no token configured: nothing to ask for, on loopback or a remote bind", () => {
   for (const BIND_HOST of ["127.0.0.1", "0.0.0.0"]) {
     withEnv({ BIND_HOST }, () => {
-      assert.deepEqual(authStatus(req()), { tokenRequired: false, authenticated: true });
+      assert.deepEqual(authStatus(req()), { tokenRequired: false, authenticated: true, role: "admin" });
     });
   }
 });
 
 test("token configured: required, and only the right token authenticates", () => {
   withEnv({ FOXDASH_TOKEN: "s3cret", BIND_HOST: "0.0.0.0" }, () => {
-    assert.deepEqual(authStatus(req()), { tokenRequired: true, authenticated: false });
-    assert.deepEqual(authStatus(req({ bearer: "wrong" })), { tokenRequired: true, authenticated: false });
-    assert.deepEqual(authStatus(req({ bearer: "s3cret" })), { tokenRequired: true, authenticated: true });
+    assert.deepEqual(authStatus(req()), { tokenRequired: true, authenticated: false, role: null });
+    assert.deepEqual(authStatus(req({ bearer: "wrong" })), { tokenRequired: true, authenticated: false, role: null });
+    assert.deepEqual(authStatus(req({ bearer: "s3cret" })), { tokenRequired: true, authenticated: true, role: "admin" });
     // The WebSocket passes the token as ?token=, so the status must accept it too.
-    assert.deepEqual(authStatus(req({ query: "s3cret" })), { tokenRequired: true, authenticated: true });
+    assert.deepEqual(authStatus(req({ query: "s3cret" })), { tokenRequired: true, authenticated: true, role: "admin" });
   });
 });
 
@@ -83,7 +83,7 @@ test("the response never echoes the configured or provided token", () => {
   withEnv({ FOXDASH_TOKEN: "s3cret-value" }, () => {
     const body = JSON.stringify(authStatus(req({ bearer: "s3cret-value" })));
     assert.doesNotMatch(body, /s3cret-value/);
-    assert.deepEqual(Object.keys(authStatus(req())).sort(), ["authenticated", "tokenRequired"]);
+    assert.deepEqual(Object.keys(authStatus(req())).sort(), ["authenticated", "role", "tokenRequired"]);
   });
 });
 

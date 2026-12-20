@@ -24,7 +24,14 @@ export function createLlmTokenTotalsHandler(ledger) {
 }
 
 /** Register the read-only token-totals endpoints (lifetime/range totals + the detailed history). */
-export function registerLlmTokenTotalsRoute(app, ledger, foxServicesSource = null) {
+export function registerLlmTokenTotalsRoute(app, ledger, foxServicesSourceOrOptions = null) {
+  // Third argument: the Fox-services source (main) or an options object
+  // ({ now } for the chart endpoint's clock; { foxServicesSource, now } works too).
+  const opts =
+    foxServicesSourceOrOptions && typeof foxServicesSourceOrOptions === "object" ? foxServicesSourceOrOptions : {};
+  const foxServicesSource =
+    typeof opts.recentRequests === "function" ? opts : (opts.foxServicesSource ?? null);
+  const now = typeof opts.now === "function" ? opts.now : Date.now;
   app.get("/api/llm-token-totals/history", (_req, res) => res.json(ledger.history()));
   // Sanitized per-request rows captured by the Fox-services gateways (no prompt
   // text — see sanitizeUsageRow). Optional ?node=<gateway sourceId>&limit=.
@@ -32,6 +39,19 @@ export function registerLlmTokenTotalsRoute(app, ledger, foxServicesSource = nul
     if (!foxServicesSource) return res.json({ enabled: false, gateways: [], requests: [] });
     const gateway = typeof req.query?.node === "string" && req.query.node ? req.query.node : undefined;
     res.json(foxServicesSource.recentRequests({ gateway, limit: req.query?.limit }));
+  });
+  app.get("/api/llm-token-totals/chart", (req, res) => {
+    const range = String(req.query.range || "7d");
+    const groupBy = ["type", "model", "spark"].includes(String(req.query.groupBy)) ? String(req.query.groupBy) : "type";
+    res.json(
+      ledger.chartData({
+        range,
+        groupBy,
+        startKey: typeof req.query.start === "string" ? req.query.start : null,
+        endKey: typeof req.query.end === "string" ? req.query.end : null,
+        nowMs: now(),
+      })
+    );
   });
   // Reset the counted totals and history; optional ?sparkId= limits it to one Spark.
   app.delete("/api/llm-token-totals", (req, res) => {

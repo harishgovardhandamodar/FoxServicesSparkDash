@@ -10,6 +10,8 @@
     "failed": "Could not delete"
   },
   "tokens": {
+    "rangeCustom": "Custom",
+    "periodCustom": "the selected period",
     "reset": {
       "label": "Reset…",
       "note": "Counting restarts from zero; the engines themselves are not touched. This can't be undone."
@@ -49,6 +51,7 @@
     "copyFailed": "Copy failed: the browser blocked clipboard access",
     "includeOpenCode": "Include OpenCode",
     "includeOpenCodeHint": "Include imported OpenCode usage in these totals",
+    "searchLabel": "Search models and endpoints", "searchPlaceholder": "Search models or endpoints…", "external": "External", "clearFilters": "Clear filters", "bucketFocus": "Showing {{bucket}} only", "queryFocus": "Matching “{{query}}”", "noMatches": "No models or endpoints match the current filters.",
     "chartTitle": "Tokens per {{unit}}",
     "hour": "hour",
     "day": "day",
@@ -131,7 +134,7 @@
       "models": "models",
       "spark": "Spark",
       "port": "Port",
-      "modelsServed": "Models served",
+      "modelsServed": "Models served", "filterModel": "Show only {{model}}",
       "byEndpoint": "Token totals by Spark and endpoint",
       "endpoints": "endpoints",
       "openSpark": "Open {{name}}"
@@ -163,9 +166,16 @@
     "hour_one": "hour",
     "hour_other": "hours",
     "day_one": "day",
-    "day_other": "days"
+    "day_other": "days",
+    "downloadCsv": "Download CSV"
   },
   "temps": {
+    "last14": "Last 14 d",
+    "last30": "Last 30 d",
+    "range14dLong": "14 days",
+    "range30dLong": "30 days",
+    "rangeCustomLong": "the selected period",
+    "rangeCustom": "Custom",
     "title": "Temps",
     "subtitle": "GPU temperature across the fleet over the last {{range}}. Minute-resolution history is kept for a week on the server, so the graphs survive a refresh.",
     "rangeAria": "Time range",
@@ -241,8 +251,17 @@
     "roleWorker": "worker"
   },
   "cost": {
+    "periodCustom": "the selected period",
     "usageLoadFailed": "Could not load usage history",
     "catalogLoadFailed": "Could not load the price catalog",
+    "catalogAge": "Catalog age: {{age}}.",
+    "catalogCoverage": "Covers {{count}} hosted models from: {{providers}}.",
+    "catalogCoverageHint": "Only hosted chat/completion/responses models in the community catalog appear here; local models and providers not listed have no list price.",
+    "catalogMoreProviders": "+{{count}} more",
+    "catalogRefreshDisabled": "Outbound catalog refresh is off on the server (set MODEL_PRICES_FETCH=1 to refresh from GitHub).",
+    "catalogRefreshFailed": "Could not refresh the price catalog; showing the previously loaded prices. {{error}}",
+    "refreshPrices": "Refresh prices",
+    "refreshingPrices": "Refreshing…",
     "catalogPrefix": "Prices come from the community-maintained",
     "catalogLink": "LiteLLM catalog",
     "catalogSuffix": " (refreshed daily{{fetched}}{{stale}}).",
@@ -284,6 +303,16 @@
     "retry": "Retry",
     "pricedAs": "Priced as",
     "chooseModel": "Choose a hosted model to price your usage against.",
+    "modelsSelected": "{{count}} models selected",
+    "removeModel": "Remove {{model}}",
+    "maxModels": "Up to 4 models can be compared",
+    "compareTitle": "Side-by-side comparison",
+    "compareBlended": "Blended / 1M tok",
+    "compareTotal": "Total in range",
+    "compareCacheSavings": "Cache savings",
+    "compareMonthly": "Monthly projection",
+    "compareDelta": "Vs cheapest",
+    "cheapest": "Cheapest",
     "perUnit": "Cost per {{unit}}",
     "rangeAria": "Time range",
     "emptyChart": "No token traffic in this range yet, so there is nothing to price.",
@@ -310,7 +339,8 @@
     "providerOpenCode": "OpenCode",
     "searchPlaceholder": "Search {{count}} models…",
     "searchAria": "Search models",
-    "noModels": "No models match “{{query}}”."
+    "noModels": "No models match “{{query}}”.",
+    "downloadCsv": "Download CSV"
   },
   "energy": {
     "clear": {
@@ -360,6 +390,11 @@
     "efficiencyChartAria": "Energy per 1,000 generated tokens per {{unit}}",
     "tableCaption": "Energy by node for the last {{range}}",
     "efficiencyValue": "{{value}} Wh / 1k tok",
+    "kpiWhPerMillion": "Wh per 1M generated tokens",
+    "kpiDollarsPerMillion": "Energy cost per 1M generated tokens",
+    "kpiCoverage": "Coverage",
+    "kpiNoPrice": "Set a tariff in Settings to price energy",
+    "kpiHint": "Both KPIs divide covered energy by the tokens generated in those same hours (idle time counts). Uncovered hours are excluded, never treated as zero.",
     "insightTop": "{{node}} uses the most energy: {{kwh}} kWh, {{share}}% of the fleet total{{wattsSuffix}}{{spreadSuffix}}",
     "insightPeak": "The highest-draw hour was {{highAt}} (local) at {{highWatts}}{{lowSuffix}}",
     "insightDay": "{{day}} was the highest-use day with {{kwh}} kWh, {{above}}% above the {{average}} kWh average of well-covered days.",
@@ -378,6 +413,10 @@
     "share": "Share",
     "coverage": "Coverage",
     "monthly": {
+      "budgetUsed": "{{used}} of {{budget}} kWh budget used",
+      "budgetProjected": "Projected month-end: {{projected}} kWh at the current pace.",
+      "budgetWarn": "80% of the monthly budget has been reached.",
+      "budgetOver": "Monthly budget exceeded.",
       "title": "Monthly history",
       "subtitle": "Totals per UTC month, kept permanently. They survive resets, restarts and changes to the fleet. Months are UTC, so they will not match a local-time electricity bill.",
       "viewAria": "Monthly view",
@@ -415,6 +454,9 @@
     "range7d": "7 d",
     "range14d": "14 d",
     "range31d": "31 d",
+    "range30d": "30 d",
+    "range30dLong": "the last 30 days",
+    "rangeCustom": "Custom",
     "range24hLong": "24 hours",
     "range7dLong": "7 days",
     "range14dLong": "14 days",
@@ -469,6 +511,7 @@
     "wallLine": "Wall",
     "currentPowerFilled": "30 s average, partly filled",
     "gpu": "GPU",
-    "cpu": "CPU"
+    "cpu": "CPU",
+    "downloadCsv": "Download CSV"
   }
 }

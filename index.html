@@ -4,9 +4,19 @@
   <meta charset="UTF-8" />
   <script>
     // Apply the saved theme before first paint (every page, including the standalone Showcase window).
+    // "auto" resolves like src/shared/theme.ts: daytime schedule if enabled, else the system colour scheme.
     try {
       var t = localStorage.getItem("foxdash-theme");
-      if (t === "white" || t === "light" || t === "dark" || t === "oled") document.documentElement.setAttribute("data-theme", t);
+      var resolved = t;
+      if (t === "auto") {
+        if (localStorage.getItem("foxdash-theme-schedule") === "1") {
+          var h = new Date().getHours();
+          resolved = h >= 7 && h < 19 ? "light" : "dark";
+        } else {
+          resolved = !window.matchMedia || window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+      }
+      if (resolved === "white" || resolved === "light" || resolved === "dark" || resolved === "oled") document.documentElement.setAttribute("data-theme", resolved);
     } catch (e) {}
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />

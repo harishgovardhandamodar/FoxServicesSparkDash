@@ -1,4 +1,10 @@
 {
+  "actions.maintenance": "维护",
+  "actions.maintenance1h": "1 小时",
+  "actions.maintenance24h": "24 小时",
+  "actions.maintenanceUntil": "维护至 {{until}}",
+  "actions.endMaintenance": "结束维护",
+  "actions.maintenanceFailed": "无法更新维护状态：{{error}}",
   "cacheHistory.notReported": "未报告",
   "cacheHistory.quantileOpen": "高于 {{lower}} 秒（上界开放）",
   "cacheHistory.quantile": "约 {{value}} 秒（桶上限 {{upper}} 秒）",

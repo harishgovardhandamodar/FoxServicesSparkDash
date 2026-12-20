@@ -184,3 +184,44 @@ describe("EditSparkDialog SSH port", () => {
     );
   });
 });
+
+describe("EditSparkDialog alert thresholds", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WebSocket", MemoryWebSocket);
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { protocol: "http:", host: "localhost:5555" },
+    });
+    vi.mocked(fetchSparks).mockResolvedValue({
+      sparks: [{ ...spark, alertThresholds: { gpuTempWarnC: 75, diskPct: 85 } }],
+    } as never);
+    vi.mocked(updateSpark).mockResolvedValue({ success: true, spark } as never);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows stored overrides and saves edited ones", async () => {
+    render(<EditSparkDialog open sparkId="lab" onClose={() => {}} onSaved={() => {}} />);
+    await flush();
+
+    const warn = document.querySelector<HTMLInputElement>('input[aria-label="GPU warning (°C)"]')!;
+    const disk = document.querySelector<HTMLInputElement>('input[aria-label="Disk alert (%)"]')!;
+    expect(warn.value).toBe("75");
+    expect(disk.value).toBe("85");
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    act(() => {
+      setter.call(warn, "70");
+      warn.dispatchEvent(new Event("input", { bubbles: true }));
+      setter.call(disk, "80");
+      disk.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await flush();
+
+    const save = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Save")!;
+    act(() => save.click());
+    await flush();
+
+    const patch = vi.mocked(updateSpark).mock.calls.at(-1)![1] as { alertThresholds?: unknown };
+    expect(patch.alertThresholds).toEqual(expect.objectContaining({ gpuTempWarnC: 70, diskPct: 80 }));
+  });
+});

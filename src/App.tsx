@@ -1,9 +1,10 @@
 import { BenchIcon } from "./components/bench/BenchIcon";
 import { setConfiguredTimeZone } from "./shared/timeZone";
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { Suspense, useState, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useBenchLabels } from "./components/shell/useBenchLabels";
 import { useSnapshot } from "./hooks/useSnapshot";
+import { useDemoSnapshot } from "./hooks/useDemoSnapshot";
 import { useFleetAlerts } from "./hooks/useFleetAlerts";
 import { useBrowserAlerts } from "./hooks/useBrowserAlerts";
 import { useAppRoute, useRoute } from "./hooks/useRoute";
@@ -28,8 +29,6 @@ import {
   shouldOfferUpdate,
 } from "./components/UpdateAvailableDialog";
 import { OverviewPage } from "./components/OverviewPage/OverviewPage";
-import { ShowcasePage } from "./components/ShowcasePage/ShowcasePage";
-import { ShowcaseView } from "./components/ShowcasePage/ShowcaseView";
 import { KioskPage } from "./components/KioskPage/KioskPage";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -53,8 +52,11 @@ import {
   ExpandIcon,
   KeyIcon,
   DiskIcon,
+  WrenchIcon,
+  AlertTriangleIcon,
 } from "./components/ui/icons";
 import { ConnectionBanner } from "./components/ui/ConnectionBanner";
+import { FreshnessStrip } from "./components/ui/FreshnessStrip";
 import { ErrorBanner } from "./components/ui/ErrorBanner";
 import {
   ACTIVITY_ID,
@@ -65,6 +67,7 @@ import {
   TEMPS_ID,
   TOKENS_ID,
   COST_ID,
+  DIAGNOSTICS_ID,
   KIOSK_ID,
   API_KEYS_ID,
   LLM_SERVERS_ID,
@@ -79,20 +82,36 @@ import {
 } from "./constants";
 import { TokensPage } from "./components/TokensPage/TokensPage";
 import { CostPage } from "./components/CostPage/CostPage";
+import { DiagnosticsPage } from "./components/DiagnosticsPage/DiagnosticsPage";
 import { ApiKeysPage } from "./components/ApiKeysPage/ApiKeysPage";
 import { TrainingPage } from "./components/TrainingPage/TrainingPage";
 import { EnergyPage } from "./components/EnergyPage/EnergyPage";
 import { TempsPage } from "./components/TempsPage/TempsPage";
 import { ActivityPage } from "./components/ActivityPage/ActivityPage";
-import { StoragePage } from "./components/StoragePage/StoragePage";
-import { BenchPage } from "./components/bench/BenchPage";
 import { BENCH_SPARK_KEY, NAV_BENCH_TYPES } from "./components/bench/benchCatalog";
 import type { AuthMode, Settings, SparkSnapshot } from "./api/types";
 import { AccessTokenPrompt } from "./components/AccessTokenDialog";
-import { onTokenChange } from "./api/authToken";
+import { fetchAuthStatus, getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, type AuthRole } from "./api/authToken";
+import { PREFS_APPLIED_EVENT, initPreferencesSync } from "./api/preferencesSync";
 import { isWorkerSpark } from "./api/sparkRole";
 import { mergeTabOrderKeepingHidden } from "./api/tabOrder";
 import { clearSettingsHash, useSettingsHash } from "./hooks/settingsLink";
+import {
+  LazyBenchPage,
+  LazyShowcasePage,
+  LazyShowcaseView,
+  LazyStoragePage,
+  preloadRouteTarget,
+} from "./lazyRoutes";
+
+function PageLoading() {
+  const { t } = useTranslation("shell");
+  return (
+    <div className="panel mx-auto mt-8 max-w-md p-6 text-center text-sm text-muted" role="status">
+      {t("app.loadingRoute")}
+    </div>
+  );
+}
 
 function placeholderSnapshot(
   id: string,
@@ -182,9 +201,11 @@ function placeholderSnapshot(
   };
 }
 
-function DashboardApp() {
+function DashboardApp({ demo = false }: { demo?: boolean }) {
   const { t } = useTranslation("shell");
   const benchLabels = useBenchLabels();
+  const liveSnap = useSnapshot();
+  const demoSnap = useDemoSnapshot(demo);
   const {
     sparks: snapSparks,
     activeId,
@@ -195,11 +216,16 @@ function DashboardApp() {
     snapshotError,
     refreshInterval,
     serverAlerts,
-  } = useSnapshot();
+    browserOnline,
+    nextRetryAt,
+  } = demo ? demoSnap : liveSnap;
   const sparks = snapSparks;
   const activeSpark = liveActive;
   const [telemetryNow, setTelemetryNow] = useState(Date.now());
   const { navigate, replace } = useRoute(setActiveId);
+  const prefetchRoute = useCallback((target: string) => {
+    void preloadRouteTarget(target);
+  }, []);
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -238,6 +264,8 @@ function DashboardApp() {
   }, []);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [signedIn, setSignedIn] = useState(() => hasCredential());
+  const [role, setRole] = useState<AuthRole | null>(() => getRole());
   /** Version the running server reports; Settings falls back to this page's own build. */
   const [serverVersion, setServerVersion] = useState<string | null>(null);
   /** Upstream comparison from the server; null until the one-shot request settles. */
@@ -258,11 +286,10 @@ function DashboardApp() {
     lastValidSnapshotAt != null && telemetryNow - lastValidSnapshotAt > staleAfterMs;
 
   useEffect(() => {
-    if (lastValidSnapshotAt == null) return;
     setTelemetryNow(Date.now());
     const timer = window.setInterval(() => setTelemetryNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, [lastValidSnapshotAt]);
+  }, []);
 
   // Prefer live WS data; fall back to API-fetched list when empty
   const liveSparks = sparks.length > 0 ? sparks : fallbackSparks;
@@ -345,8 +372,9 @@ function DashboardApp() {
     if (sparks.length > 0) setFallbackSparks([]);
   }, [sparks]);
 
-  // Fetch global settings on mount, and again when a new access token is
-  // saved (the first load may have been refused for the missing token).
+  // Fetch global settings on mount, and again when credentials change (the
+  // first load may have been refused for the missing token, or a login created
+  // an HttpOnly cookie session without a local token).
   useEffect(() => {
     const load = (afterTokenChange: boolean) =>
       fetchSettings()
@@ -358,9 +386,37 @@ function DashboardApp() {
           setActionError({ kind: "settings", detail: err instanceof Error ? err.message : String(err) })
         );
     void load(false);
-    return onTokenChange((token) => {
-      if (token) void load(true);
+    return onTokenChange(() => {
+      setSignedIn(hasCredential());
+      void load(true);
     });
+  }, []);
+
+  useEffect(() => onRoleChange(setRole), []);
+
+  // Sync this browser's preferences with the server copy (best-effort).
+  useEffect(() => initPreferencesSync(), []);
+
+  // A synced sidebar preference applies live; the rest apply on next mount.
+  useEffect(() => {
+    const onApplied = () => {
+      try {
+        setSideHidden(localStorage.getItem("foxdash.sidebar.hidden") === "1");
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    window.addEventListener(PREFS_APPLIED_EVENT, onApplied);
+    return () => window.removeEventListener(PREFS_APPLIED_EVENT, onApplied);
+  }, []);
+
+  // Confirm an existing HttpOnly cookie session after a page reload.
+  useEffect(() => {
+    fetchAuthStatus()
+      .then(() => setSignedIn(hasCredential()))
+      .catch(() => {
+        /* offline or refused; the token prompt handles a 401 */
+      });
   }, []);
 
   // Auth posture once on load — drives the "Open access" header warning.
@@ -392,8 +448,8 @@ function DashboardApp() {
         });
     };
     load();
-    const off = onTokenChange((token) => {
-      if (token) load();
+    const off = onTokenChange(() => {
+      load();
     });
     return () => {
       cancelled = true;
@@ -551,16 +607,56 @@ function DashboardApp() {
       { id: "nav:activity", group: t("commands.goTo"), label: t("nav.activity"), hint: t("commands.page"), icon: <ListIcon className="h-4 w-4" />, keywords: "Activity events log history recent", run: () => navigate(ACTIVITY_ID) },
       { id: "nav:kiosk", group: t("commands.goTo"), label: t("nav.kiosk"), hint: t("commands.wallDisplay"), icon: <ExpandIcon className="h-4 w-4" />, keywords: "Kiosk wall tv display fullscreen full screen", run: () => window.location.assign(idToPath(KIOSK_ID)) },
       { id: "nav:storage", group: t("commands.goTo"), label: t("nav.storageManager"), hint: t("commands.page"), icon: <DiskIcon className="h-4 w-4" />, keywords: "storage disk space folders files docker images delete clean cleanup du", run: () => navigate(STORAGE_ID) },
+      { id: "nav:diagnostics", group: t("commands.goTo"), label: t("nav.diagnostics"), hint: t("commands.page"), icon: <WrenchIcon className="h-4 w-4" />, keywords: "diagnostics self-check health collectors event loop lag state files sizes process memory", run: () => navigate(DIAGNOSTICS_ID) },
     );
+    const sparkModels = (s: (typeof displaySparks)[number]): string[] => {
+      const ids = new Set<string>();
+      for (const entry of s.metrics?.llm ?? []) {
+        if (entry.modelId) ids.add(entry.modelId);
+        for (const m of entry.models ?? []) if (m) ids.add(m);
+      }
+      for (const r of s.metrics?.residentModels ?? []) if (r?.modelId) ids.add(r.modelId);
+      return [...ids];
+    };
     for (const s of displaySparks) {
+      const models = sparkModels(s);
       cmds.push({
         id: `nav:${s.id}`,
         group: t("commands.goTo"),
         label: s.name,
         hint: s.online ? t("commands.online") : t("commands.offline"),
         icon: <ServerIcon className="h-4 w-4" />,
-        keywords: `spark ${s.id}`,
+        keywords: ["spark", s.id, s.name, s.lanIp, s.kind, ...models].filter(Boolean).join(" "),
         run: () => navigate(s.id),
+      });
+    }
+    // One command per served model per unit: searching a model name jumps to its unit.
+    let modelCommands = 0;
+    for (const s of displaySparks) {
+      for (const modelId of sparkModels(s)) {
+        if (++modelCommands > 24) break;
+        cmds.push({
+          id: `model:${s.id}:${modelId}`,
+          group: t("commands.models"),
+          label: modelId,
+          hint: s.name,
+          icon: <BotIcon className="h-4 w-4" />,
+          keywords: `model ${s.name} ${s.id}`,
+          run: () => navigate(s.id),
+        });
+      }
+      if (modelCommands > 24) break;
+    }
+    // Firing alerts jump to the affected unit (or the Overview when it is gone).
+    for (const alert of (serverAlerts ?? []).slice(0, 12)) {
+      cmds.push({
+        id: `alert:${alert.key}`,
+        group: t("commands.alerts"),
+        label: `${alert.unitName}: ${alert.label}`,
+        hint: alert.severity,
+        icon: <AlertTriangleIcon className="h-4 w-4" />,
+        keywords: `alert ${alert.ruleName} ${alert.ruleId} ${alert.unitName} ${alert.summary}`,
+        run: () => navigate(displaySparks.some((sp) => sp.id === alert.unitId) ? alert.unitId : OVERVIEW_ID),
       });
     }
     for (const b of NAV_BENCH_TYPES) {
@@ -595,10 +691,19 @@ function DashboardApp() {
       cmds.push({ id: "nav:apikeys", group: t("commands.goTo"), label: t("nav.apiKeys"), hint: t("commands.page"), icon: <KeyIcon className="h-4 w-4" />, keywords: "api keys litellm virtual keys spend budget", run: () => navigate(API_KEYS_ID) });
     }
     return cmds;
-  }, [displaySparks, displayActive, navigate, toggleSidebar, t, benchLabels, apiKeysEnabled, trainingEnabled]);
+  }, [displaySparks, displayActive, navigate, toggleSidebar, t, benchLabels, apiKeysEnabled, trainingEnabled, serverAlerts]);
 
   return (
     <div className="min-h-screen text-text">
+      <a className="skip-link" href="#main-content">
+        {t("nav.skipToContent")}
+      </a>
+      {demo ? (
+        <div className="demo-banner" role="status">
+          <span>{t("demo.banner")}</span>
+          <a href="/">{t("demo.exit")}</a>
+        </div>
+      ) : null}
       <div className={`app-shell${sideHidden ? " app-shell--side-hidden" : ""}`}>
         <AppSidebar
           onCollapse={toggleSidebar}
@@ -611,9 +716,13 @@ function DashboardApp() {
           onOpenSearch={() => setShowPalette(true)}
           benchType={benchType}
           onSelectBench={(type) => navigate(benchId(type))}
+          onPrefetch={prefetchRoute}
           connected={connected}
           refreshInterval={refreshInterval}
           authMode={authMode}
+          signedIn={signedIn}
+          role={role}
+          onLogout={() => void logoutSession()}
           showApiKeys={apiKeysEnabled}
           showTraining={trainingEnabled}
           updateVersion={updateStatus?.updateAvailable ? updateStatus.latestVersion : null}
@@ -662,6 +771,16 @@ function DashboardApp() {
             <ThemeSwitch />
           </header>
           <div className={`app-content${activeId === SHOWCASE_ID ? " app-content--wide" : ""}`}>
+            <FreshnessStrip
+              connected={connected}
+              lastValidSnapshotAt={lastValidSnapshotAt}
+              snapshotError={snapshotError}
+              now={telemetryNow}
+              stale={telemetryStale}
+              refreshInterval={refreshInterval}
+              online={browserOnline}
+              nextRetryAt={nextRetryAt}
+            />
             <ConnectionBanner
               connected={connected}
               lastValidSnapshotAt={lastValidSnapshotAt}
@@ -670,7 +789,8 @@ function DashboardApp() {
               stale={telemetryStale}
             />
             <ErrorBanner message={actionErrorMessage} onDismiss={() => setActionError(null)} />
-            <main key={chartTimeZone} className={telemetryStale || !connected ? "telemetry-stale" : undefined}>
+            <main key={chartTimeZone} id="main-content" tabIndex={-1} className={telemetryStale || !connected ? "telemetry-stale" : undefined}>
+              <Suspense fallback={<PageLoading />}>
               {activeId === TOKENS_ID ? (
                 <TokensPage sparks={displaySparks} onSelectSpark={navigate} />
               ) : activeId === LLM_SERVERS_ID ? (
@@ -697,12 +817,14 @@ function DashboardApp() {
                 <TempsPage sparks={displaySparks} onSelectSpark={navigate} />
               ) : activeId === ACTIVITY_ID ? (
                 <ActivityPage sparks={displaySparks} onSelectSpark={navigate} />
+              ) : activeId === DIAGNOSTICS_ID ? (
+                <DiagnosticsPage />
               ) : activeId === STORAGE_ID ? (
-                <StoragePage sparks={displaySparks} />
+                <LazyStoragePage sparks={displaySparks} />
               ) : activeId === SHOWCASE_ID ? (
-                <ShowcaseView sparks={displaySparks} />
+                <LazyShowcaseView sparks={displaySparks} />
               ) : benchType ? (
-                <BenchPage type={benchType} sparks={displaySparks} benchShareImage={settings?.benchShareImage ?? false} />
+                <LazyBenchPage type={benchType} sparks={displaySparks} benchShareImage={settings?.benchShareImage ?? false} />
               ) : isOverview ? (
                 <OverviewPage
                   sparks={displaySparks}
@@ -755,6 +877,7 @@ function DashboardApp() {
                   </button>
                 </div>
               )}
+              </Suspense>
             </main>
           </div>
         </div>
@@ -826,13 +949,17 @@ function App() {
   useSmoothWheel();
   return (
     <>
-      {route.mode === "showcase" && route.showcaseSparkId ? (
-        <ShowcasePage sparkId={route.showcaseSparkId} />
-      ) : route.mode === "kiosk" ? (
-        <KioskPage />
-      ) : (
-        <DashboardApp />
-      )}
+      <Suspense fallback={<PageLoading />}>
+        {route.mode === "showcase" && route.showcaseSparkId ? (
+          <LazyShowcasePage sparkId={route.showcaseSparkId} />
+        ) : route.mode === "kiosk" ? (
+          <KioskPage />
+        ) : route.mode === "demo" ? (
+          <DashboardApp demo />
+        ) : (
+          <DashboardApp />
+        )}
+      </Suspense>
       <AccessTokenPrompt />
     </>
   );

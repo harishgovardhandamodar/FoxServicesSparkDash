@@ -1,12 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { fetchTokenHistory } from "../../api/client";
-import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
-import { fetchModelPrices } from "../../api/costClient";
+import { useTokenUsage } from "../../api/sharedQueries";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { pushViewUrl } from "../../shared/urlState";
+import { useEventMarkers } from "../../hooks/useEventMarkers";
+import type { ChartMarker } from "../ui/chartScale";
+import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
+import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
+import { formatSince } from "../../shared/formatSince";
+import { resolveHourCycle, useHourCyclePreference } from "../../shared/dateFormat";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
+import { DataStatus } from "../ui/DataStatus";
+import { PanelState } from "../ui/PanelState";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import {
   RANGES,
   bucketLabel,
@@ -19,10 +31,14 @@ import {
   type Entry,
   type RangeKey,
   type Tally,
-} from "../TokensPage/tokenStats";
+  dayKey,
+  hourKey,} from "../TokensPage/tokenStats";
 import {
   PROVIDER_PRESETS,
+  cheapestIndex,
   blendedPerMillion,
+  monthlyProjection,
+  buildCostCsv,
   costBuckets,
   costOf,
   filterModels,
@@ -33,9 +49,32 @@ import {
 import "../../styles/tokens.css";
 import "../../styles/cost.css";
 
-const POLL_MS = 30_000;
 const fmt = formatTokensCompact;
 const MODEL_KEY = "foxdash.cost.model";
+const MODELS_KEY = "foxdash.cost.models";
+const MAX_MODELS = 4;
+
+function readInitialModelIds(): string[] {
+  try {
+    const fromUrl = readViewParam("models");
+    if (fromUrl) {
+      const ids = fromUrl.split(",").map((x) => x.trim()).filter(Boolean).slice(0, MAX_MODELS);
+      if (ids.length > 0) return [...new Set(ids)];
+    }
+    const raw = localStorage.getItem(MODELS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed)) {
+        const ids = parsed.filter((x): x is string => typeof x === "string" && x.length > 0);
+        if (ids.length > 0) return [...new Set(ids)].slice(0, MAX_MODELS);
+      }
+    }
+    const legacy = localStorage.getItem(MODEL_KEY);
+    return legacy ? [legacy] : [];
+  } catch {
+    return [];
+  }
+}
 
 interface Usage {
   history: TokenHistory;
@@ -47,66 +86,75 @@ interface Prices {
   models: ModelPrice[];
   at: number | null;
   stale: boolean;
+  source: string | null;
+  refreshEnabled: boolean;
 }
 
 export function CostPage() {
-  const { t } = useTranslation("statistics");
-  const [range, setRange] = useState<RangeKey>("7d");
-  const [usage, setUsage] = useState<Usage | null>(null);
+  const { t, i18n } = useTranslation("statistics");
+  const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
+  const { t: tShell } = useTranslation("shell");
+  const [range, setRangeState] = useState<RangeKey>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl && RANGES.some((r) => r.key === fromUrl)
+      ? (fromUrl as RangeKey)
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeCost, RANGES.map((r) => r.key), "7d");
+  });
+  const setRange = (next: RangeKey) => {
+    setRangeState(next);
+    storeRange(RANGE_STORAGE_KEYS.rangeCost, next);
+  };
+
   const [prices, setPrices] = useState<Prices | null>(null);
   const [pricesError, setPricesError] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
-  const [modelId, setModelId] = useState<string>(() => {
+  const [refreshingPrices, setRefreshingPrices] = useState(false);
+
+  const [modelIds, setModelIds] = useState<string[]>(readInitialModelIds);
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
     try {
-      return localStorage.getItem(MODEL_KEY) || "";
+      const raw = localStorage.getItem("foxdash.range.custom");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
     } catch {
-      return "";
+      /* ignore */
     }
+    return { start: isoDaysAgo(6), end: todayIso() };
   });
 
-  // Usage polls; prices load once (and on retry) so a slow or dead price source
+  // Usage comes from the shared token-usage query (also polled by Token totals):
+  // one fetch/poller, last data kept visible while a refresh fails.
+  const { data: usageData, error: usageError, refresh: refreshUsage } = useTokenUsage();
+  const usage: Usage | null = useMemo(
+    () =>
+      usageData
+        ? { history: usageData.history, lifetime: usageData.lifetime ? entriesFromTotals(usageData.lifetime) : null }
+        : null,
+    [usageData]
+  );
+  const error = usageError ? (usageError.message ?? t("cost.usageLoadFailed")) : null;
+
+  // Prices load once (and on retry) so a slow or dead price source
   // never holds the usage view hostage.
-  useEffect(() => {
-    let cancelled = false;
-    const run = () => {
-      Promise.all([
-        fetchTokenHistory(),
-        fetchLlmTokenTotals("all")
-          .then((r) => r.series || [])
-          .catch(() => null),
-      ])
-        .then(([history, lifetimeSeries]) => {
-          if (cancelled) return;
-          setUsage({ history, lifetime: lifetimeSeries ? entriesFromTotals(lifetimeSeries) : null });
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          if (!cancelled) setError(e instanceof Error ? e.message : t("cost.usageLoadFailed"));
-        });
-    };
-    run();
-    const id = setInterval(() => {
-      if (!document.hidden) run();
-    }, POLL_MS);
-    const onVisible = () => {
-      if (!document.hidden) run();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [tick, t]);
+
+  const applyPrices = useCallback((res: Awaited<ReturnType<typeof fetchModelPrices>>) => {
+    setPrices({
+      models: res.models ?? [],
+      at: res.fetchedAt ?? null,
+      stale: res.stale ?? false,
+      source: res.source ?? null,
+      refreshEnabled: res.refreshEnabled !== false,
+    });
+    setPricesError(null);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     fetchModelPrices()
       .then((res) => {
-        if (cancelled) return;
-        setPrices({ models: res.models ?? [], at: res.fetchedAt ?? null, stale: res.stale ?? false });
-        setPricesError(null);
+        if (!cancelled) applyPrices(res);
       })
       .catch((e: unknown) => {
         if (!cancelled) setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
@@ -114,24 +162,109 @@ export function CostPage() {
     return () => {
       cancelled = true;
     };
-  }, [tick, t]);
+  }, [t, applyPrices]);
 
-  const selectModel = useCallback((id: string) => {
-    setModelId(id);
+  const reloadPrices = useCallback(() => {
+    fetchModelPrices()
+      .then((res) => applyPrices(res))
+      .catch((e: unknown) => {
+        setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
+      });
+  }, [applyPrices, t]);
+
+  const retryAll = useCallback(() => {
+    refreshUsage();
+    reloadPrices();
+  }, [refreshUsage, reloadPrices]);
+
+  const refreshPrices = useCallback(() => {
+    if (refreshingPrices) return;
+    setRefreshingPrices(true);
+    setPricesError(null);
+    fetchModelPricesRefresh()
+      .then((res) => applyPrices(res))
+      .catch((e: unknown) => {
+        // Keep the last loaded catalog visible; only report that the refresh failed.
+        setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
+      })
+      .finally(() => setRefreshingPrices(false));
+  }, [refreshingPrices, applyPrices, t]);
+
+  useEffect(() => {
+    writeViewParams({
+      range,
+      models: modelIds.length > 0 ? modelIds.join(",") : null,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, modelIds, customRange]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r && RANGES.some((x) => x.key === r)) setRangeState(r as RangeKey);
+        const m = readViewParam("models");
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
+        if (m != null) {
+          const ids = m.split(",").map((x) => x.trim()).filter(Boolean).slice(0, MAX_MODELS);
+          setModelIds([...new Set(ids)]);
+        }
+      }),
+    []
+  );
+
+  const persistModelIds = useCallback((ids: string[]) => {
     try {
-      localStorage.setItem(MODEL_KEY, id);
+      localStorage.setItem(MODELS_KEY, JSON.stringify(ids));
+      if (ids[0]) localStorage.setItem(MODEL_KEY, ids[0]);
+      else localStorage.removeItem(MODEL_KEY);
     } catch {
-      /* private mode: the pick just does not survive a reload */
+      /* private mode: the picks just do not survive a reload */
     }
   }, []);
 
-  const price = useMemo(() => prices?.models.find((m) => m.id === modelId) ?? null, [prices, modelId]);
+  const toggleModel = useCallback(
+    (id: string) => {
+      setModelIds((prev) => {
+        const next = prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_MODELS ? prev : [...prev, id];
+        persistModelIds(next);
+        return next;
+      });
+    },
+    [persistModelIds]
+  );
 
-  const view = useMemo(() => {
-    if (!usage || !price) return null;
+  const removeModel = useCallback(
+    (id: string) => {
+      setModelIds((prev) => {
+        const next = prev.filter((x) => x !== id);
+        persistModelIds(next);
+        return next;
+      });
+    },
+    [persistModelIds]
+  );
+
+  const selectedPrices = useMemo(() => {
+    const byId = new Map((prices?.models ?? []).map((m) => [m.id, m]));
+    const out: ModelPrice[] = [];
+    for (const id of modelIds) {
+      const found = byId.get(id);
+      if (found && !out.some((m) => m.id === found.id)) out.push(found);
+      if (out.length >= MAX_MODELS) break;
+    }
+    return out;
+  }, [prices, modelIds]);
+  const price = selectedPrices[0] ?? null;
+
+  const base = useMemo(() => {
+    if (!usage) return null;
     const { history, lifetime } = usage;
     const at = Date.now();
-    const w = windowFor(range, history, at);
+    const w = windowFor(range, history, at, range === "custom" ? { startKey: customRange.start, endKey: customRange.end } : undefined);
     const inRange: TokenHistoryRow[] = rowsIn(w.spec.unit === "hour" ? history.hour : history.day, w.keys);
     const useLifetime = range === "all" && lifetime != null;
     const priced: readonly Entry[] = useLifetime ? lifetime : inRange;
@@ -139,16 +272,26 @@ export function CostPage() {
     // day tracking has recorded (the Token totals rule), not a fixed 30.
     const days =
       w.spec.count ?? (useLifetime ? trackedBuckets(w.firstKey, "day", at) ?? w.keys.length : w.keys.length);
+    return { w, inRange, days, priced, tally: tallyOf(priced), useLifetime };
+  }, [usage, range, customRange]);
+
+  const view = useMemo(() => {
+    if (!base || !price) return null;
     return {
-      w,
-      inRange,
-      days,
-      cost: costOf(priced, price),
-      tally: tallyOf(priced),
-      buckets: costBuckets(inRange, w.keys, price),
-      useLifetime,
+      ...base,
+      cost: costOf(base.priced, price),
+      buckets: costBuckets(base.inRange, base.w.keys, price),
     };
-  }, [usage, range, price]);
+  }, [base, price]);
+
+  const comparisons = useMemo(
+    () =>
+      base
+        ? selectedPrices.map((p) => ({ price: p, cost: costOf(base.priced, p) }))
+        : [],
+    [base, selectedPrices]
+  );
+  const cheapestIdx = useMemo(() => cheapestIndex(comparisons.map((c) => c.cost.totalCost)), [comparisons]);
 
   const spec = RANGES.find((r) => r.key === range) ?? RANGES[1];
   const unitWord = costUnit(t, spec.unit);
@@ -158,10 +301,26 @@ export function CostPage() {
     { id: "input", label: t("cost.input"), color: "var(--color-accent)" },
     { id: "output", label: t("cost.output"), color: "var(--color-violet)" },
   ];
+  const eventMarkers = useEventMarkers();
+  const chartMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: spec.unit === "hour" ? hourKey(ev.ts) : dayKey(ev.ts),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers, spec.unit]
+  );
+  const openMarker = (marker: ChartMarker) => {
+    const ev = eventMarkers.find((e) => e.id === marker.eventId);
+    pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
+  };
+
   const chartBuckets: BarBucket[] = (view?.buckets ?? []).map((b) => ({
     key: b.key,
-    label: bucketLabel(b.key, spec.unit),
-    title: bucketTitle(b.key, spec.unit),
+    label: bucketLabel(b.key, spec.unit, undefined, i18n.language, hourCycle),
+    title: bucketTitle(b.key, spec.unit, undefined, i18n.language, hourCycle),
     values: { input: b.input, output: b.output },
   }));
 
@@ -174,19 +333,64 @@ export function CostPage() {
             {t("cost.subtitle")}
           </p>
         </div>
+        <div className="page-head__tools">
+          {error && usage ? <DataStatus kind="stale" title={error} /> : null}
+          {prices?.stale ? <DataStatus kind="partial" title={t("cost.catalogStale")} /> : null}
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={refreshingPrices || prices?.refreshEnabled === false}
+            title={prices?.refreshEnabled === false ? t("cost.catalogRefreshDisabled") : undefined}
+            onClick={() => void refreshPrices()}
+          >
+            {refreshingPrices ? t("cost.refreshingPrices") : t("cost.refreshPrices")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={!view || !price || view.inRange.length === 0}
+            onClick={() => {
+              if (!view || !price) return;
+              downloadCsv(csvFilename(["foxdash", "cost", price.id, range]), buildCostCsv(view.inRange, view.w.keys, price));
+            }}
+          >
+            {t("cost.downloadCsv")}
+          </button>
+          <CopyViewLinkButton />
+        </div>
       </header>
 
+      <ViewPresetBar
+        kind="cost"
+        builtins={[{ id: "builtin:last30d", label: tShell("presets.last30d"), params: { range: "30d" } }]}
+        currentParams={{ range, models: [...modelIds] }}
+        onApply={(params) => {
+          if (typeof params.range === "string" && RANGES.some((r) => r.key === params.range)) setRange(params.range as RangeKey);
+          if (Array.isArray(params.models)) {
+            const ids = params.models.filter((x): x is string => typeof x === "string").slice(0, MAX_MODELS);
+            setModelIds(ids);
+            persistModelIds(ids);
+          }
+        }}
+      />
+
       {error ? (
-        <div className="panel tk-note tk-note--err" role="alert">
-          <span>
-            {usage
-              ? t("cost.staleError", { error })
-              : t("cost.loadError", { error })}
-          </span>
-          <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
-            {t("cost.retry")}
-          </button>
-        </div>
+        <PanelState
+          kind="error"
+          message={usage ? t("cost.staleError", { error }) : t("cost.loadError", { error })}
+          retryLabel={t("cost.retry")}
+          onRetry={refreshUsage}
+        />
+      ) : null}
+
+      {pricesError && prices ? (
+        <PanelState
+          kind="error"
+          message={t("cost.catalogRefreshFailed", { error: pricesError })}
+          retryLabel={t("cost.retry")}
+          retryDisabled={refreshingPrices || prices.refreshEnabled === false}
+          onRetry={() => void refreshPrices()}
+        />
       ) : null}
 
       <section className="panel tk-card" aria-labelledby="cp-pick-title">
@@ -196,14 +400,80 @@ export function CostPage() {
               {t("cost.pricedAs")}
             </h2>
             {price ? <PriceLine price={price} /> : <p className="tk-card__sub">{t("cost.chooseModel")}</p>}
+            {selectedPrices.length > 1 ? (
+              <p className="cp-selected">
+                {selectedPrices.map((p) => (
+                  <span key={p.id} className="cp-chip">
+                    <span className="mono">{p.id}</span>
+                    <button
+                      type="button"
+                      className="cp-chip__x"
+                      aria-label={t("cost.removeModel", { model: p.id })}
+                      title={t("cost.removeModel", { model: p.id })}
+                      onClick={() => removeModel(p.id)}
+                    >
+                      {"\u00d7"}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            ) : null}
+            {selectedPrices.length >= MAX_MODELS ? <p className="tk-card__sub">{t("cost.maxModels")}</p> : null}
           </div>
-          <ModelPicker models={prices?.models ?? []} selectedId={price?.id ?? null} onSelect={selectModel} />
+          <ModelPicker models={prices?.models ?? []} selectedIds={modelIds} onToggle={toggleModel} maxSelected={MAX_MODELS} />
         </div>
       </section>
 
       {view && price ? (
         <>
           <CostTiles cost={view.cost} tally={view.tally} range={spec} days={view.days} />
+
+          {comparisons.length > 1 && view ? (
+            <section className="panel tk-card" aria-labelledby="cp-compare-title">
+              <div className="tk-card__head">
+                <div>
+                  <h2 id="cp-compare-title" className="tk-card__title">
+                    {t("cost.compareTitle")}
+                  </h2>
+                  <p className="tk-card__sub">{t("cost.chartSummary", { range: rangePhrase, model: price.id })}</p>
+                </div>
+              </div>
+              <div className="tk-scroll">
+                <table className="tk-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("cost.pricedAs")}</th>
+                      <th scope="col" className="is-num">{t("cost.compareBlended")}</th>
+                      <th scope="col" className="is-num">{t("cost.compareTotal")}</th>
+                      <th scope="col" className="is-num">{t("cost.compareCacheSavings")}</th>
+                      <th scope="col" className="is-num">{t("cost.compareMonthly")}</th>
+                      <th scope="col" className="is-num">{t("cost.compareDelta")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {comparisons.map((c, i) => {
+                      const blended = blendedPerMillion(c.cost.totalCost, view.tally.total);
+                      const monthly = monthlyProjection(c.cost.totalCost, view.days);
+                      const delta = cheapestIdx >= 0 ? c.cost.totalCost - comparisons[cheapestIdx].cost.totalCost : 0;
+                      return (
+                        <tr key={c.price.id} className={i === cheapestIdx ? "is-cheapest" : undefined}>
+                          <td>
+                            <span className="mono">{c.price.id}</span>{" "}
+                            {i === cheapestIdx ? <span className="tag tag--good">{t("cost.cheapest")}</span> : null}
+                          </td>
+                          <td className="is-num mono">{blended == null ? "\u2014" : `${fmtMoney(blended)}${t("cost.perMillionTokens")}`}</td>
+                          <td className="is-num mono">{fmtMoney(c.cost.totalCost)}</td>
+                          <td className="is-num mono">{fmtMoney(c.cost.cacheSavings)}</td>
+                          <td className="is-num mono">{monthly == null ? "\u2014" : fmtMoney(monthly)}</td>
+                          <td className="is-num mono">{i === cheapestIdx ? "\u2014" : `+${fmtMoney(delta)}`}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
 
           <section className="panel tk-card" aria-labelledby="cp-chart-title">
             <div className="tk-card__head">
@@ -226,10 +496,23 @@ export function CostPage() {
                       aria-pressed={r.key === range}
                       onClick={() => setRange(r.key)}
                     >
-                      {r.label}
+                      {r.key === "custom" ? tShell("views.customRange") : r.label}
                     </button>
                   ))}
                 </div>
+                {range === "custom" ? (
+                  <CustomRangePicker
+                    value={customRange}
+                    onApply={(next) => {
+                      setCustomRange(next);
+                      try {
+                        localStorage.setItem("foxdash.range.custom", JSON.stringify(next));
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
             <StackedBarChart
@@ -241,6 +524,8 @@ export function CostPage() {
               empty={t("cost.emptyChart")}
               totalLabel={t("cost.total")}
               ariaLabel={t("cost.chartAria", { unit: unitWord, model: price.id })}
+              markers={chartMarkers}
+              onMarkerClick={openMarker}
             />
             <ul className="legend tk-legend">
               {series.map((s) => (
@@ -275,35 +560,52 @@ export function CostPage() {
                   {t("cost.catalogLink")}
                 </a>
                 {t("cost.catalogSuffix", { fetched: prices?.at ? t("cost.catalogFetched", { date: new Date(prices.at).toLocaleString() }) : "", stale: prices?.stale ? t("cost.catalogStale") : "" })}
+                {prices?.at ? ` ${t("cost.catalogAge", { age: formatSince(prices.at) ?? "" })}` : ""}
               </li>
+              {prices && prices.models.length > 0 ? (
+                <li>
+                  {t("cost.catalogCoverage", {
+                    count: prices.models.length,
+                    providers: catalogProviderSummary(prices.models, t),
+                  })}
+                </li>
+              ) : null}
+              {prices?.refreshEnabled === false ? <li>{t("cost.catalogRefreshDisabled")}</li> : null}
+              <li>{t("cost.catalogCoverageHint")}</li>
               <li>{t("cost.tokenCounters")}</li>
             </ul>
           </section>
         </>
       ) : usage ? (
         pricesError ? (
-          <div className="panel tk-note tk-note--err" role="status">
-            <b>{t("cost.catalogError")}</b> {pricesError}
-            <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
-              {t("cost.retry")}
-            </button>
-          </div>
+          <PanelState
+            kind="error"
+            message={
+              <>
+                <b>{t("cost.catalogError")}</b> {pricesError}
+              </>
+            }
+            retryLabel={t("cost.retry")}
+            onRetry={retryAll}
+          />
         ) : prices && prices.models.length === 0 ? (
-          <div className="panel tk-note" role="status">
-            <b>{t("cost.noPriceData")}</b> {t("cost.noPriceDataHelp")}
-            <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>{t("cost.retry")}</button>
-          </div>
+          <PanelState
+            kind="empty"
+            title={t("cost.noPriceData")}
+            message={t("cost.noPriceDataHelp")}
+            action={
+              <button type="button" className="btn btn--sm" onClick={retryAll}>
+                {t("cost.retry")}
+              </button>
+            }
+          />
         ) : prices ? (
-          <div className="panel tk-note" role="status">{t("cost.chooseModel")}</div>
+          <PanelState kind="empty" message={t("cost.chooseModel")} />
         ) : (
-          <div className="panel tk-note" role="status">
-            {t("cost.loadingPrices")}
-          </div>
+          <PanelState kind="loading" label={t("cost.loadingPrices")} rows={2} />
         )
       ) : (
-        <div className="panel tk-note" role="status">
-          {t("cost.loading")}
-        </div>
+        <PanelState kind="loading" label={t("cost.loading")} rows={3} />
       )}
     </div>
   );
@@ -389,11 +691,37 @@ function CostTiles({
   );
 }
 
+function catalogProviderSummary(
+  models: ModelPrice[],
+  t: ReturnType<typeof useTranslation>["t"]
+): string {
+  const names = new Set<string>();
+  for (const model of models) {
+    if (!model.provider) continue;
+    const id = model.provider.toLowerCase();
+    names.add(
+      id === "deepseek" ? t("cost.providerDeepSeek")
+        : id === "dashscope" || id === "qwen" ? t("cost.providerQwen")
+          : id === "anthropic" ? t("cost.providerAnthropic")
+            : id === "openai" ? t("cost.providerOpenAI")
+              : id === "opencode_go" || id === "opencode" ? t("cost.providerOpenCode")
+                : model.provider
+    );
+  }
+  const sorted = [...names].sort((a, b) => a.localeCompare(b));
+  const visible = sorted.slice(0, 8);
+  if (sorted.length > visible.length) {
+    visible.push(t("cost.catalogMoreProviders", { count: sorted.length - visible.length }));
+  }
+  return visible.join(", ");
+}
+
 function costRangePhrase(t: ReturnType<typeof useTranslation>["t"], range: RangeKey) {
   if (range === "24h") return t("cost.period24h");
   if (range === "7d") return t("cost.period7d");
   if (range === "14d") return t("cost.period14d");
   if (range === "30d") return t("cost.period30d");
+  if (range === "custom") return t("cost.periodCustom");
   return t("cost.periodAll");
 }
 
@@ -417,12 +745,14 @@ function Tile({ label, value, unit, sub, title }: { label: string; value: string
 /** Searchable dropdown over the whole catalog (thousands of chat models). */
 function ModelPicker({
   models,
-  selectedId,
-  onSelect,
+  selectedIds,
+  onToggle,
+  maxSelected = 4,
 }: {
   models: ModelPrice[];
-  selectedId: string | null;
-  onSelect: (id: string) => void;
+  selectedIds: string[];
+  onToggle: (id: string) => void;
+  maxSelected?: number;
 }) {
   const { t } = useTranslation("statistics");
   const [open, setOpen] = useState(false);
@@ -431,7 +761,8 @@ function ModelPicker({
   const [active, setActive] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const selected = models.find((m) => m.id === selectedId) ?? null;
+  const selected = models.find((m) => m.id === selectedIds[0]) ?? null;
+  const atCap = selectedIds.length >= maxSelected;
   const results = useMemo(() => filterModels(models, query, 40, provider), [models, query, provider]);
   const providerLabel = (id: ProviderPresetId): string => {
     if (id === "deepseek") return t("cost.providerDeepSeek");
@@ -457,15 +788,17 @@ function ModelPicker({
   }, [open]);
 
   const pick = (m: ModelPrice) => {
-    onSelect(m.id);
-    setOpen(false);
+    // Multi-select: toggling keeps the popover open so 2-4 models can be picked in one visit.
+    onToggle(m.id);
   };
 
   return (
     <div className="cp-picker" ref={rootRef}>
       <button type="button" className="cp-toggle" onClick={() => setOpen((v) => !v)} aria-haspopup="listbox" aria-expanded={open}>
-        <span className="cp-toggle__id">{selected ? selected.id : t("cost.chooseModelEllipsis")}</span>
-        {selected ? <span className="cp-toggle__price">{priceLabel(selected)}</span> : null}
+        <span className="cp-toggle__id">
+          {selectedIds.length === 0 ? t("cost.chooseModelEllipsis") : selectedIds.length === 1 ? selected?.id : t("cost.modelsSelected", { count: selectedIds.length })}
+        </span>
+        {selectedIds.length <= 1 && selected ? <span className="cp-toggle__price">{priceLabel(selected)}</span> : null}
       </button>
       {open ? (
         <div className="cp-pop" role="listbox" aria-label={t("cost.catalogAria")}>
@@ -513,11 +846,18 @@ function ModelPicker({
                 <button
                   type="button"
                   role="option"
-                  aria-selected={m.id === selectedId}
+                  aria-selected={selectedIds.includes(m.id)}
+                  disabled={atCap && !selectedIds.includes(m.id)}
+                  title={atCap && !selectedIds.includes(m.id) ? t("cost.maxModels") : undefined}
                   className={`cp-item${i === active ? " is-active" : ""}`}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(m)}
                 >
+                  {selectedIds.includes(m.id) ? (
+                    <span className="cp-item__check" aria-hidden="true">
+                      {"\u2713"}
+                    </span>
+                  ) : null}
                   <span className="cp-item__id">{m.id}</span>
                   <span className="cp-item__meta">
                     {m.provider ? `${m.provider} · ` : ""}

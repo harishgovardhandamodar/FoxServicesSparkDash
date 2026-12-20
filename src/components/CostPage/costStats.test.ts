@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   blendedPerMillion,
+  buildCostCsv,
+  cheapestIndex,
+  monthlyProjection,
   costBuckets,
   costOf,
   filterModels,
@@ -77,6 +80,22 @@ describe("costBuckets", () => {
   });
 });
 
+describe("buildCostCsv", () => {
+  it("writes one priced row per bucket including empty buckets", () => {
+    const rows = [
+      row({ t: "2026-10-15", promptTokens: 1_000_000, completionTokens: 100_000, cachedTokens: 400_000 }),
+      row({ t: "2026-10-17", promptTokens: 999, completionTokens: 999 }), // outside window
+    ];
+    const csv = buildCostCsv(rows, ["2026-10-15", "2026-10-16"], price({ id: "test,model" }));
+    const [head, first, second] = csv.trim().split("\n");
+    expect(head).toBe(
+      "bucket_utc,model,prompt_tokens,cached_tokens,completion_tokens,input_cost_usd,output_cost_usd,total_cost_usd"
+    );
+    expect(first).toBe('2026-10-15,"test,model",1000000,400000,100000,1.28,1,2.28');
+    expect(second).toBe('2026-10-16,"test,model",0,0,0,0,0,0');
+  });
+});
+
 describe("formatting", () => {
   it("formats money with sensible precision", () => {
     expect(fmtMoney(1234.5)).toBe("$1,234.50");
@@ -93,6 +112,10 @@ describe("formatting", () => {
   it("blends cost over tokens", () => {
     expect(blendedPerMillion(2.28, 1_100_000)).toBeCloseTo(2.0727, 3);
     expect(blendedPerMillion(5, 0)).toBeNull();
+    expect(monthlyProjection(62, 31)).toBeCloseTo(60);
+    expect(monthlyProjection(10, 0)).toBeNull();
+    expect(cheapestIndex([5, 2, 9])).toBe(1);
+    expect(cheapestIndex([])).toBe(-1);
   });
 });
 

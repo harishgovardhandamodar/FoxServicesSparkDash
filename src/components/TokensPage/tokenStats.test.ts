@@ -142,6 +142,10 @@ describe("keys and labels", () => {
     expect(bucketTitle("2026-10-07T23", "hour", 120)).toBe("Thu 8 Oct, 01:00–02:00 (local)");
     expect(bucketTitle("2026-10-07T23", "hour", 120, "zh-CN")).toBe("2026年10月8日周四, 01:00–02:00（本地时间）");
   });
+  it("labels hours in 12-hour form when the caller asks for it", () => {
+    expect(bucketLabel("2026-10-07T14", "hour", 120, "en-US", "h12")).toBe("4:00 PM");
+    expect(bucketTitle("2026-10-07T23", "hour", 120, "en-US", "h12")).toBe("Thu, Oct 8, 2026, 1:00 AM–2:00 AM (local)");
+  });
   it("shows the minutes of half-hour zones, and follows the Settings time zone", () => {
     expect(bucketLabel("2026-10-07T14", "hour", 330)).toBe("19:30");
     expect(bucketTitle("2026-10-07T14", "hour", 330)).toBe("Wed 7 Oct, 19:30–20:30 (local)");
@@ -178,7 +182,20 @@ describe("windowFor", () => {
     expect(windowFor("all", hist([]), NOW).keys).toEqual(["2026-10-07"]);
   });
   it("every range spec resolves", () => {
-    for (const r of RANGES) expect(windowFor(r.key, hist([]), NOW).keys.length).toBeGreaterThan(0);
+    for (const r of RANGES) {
+      const custom = r.key === "custom" ? { startKey: "2026-10-01", endKey: "2026-10-03" } : undefined;
+      expect(windowFor(r.key, hist([]), NOW, custom).keys.length).toBeGreaterThan(0);
+    }
+  });
+  it("custom range returns the inclusive day window with a covered previous window", () => {
+    const w = windowFor("custom", hist([row("2026-09-10")], [], "2026-09-10"), NOW, { startKey: "2026-10-01", endKey: "2026-10-07" });
+    expect(w.keys).toEqual(bucketKeys("day", 7, Date.parse("2026-10-07T12:00:00Z")));
+    expect(w.prevKeys).toHaveLength(7);
+    expect(w.spec.count).toBe(7);
+    const partial = windowFor("custom", hist([row("2026-10-05")], [], "2026-10-05"), NOW, { startKey: "2026-10-01", endKey: "2026-10-07" });
+    expect(partial.prevKeys).toEqual([]);
+    expect(windowFor("custom", hist([]), NOW, null).keys).toEqual([]);
+    expect(windowFor("custom", hist([]), NOW, { startKey: "2026-10-07", endKey: "2026-10-01" }).keys).toEqual([]);
   });
 });
 

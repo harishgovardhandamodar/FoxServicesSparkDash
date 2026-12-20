@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isValidTimeZone, listTimeZones } from "../shared/timeZone";
+import {
+  readThemePreference,
+  readThemeSchedule,
+  resolveTheme,
+  storeThemePreference,
+  storeThemeSchedule,
+  type ThemePreference,
+} from "../shared/theme";
+import {
+  applyHourCyclePreference,
+  readHourCyclePreference,
+  type HourCyclePreference,
+} from "../shared/dateFormat";
 import { reloadPage } from "../shared/reloadPage";
+import { downloadText, fileStamp } from "../shared/download";
+import { applyConfigImport, fetchConfigExport, previewConfigImport, type ConfigImportSummary } from "../api/configBackupClient";
+import { previewRetention, type RetentionPreview } from "../api/retentionClient";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
-import { clearToken, getToken, onTokenChange, requestTokenPrompt } from "../api/authToken";
+import { getRole, hasCredential, logoutSession, onRoleChange, onTokenChange, requestTokenPrompt, type AuthRole } from "../api/authToken";
 import type { Settings } from "../api/types";
 import { useModalPresence } from "../hooks/useModalPresence";
 import { useOverlayClose } from "../hooks/useOverlayClose";
@@ -76,40 +92,22 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-type ThemeId = "white" | "light" | "dark" | "oled";
-
 type SettingsError = string | { kind: "mqttUrl"; url: string } | { kind: "mqttCredentials" };
 
-const THEME_STORAGE_KEY = "foxdash-theme";
-
 /** Real swatches: background, text and accent mirror each theme's tokens. */
-const THEME_CHOICES: Array<{ id: ThemeId; bg: string; fg: string; accent: string }> = [
+const THEME_CHOICES: Array<{ id: ThemePreference; bg: string; fg: string; accent: string }> = [
   { id: "white", bg: "#ffffff", fg: "#14181e", accent: "#e8a21c" },
   { id: "light", bg: "#eaedf1", fg: "#12161c", accent: "#e8a21c" },
   { id: "dark", bg: "#12151a", fg: "#e9ecf0", accent: "#f0b03a" },
   { id: "oled", bg: "#000000", fg: "#e9ecf0", accent: "#f0b03a" },
+  { id: "auto", bg: "#808892", fg: "#ffffff", accent: "#f0b03a" },
 ];
 
-function readTheme(): ThemeId {
-  try {
-    const attr = document.documentElement.getAttribute("data-theme");
-    const stored = attr || localStorage.getItem(THEME_STORAGE_KEY);
-    if (THEME_CHOICES.some((t) => t.id === stored)) return stored as ThemeId;
-  } catch {
-    /* storage can throw in private windows */
-  }
-  return "dark";
-}
-
-/** Apply a theme the same way ThemeSwitch does, then tell it to resync. */
-function applyTheme(theme: ThemeId) {
-  document.documentElement.setAttribute("data-theme", theme);
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    /* ignore */
-  }
-  window.dispatchEvent(new CustomEvent("foxdash:set-theme", { detail: theme }));
+/** Apply a preference the same way ThemeSwitch does, then tell it to resync. */
+function applyTheme(preference: ThemePreference, schedule: boolean) {
+  document.documentElement.setAttribute("data-theme", resolveTheme(preference, { schedule }));
+  storeThemePreference(preference);
+  window.dispatchEvent(new CustomEvent("foxdash:set-theme", { detail: preference }));
 }
 
 const POLL_PRESETS = [
@@ -133,12 +131,13 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const { t } = useTranslation("settings");
   /** The server's own version wins: a stale dist must not report its build as the server's. */
   const displayVersion = serverVersion || packageJson.version;
-  const themeLabel = (themeId: ThemeId) => {
+  const themeLabel = (themeId: ThemePreference) => {
     switch (themeId) {
       case "white": return t("appearance.white");
       case "light": return t("appearance.light");
       case "dark": return t("appearance.dark");
       case "oled": return t("appearance.oled");
+      case "auto": return t("appearance.auto");
     }
   };
   const pollLabel = (value: number) => {
@@ -159,8 +158,19 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   // The GPU clock row applies through Save, so a pick there is unsaved work too.
   const fleetClock = useRef<FleetGpuClockApi | null>(null);
   const [fleetClockPending, setFleetClockPending] = useState(false);
-  const [theme, setTheme] = useState<ThemeId>(readTheme);
-  const [tokenSet, setTokenSet] = useState(() => getToken() !== "");
+  const [theme, setTheme] = useState<ThemePreference>(readThemePreference);
+  const [themeSchedule, setThemeSchedule] = useState<boolean>(readThemeSchedule);
+  const [hourCycle, setHourCycle] = useState<HourCyclePreference>(readHourCyclePreference);
+  const [tokenSet, setTokenSet] = useState(() => hasCredential());
+  const [backupPreview, setBackupPreview] = useState<ConfigImportSummary | null>(null);
+  const [backupBundle, setBackupBundle] = useState<unknown>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const backupFileRef = useRef<HTMLInputElement | null>(null);
+  const [retentionPreview, setRetentionPreview] = useState<RetentionPreview | null>(null);
+  const [retentionError, setRetentionError] = useState<string | null>(null);
+  const [retentionBusy, setRetentionBusy] = useState(false);
+  const [role, setRole] = useState<AuthRole | null>(() => getRole());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
   // when they load, so changing it takes a reload to show.
@@ -172,7 +182,8 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   }, [showAlerts, onClose]);
   useEscape(closeOnEscape);
 
-  useEffect(() => onTokenChange((token) => setTokenSet(token !== "")), []);
+  useEffect(() => onTokenChange(() => setTokenSet(hasCredential())), []);
+  useEffect(() => onRoleChange(setRole), []);
 
   // Opened at a section: bring it into view once the settings have loaded, and focus its main field.
   const settingsReady = open && !loading && settings != null;
@@ -193,7 +204,9 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
       setDirty(false);
       return;
     }
-    setTheme(readTheme());
+    setTheme(readThemePreference());
+    setThemeSchedule(readThemeSchedule());
+    setHourCycle(readHourCyclePreference());
     let cancelled = false;
     setLoading(true);
     fetchSettings()
@@ -295,9 +308,92 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
 
   if (!mounted) return null;
 
-  const pickTheme = (next: ThemeId) => {
+  const pickTheme = (next: ThemePreference) => {
     setTheme(next);
-    applyTheme(next);
+    applyTheme(next, themeSchedule);
+  };
+
+  const downloadBackup = async () => {
+    setBackupError(null);
+    try {
+      const bundle = await fetchConfigExport();
+      downloadText(`foxdash-config-${fileStamp()}.json`, JSON.stringify(bundle, null, 2), "application/json;charset=utf-8");
+    } catch (e) {
+      setBackupError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const onBackupFile = async (file: File | undefined) => {
+    if (!file) return;
+    setBackupError(null);
+    setBackupPreview(null);
+    setBackupBundle(null);
+    let bundle: unknown;
+    try {
+      bundle = JSON.parse(await file.text());
+    } catch {
+      setBackupError(t("configBackup.invalidFile"));
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const { summary } = await previewConfigImport(bundle);
+      setBackupBundle(bundle);
+      setBackupPreview(summary);
+    } catch (e) {
+      setBackupError(t("configBackup.previewFailed", { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
+  const confirmImport = async () => {
+    if (!backupBundle) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      await applyConfigImport(backupBundle);
+      reloadPage();
+    } catch (e) {
+      setBackupError(t("configBackup.applyFailed", { error: e instanceof Error ? e.message : String(e) }));
+      setBackupBusy(false);
+    }
+  };
+
+  const runRetentionPreview = async () => {
+    if (!settings) return;
+    setRetentionBusy(true);
+    setRetentionError(null);
+    try {
+      setRetentionPreview(
+        await previewRetention({
+          tokenRetentionDays: settings.tokenRetentionDays ?? null,
+          tokenRetentionHours: settings.tokenRetentionHours ?? null,
+          eventsRetentionCount: settings.eventsRetentionCount ?? null,
+        })
+      );
+    } catch (e) {
+      setRetentionError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRetentionBusy(false);
+    }
+  };
+
+  const pickHourCycle = (next: HourCyclePreference) => {
+    setHourCycle(next);
+    applyHourCyclePreference(next);
+  };
+
+  const pickThemeSchedule = (next: boolean) => {
+    setThemeSchedule(next);
+    storeThemeSchedule(next);
+    // Resolve now too: a mounted ThemeSwitch follows the event, but applying
+    // directly keeps the paint right when none is mounted.
+    document.documentElement.setAttribute(
+      "data-theme",
+      resolveTheme("auto", { schedule: next })
+    );
+    window.dispatchEvent(new CustomEvent("foxdash:theme-schedule", { detail: next }));
   };
 
   return (
@@ -336,6 +432,37 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 >
                   <i className="sw__dot" aria-hidden />
                   {themeLabel(t.id)}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+
+          {theme === "auto" ? (
+            <ToggleRow
+              title={t("appearance.scheduleTitle")}
+              help={t("appearance.scheduleHelp")}
+              checked={themeSchedule}
+              onChange={pickThemeSchedule}
+              label={t("appearance.scheduleLabel")}
+            />
+          ) : null}
+
+          <SettingRow title={t("appearance.timeFormat")} help={t("appearance.timeFormatHelp")}>
+            <div className="seg" role="radiogroup" aria-label={t("appearance.timeFormat")}>
+              {([
+                { value: "auto" as const, label: t("appearance.timeAuto") },
+                { value: "h23" as const, label: t("appearance.time24") },
+                { value: "h12" as const, label: t("appearance.time12") },
+              ]).map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={hourCycle === o.value}
+                  className={hourCycle === o.value ? "is-on" : ""}
+                  onClick={() => pickHourCycle(o.value)}
+                >
+                  {o.label}
                 </button>
               ))}
             </div>
@@ -674,6 +801,92 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 onChange={(v) => update({ showFleetEnergy: v })}
               />
               <EnergyPriceSetting settings={settings} update={update} />
+              <SettingRow title={t("retention.title")} help={t("retention.help")} stack>
+                <div className="set-token">
+                  <label>
+                    {t("retention.tokenDays")}{" "}
+                    <input
+                      type="number"
+                      min={7}
+                      max={90}
+                      step={1}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.tokenDays")}
+                      value={settings.tokenRetentionDays ?? 35}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ tokenRetentionDays: v });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t("retention.tokenHours")}{" "}
+                    <input
+                      type="number"
+                      min={24}
+                      max={240}
+                      step={1}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.tokenHours")}
+                      value={settings.tokenRetentionHours ?? 72}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ tokenRetentionHours: v });
+                      }}
+                    />
+                  </label>
+                  <label>
+                    {t("retention.events")}{" "}
+                    <input
+                      type="number"
+                      min={100}
+                      max={10000}
+                      step={100}
+                      className="field-input field-input--port"
+                      aria-label={t("retention.events")}
+                      value={settings.eventsRetentionCount ?? 2000}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        if (Number.isFinite(v)) update({ eventsRetentionCount: v });
+                      }}
+                    />
+                  </label>
+                </div>
+                <p className="field-hint">
+                  {t("retention.tokenDaysHelp")} {t("retention.tokenHoursHelp")} {t("retention.eventsHelp")}
+                </p>
+                <div className="set-token">
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    disabled={retentionBusy}
+                    onClick={() => void runRetentionPreview()}
+                  >
+                    {t("retention.preview")}
+                  </button>
+                </div>
+                {retentionError ? (
+                  <p className="field-hint is-warn" role="alert">
+                    {t("retention.previewFailed", { error: retentionError })}
+                  </p>
+                ) : null}
+                {retentionPreview ? (
+                  <div className="set-backup-preview" role="status">
+                    <p>
+                      {t("retention.previewTokens", {
+                        removed: retentionPreview.tokens.dailyRemoved + retentionPreview.tokens.hourlyRemoved,
+                        kept: retentionPreview.tokens.dailyKept + retentionPreview.tokens.hourlyKept,
+                      })}
+                    </p>
+                    <p>
+                      {t("retention.previewEvents", {
+                        removed: retentionPreview.events.removed,
+                        kept: Math.max(0, retentionPreview.events.current - retentionPreview.events.removed),
+                      })}
+                    </p>
+                  </div>
+                ) : null}
+              </SettingRow>
               <ToggleRow
                 title={t("toggles.llmTokenTotals.title")}
                 help={t("toggles.llmTokenTotals.help")}
@@ -757,17 +970,70 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
             <div className="set-token">
               <span className={`set-token__state${tokenSet ? " is-set" : ""}`} data-testid="access-token-state">
                 <i aria-hidden />
-                {tokenSet ? t("accessToken.set") : t("accessToken.notSet")}
+                {tokenSet ? (role === "readonly" ? t("accessToken.readonly") : t("accessToken.set")) : t("accessToken.notSet")}
               </span>
               <button type="button" className="btn btn--sm" onClick={() => requestTokenPrompt()}>
                 {tokenSet ? t("accessToken.change") : t("accessToken.add")}
               </button>
               {tokenSet ? (
-                <button type="button" className="btn btn--sm btn--ghost" onClick={() => clearToken()}>
-                  {t("accessToken.clear")}
+                <button type="button" className="btn btn--sm btn--ghost" onClick={() => void logoutSession()}>
+                  {t("accessToken.logout")}
                 </button>
               ) : null}
             </div>
+          </SettingRow>
+
+          <SettingRow title={t("configBackup.title")} help={t("configBackup.help")} stack>
+            <div className="set-token">
+              <button type="button" className="btn btn--sm" onClick={() => void downloadBackup()}>
+                {t("configBackup.download")}
+              </button>
+              <input
+                ref={backupFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="sr-only"
+                aria-label={t("configBackup.import")}
+                onChange={(e) => {
+                  void onBackupFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+              <button type="button" className="btn btn--sm btn--ghost" disabled={backupBusy} onClick={() => backupFileRef.current?.click()}>
+                {t("configBackup.import")}
+              </button>
+            </div>
+            {backupError ? (
+              <p className="field-hint is-warn" role="alert">
+                {backupError}
+              </p>
+            ) : null}
+            {backupPreview ? (
+              <div className="set-backup-preview" role="status">
+                <b>{t("configBackup.previewTitle")}</b>
+                {backupPreview.sparksAdd.length > 0 ? <p>{t("configBackup.sparksAdd", { names: backupPreview.sparksAdd.join(", ") })}</p> : null}
+                {backupPreview.sparksUpdate.length > 0 ? <p>{t("configBackup.sparksUpdate", { names: backupPreview.sparksUpdate.join(", ") })}</p> : null}
+                <p>{t("configBackup.settingsKeys", { count: backupPreview.settingsKeys })}</p>
+                {backupPreview.alertRules > 0 ? <p>{t("configBackup.alertRules", { count: backupPreview.alertRules })}</p> : null}
+                {backupPreview.alertChannelsSkipped > 0 ? <p>{t("configBackup.channelsSkipped", { count: backupPreview.alertChannelsSkipped })}</p> : null}
+                <div className="set-token">
+                  <button type="button" className="btn btn--sm btn--primary" disabled={backupBusy} onClick={() => void confirmImport()}>
+                    {t("configBackup.confirm")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--ghost"
+                    disabled={backupBusy}
+                    onClick={() => {
+                      setBackupPreview(null);
+                      setBackupBundle(null);
+                    }}
+                  >
+                    {t("configBackup.cancel")}
+                  </button>
+                </div>
+              </div>
+            ) : null}
           </SettingRow>
 
           <div className="settings-links">

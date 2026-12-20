@@ -4,6 +4,7 @@ import "../../styles/kiosk.css";
 import { fetchFleetEnergy, fetchSettings } from "../../api/client";
 import type { FleetEnergy, Settings, SparkSnapshot } from "../../api/types";
 import { resolveSparkRole } from "../../api/sparkRole";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { OVERVIEW_ID, idToPath } from "../../constants";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { useFleetAlerts } from "../../hooks/useFleetAlerts";
@@ -13,6 +14,8 @@ import { headroomTextClass } from "../../shared/vramBreakdown";
 import { makeHeadResolver } from "../../shared/sparkHead";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { activeTimeZone, setConfiguredTimeZone } from "../../shared/timeZone";
+import { readThemeSchedule, resolveTheme } from "../../shared/theme";
+import { formatClockTime } from "../../shared/dateFormat";
 import { vramContextFor, type VramBreakdownContext } from "../../shared/vramBreakdown";
 import { computeFleetTotals } from "../OverviewPage/fleetStats";
 import { BoltIcon } from "../ui/icons";
@@ -153,6 +156,7 @@ const KioskCardView = memo(function KioskCardView({
   tempUnit: TempUnit;
 }) {
   const { t } = useTranslation("statistics");
+  const hideSensitive = usePrivacyMode();
   const c = kioskCard(spark, headSpark, vramContext, t);
   const temp = (v: number | null) => (v == null ? "—" : formatTemperature(v, tempUnit));
   return (
@@ -172,7 +176,7 @@ const KioskCardView = memo(function KioskCardView({
               {c.model.ctx ? <span>{c.model.ctx}</span> : null}
             </span>
           ) : null}
-          {c.ip ? <span className="kiosk-card__ip">{c.ip}</span> : null}
+          {c.ip ? <span className="kiosk-card__ip">{maskValue(c.ip, hideSensitive)}</span> : null}
         </header>
         {!c.online ? (
           <div className="kiosk-card__offline">
@@ -328,7 +332,12 @@ export function KioskPage() {
   useWakeLock();
 
   useEffect(() => {
-    if (options.theme) document.documentElement.setAttribute("data-theme", options.theme);
+    if (options.theme) {
+      document.documentElement.setAttribute(
+        "data-theme",
+        resolveTheme(options.theme, { schedule: readThemeSchedule() })
+      );
+    }
   }, [options.theme]);
 
   useEffect(() => {
@@ -424,7 +433,7 @@ export function KioskPage() {
   const staleAfterMs = Math.max(10_000, 3 * (refreshInterval ?? 2_000));
   const stale = lastValidSnapshotAt != null && now.getTime() - lastValidSnapshotAt > staleAfterMs;
   const tz = activeTimeZone();
-  const clock = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: tz });
+  const clock = formatClockTime(now, { hour: "numeric", minute: "2-digit", timeZone: tz });
   const date = now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone: tz });
 
   return (
@@ -455,7 +464,7 @@ export function KioskPage() {
           {!connected || stale ? (
             <div className="kiosk-clock__stale">
               {lastValidSnapshotAt
-                ? t("kiosk.stale", { time: new Date(lastValidSnapshotAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone: tz }) })
+                ? t("kiosk.stale", { time: formatClockTime(lastValidSnapshotAt, { hour: "numeric", minute: "2-digit", timeZone: tz }) })
                 : t("kiosk.connecting")}
             </div>
           ) : null}

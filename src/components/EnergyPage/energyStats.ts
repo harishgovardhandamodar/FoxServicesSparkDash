@@ -19,8 +19,8 @@ import { tariffPriceAt, type EnergyTariff } from "../../shared/energyTariff";
 export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 
-export type EnergyRange = "24h" | "7d" | "14d" | "31d";
-export const RANGE_DAYS: Record<EnergyRange, number> = { "24h": 1, "7d": 7, "14d": 14, "31d": 31 };
+export type EnergyRange = "24h" | "7d" | "14d" | "30d" | "custom";
+export const RANGE_DAYS: Record<EnergyRange, number> = { "24h": 1, "7d": 7, "14d": 14, "30d": 30, custom: 0 };
 
 /** Minutes east of UTC for the instant `ms` (e.g. +120 for CEST). */
 export type TzOffsetFn = (ms: number) => number;
@@ -98,8 +98,31 @@ export interface RangeWindow {
   prevStartMs: number;
 }
 
-export function rangeWindow(range: EnergyRange, nowMs: number, rows: readonly EnergyHistoryRow[]): RangeWindow {
-  const hours = RANGE_DAYS[range] * 24;
+export function rangeWindow(
+  range: EnergyRange,
+  nowMs: number,
+  rows: readonly EnergyHistoryRow[],
+  custom?: { startMs: number; endMs: number } | null
+): RangeWindow {
+  if (range === "custom" && custom && Number.isFinite(custom.startMs) && Number.isFinite(custom.endMs) && custom.endMs > custom.startMs) {
+    const startMs = floorHour(custom.startMs);
+    const endHourMs = floorHour(custom.endMs - 1);
+    const hours = Math.max(1, Math.round((endHourMs - startMs) / HOUR_MS) + 1);
+    const firstT = rows.length ? Math.min(...rows.map((r) => r.t)) : startMs;
+    const windowStartMs = Math.min(endHourMs, Math.max(startMs, firstT));
+    return {
+      range,
+      startMs,
+      endHourMs,
+      nowMs,
+      hours,
+      windowStartMs,
+      windowMs: slotMs(windowStartMs, endHourMs, nowMs),
+      prevStartMs: startMs - hours * HOUR_MS,
+    };
+  }
+  const effectiveRange: EnergyRange = range === "custom" ? "24h" : range;
+  const hours = RANGE_DAYS[effectiveRange] * 24;
   const endHourMs = floorHour(nowMs);
   const startMs = endHourMs - (hours - 1) * HOUR_MS;
   const firstT = rows.length ? Math.min(...rows.map((r) => r.t)) : startMs;
@@ -167,6 +190,19 @@ export interface EnergyBucket {
 
 export function whPer1kTokens(fleetWh: number, coveredTokens: number): number | null {
   return coveredTokens > 0 && fleetWh > 0 ? (fleetWh / coveredTokens) * 1000 : null;
+}
+
+/** Wh per 1M generated tokens, from the per-1k intensity; null stays unknown. */
+export function whPerMillionTokens(whPer1k: number | null | undefined): number | null {
+  return whPer1k != null && Number.isFinite(whPer1k) && whPer1k > 0 ? whPer1k * 1000 : null;
+}
+
+/**
+ * Energy cost per 1M generated tokens over the covered hours. Null when the
+ * range is unpriced (no tariff) or no covered tokens were measured — never 0.
+ */
+export function dollarsPerMillionTokens(cost: number | null | undefined, coveredTokens: number): number | null {
+  return cost != null && Number.isFinite(cost) && coveredTokens > 0 ? (cost / coveredTokens) * 1_000_000 : null;
 }
 
 /**

@@ -4,6 +4,7 @@ import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { GpuDevice, NasDrive, SparkSnapshot } from "../../api/types";
 import { classifyUpsStatus, driveTempTone } from "../../shared/nasDefaults";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { resolveSparkRole } from "../../api/sparkRole";
 import { usableHead } from "../../shared/sparkHead";
 import { wakeSpark } from "../../api/client";
@@ -19,8 +20,10 @@ import { idToPath } from "../../constants";
 import { VramBreakdownBar } from "../ui/VramBreakdownBar";
 import { MacPhysicalMemoryBar } from "../ui/MacPhysicalMemoryBar";
 import { HEADROOM_THRESHOLDS_MB, computeVramBreakdown, memoryModelFor, type VramBreakdownContext } from "../../shared/vramBreakdown";
-import { ImageIcon, PowerOnIcon } from "../ui/icons";
+import { ChevronDownIcon, ImageIcon, PowerOnIcon } from "../ui/icons";
 import { formatCtx } from "./fleetStats";
+import { isInMaintenance, maintenanceUntilOf } from "../../shared/fleetExceptions";
+import { formatClockTime } from "../../shared/dateFormat";
 import { ModelLauncher } from "./ModelLauncher";
 
 type Unit = "celsius" | "fahrenheit";
@@ -144,6 +147,8 @@ function SparkCardImpl({
   const llm = llmIdx >= 0 ? llmList[llmIdx] : null;
   const [wakeMsg, setWakeMsg] = useState<WakeMessage>(null);
   const [waking, setWaking] = useState(false);
+  const [modelsExpanded, setModelsExpanded] = useState(false);
+  const hideSensitive = usePrivacyMode();
 
   const usage = gpu?.usage ?? 0;
   const tempRaw = gpu?.temperature ?? 0;
@@ -283,6 +288,33 @@ function SparkCardImpl({
       : null;
   const showLauncher = role !== "worker" && !llm && !spark.llmMovedTo && spark.llmMonitoring !== false && spark.platform !== "windows" && spark.kind !== "nas";
 
+  // Additional loaded models beyond the primary row: collapsed by default so
+  // every card keeps the same height in the grid; the toggle in the primary
+  // row expands them on demand.
+  const extraModels =
+    online && role !== "worker"
+      ? [
+          ...new Set([
+            ...llmList.filter((entry) => entry.available).flatMap((entry) => entry.loadedModels ?? (entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : [])),
+            ...(spark.metrics.residentModels ?? []).map((entry) => entry.modelId),
+          ]),
+        ].filter((name) => name !== modelText)
+      : [];
+  const modelToggle =
+    extraModels.length > 0 ? (
+      <button
+        type="button"
+        className="ov-modelrow__toggle"
+        aria-expanded={modelsExpanded}
+        aria-label={modelsExpanded ? t("card.collapseModels") : t("card.expandModels", { count: extraModels.length })}
+        title={modelsExpanded ? t("card.collapseModels") : t("card.expandModels", { count: extraModels.length })}
+        onClick={() => setModelsExpanded((v) => !v)}
+      >
+        {modelsExpanded ? <ChevronDownIcon className="h-3.5 w-3.5 rotate-180" /> : <ChevronDownIcon className="h-3.5 w-3.5" />}
+        {!modelsExpanded ? <span>+{extraModels.length}</span> : null}
+      </button>
+    ) : null;
+
   const showTps = role !== "worker" && !!llm;
   const isStrata = llm?.backend === "strata";
   const isTensorFold = llm?.backend === "tensorfold";
@@ -418,6 +450,11 @@ function SparkCardImpl({
 
   const chips = (
     <div className="ov-chips">
+      {isInMaintenance(spark) ? (
+        <Tag tone="warn" title={t("card.maintenanceUntil", { until: formatClockTime(maintenanceUntilOf(spark) ?? 0, { hour: "numeric", minute: "2-digit" }) })}>
+          {t("card.maintenance")}
+        </Tag>
+      ) : null}
       {online && nasArrayChip ? <Tag tone={nasArrayChip.tone}>{nasArrayChip.text}</Tag> : null}
       {online && nasDrivesChip ? <Tag tone={nasDrivesChip.tone}>{nasDrivesChip.text}</Tag> : null}
       {online && nasUpsChip ? <Tag tone={nasUpsChip.tone}>{nasUpsChip.text}</Tag> : null}
@@ -465,7 +502,7 @@ function SparkCardImpl({
           {onSelect ? (
             // Stretched link: this button's ::after covers the whole card (overview.css), so the card
             // is clickable without being a button that contains buttons.
-            <AppLink href={idToPath(spark.id)} className="ov-sc__link" onNavigate={() => onSelect(spark.id)} title={spark.lanIp ? `${t("card.openSpark", { name: spark.name })} · ${spark.lanIp}` : t("card.openSpark", { name: spark.name })}>
+            <AppLink href={idToPath(spark.id)} className="ov-sc__link" onNavigate={() => onSelect(spark.id)} title={spark.lanIp ? `${t("card.openSpark", { name: spark.name })} · ${maskValue(spark.lanIp, hideSensitive)}` : t("card.openSpark", { name: spark.name })}>
               {spark.name}
             </AppLink>
           ) : (
@@ -474,7 +511,7 @@ function SparkCardImpl({
         </h3>
         <PlatformBadge spark={spark} />
         <Tag className="tag--role" tone={role === "head" ? "acc" : "neutral"} title={roleTitle}>{roleText}</Tag>
-        {spark.lanIp ? <span className="ov-sc__ip mono">{spark.lanIp}</span> : null}
+        {spark.lanIp ? <span className="ov-sc__ip mono">{maskValue(spark.lanIp, hideSensitive)}</span> : null}
       </div>
 
       {online ? <HealthChips findings={spark.health} /> : null}
@@ -728,6 +765,12 @@ function SparkCardImpl({
             <div className="ov-modelrow" title={modelTitle}>
               <code>{modelText}</code>
               {modelEyebrowRight ? <span className="ov-modelrow__ctx">{modelEyebrowRight}</span> : null}
+              {modelToggle}
+            </div>
+          ) : extraModels.length > 0 ? (
+            <div className="ov-modelrow">
+              <code>{"\u00a0"}</code>
+              {modelToggle}
             </div>
           ) : (
             // Nothing to show, but keep the row's height so Storage lines up across the cards.
@@ -735,15 +778,14 @@ function SparkCardImpl({
               <code>{"\u00a0"}</code>
             </div>
           )}
-          {online && role !== "worker" && [...new Set([
-            ...llmList.filter((entry) => entry.available).flatMap((entry) => entry.loadedModels ?? (entry.models?.length ? entry.models : entry.modelId ? [entry.modelId] : [])),
-            ...(spark.metrics.residentModels ?? []).map((entry) => entry.modelId),
-          ])].filter((name) => name !== modelText).map((name) => (
-            <div className="ov-modelrow" key={name} title={t("card.loadedModelTitle", { name })}>
-              <code>{name}</code>
-              <span className="ov-modelrow__ctx">{t("card.loaded")}</span>
-            </div>
-          ))}
+          {modelsExpanded
+            ? extraModels.map((name) => (
+                <div className="ov-modelrow" key={name} title={t("card.loadedModelTitle", { name })}>
+                  <code>{name}</code>
+                  <span className="ov-modelrow__ctx">{t("card.loaded")}</span>
+                </div>
+              ))
+            : null}
         </>
       )}
 

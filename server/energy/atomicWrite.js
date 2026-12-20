@@ -1,5 +1,6 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { recordWriteFailure } from "../util/atomicWrite.js";
 
 const UNSUPPORTED_DIRECTORY_FSYNC_CODES = new Set(["EINVAL", "ENOTSUP", "EISDIR", "EBADF"]);
 
@@ -53,6 +54,7 @@ export function writeStateAtomically(filePath, contents, fileSystem) {
       } catch {
         // The temp may not have been created; never remove the prior target.
       }
+      recordWriteFailure(filePath, error);
     }
     throw error;
   }

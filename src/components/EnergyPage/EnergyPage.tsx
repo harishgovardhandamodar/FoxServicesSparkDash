@@ -1,5 +1,14 @@
 import { RestartButton } from "../ui/RestartButton";
 import { activeTimeZone } from "../../shared/timeZone";
+import { formatClockTime } from "../../shared/dateFormat";
+import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { pushViewUrl } from "../../shared/urlState";
+import { useEventMarkers } from "../../hooks/useEventMarkers";
+import type { ChartMarker } from "../ui/chartScale";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +19,8 @@ import { StackedBarChart, type BarBucket, type BarLine, type BarSeries } from ".
 import type { EnergyTariff } from "../../shared/energyTariff";
 import { LineAreaChart, type LineOverlay, type LinePoint } from "../ui/LineAreaChart";
 import { Tag } from "../ui/Tag";
+import { DataStatus } from "../ui/DataStatus";
+import { PanelState } from "../ui/PanelState";
 import { MonthlyEnergy } from "./MonthlyEnergy";
 import { SettingsLink } from "../ui/SettingsLink";
 import { MeterAlert, MeterChips } from "./MeterStatus";
@@ -24,6 +35,7 @@ import {
   floorHour,
   formatKwh,
   formatLocalHour,
+  localDayKey,
   formatMoney,
   formatShortDay,
   formatWatts,
@@ -32,7 +44,9 @@ import {
   rowsInRange,
   sortNodes,
   summarize,
+  dollarsPerMillionTokens,
   tariffHourPrice,
+  whPerMillionTokens,
   toCsv,
   type EnergyBucket,
   type EnergyRange,
@@ -41,20 +55,21 @@ import {
   type PeriodDelta,
   type RangeWindow,
 } from "./energyStats";
+import { csvFilename, downloadCsv } from "../../shared/download";
 import "../../styles/energy.css";
 
 const DAY_MS = 86_400_000;
 const HISTORY_POLL_MS = 60_000;
 const LIVE_POLL_MS = 15_000;
 
-const RANGES: EnergyRange[] = ["24h", "7d", "14d", "31d"];
+const RANGES: EnergyRange[] = ["24h", "7d", "14d", "30d", "custom"];
 
 export function energyRangeLabel(t: ReturnType<typeof useTranslation>["t"], range: EnergyRange) {
-  return range === "24h" ? t("energy.range24h") : range === "7d" ? t("energy.range7d") : range === "14d" ? t("energy.range14d") : t("energy.range31d");
+  return range === "24h" ? t("energy.range24h") : range === "7d" ? t("energy.range7d") : range === "14d" ? t("energy.range14d") : range === "custom" ? t("energy.rangeCustom") : t("energy.range30d");
 }
 
 export function energyRangeLong(t: ReturnType<typeof useTranslation>["t"], range: EnergyRange) {
-  return range === "24h" ? t("energy.range24hLong") : range === "7d" ? t("energy.range7dLong") : range === "14d" ? t("energy.range14dLong") : t("energy.range31dLong");
+  return range === "24h" ? t("energy.range24hLong") : range === "7d" ? t("energy.range7dLong") : range === "14d" ? t("energy.range14dLong") : range === "custom" ? t("energy.rangeCustom") : t("energy.range30dLong");
 }
 
 const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)}%`;
@@ -129,7 +144,52 @@ export function EnergyPage({
   const [history, setHistory] = useState<EnergyHistory | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [live, setLive] = useState<FleetEnergy | null>(null);
-  const [range, setRange] = useState<EnergyRange>("24h");
+  const { t: tShellEnergy } = useTranslation("shell");
+  const [range, setRangeState] = useState<EnergyRange>(() => {
+    const fromUrl = readViewParam("range");
+    if (fromUrl === "31d") return "30d";
+    return fromUrl === "24h" || fromUrl === "7d" || fromUrl === "14d" || fromUrl === "30d" || fromUrl === "custom"
+      ? fromUrl
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "30d", "custom"] as const, "24h");
+  });
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
+    try {
+      const raw = localStorage.getItem("foxdash.range.custom.energy");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
+    } catch {
+      /* ignore */
+    }
+    return { start: isoDaysAgo(6), end: todayIso() };
+  });
+  const setRange = (next: EnergyRange) => {
+    setRangeState(next);
+    storeRange(RANGE_STORAGE_KEYS.rangeEnergy, next);
+  };
+
+  useEffect(() => {
+    writeViewParams({
+      range,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, customRange]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r === "31d") setRangeState("30d");
+        else if (r === "24h" || r === "7d" || r === "14d" || r === "30d" || r === "custom") setRangeState(r);
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
+      }),
+    []
+  );
   const [monthlyReload, setMonthlyReload] = useState(0);
   const [sort, setSort] = useState<{ key: NodeSortKey; dir: "asc" | "desc" }>({ key: "kwh", dir: "desc" });
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
@@ -182,14 +242,19 @@ export function EnergyPage({
     // With meters configured every figure is wall power (measured, gaps filled from the
     // estimate), with the GPU and CPU parts drawn over it; the raw estimate is not shown.
     const rows = hasWall(history) ? wallRows(history.hourly, nodeIds) : history.hourly;
-    const win = rangeWindow(range, history.generatedAt, rows);
+    const win = rangeWindow(
+      range,
+      history.generatedAt,
+      rows,
+      range === "custom" ? { startMs: Date.parse(`${customRange.start}T00:00:00Z`), endMs: Date.parse(`${customRange.end}T00:00:00Z`) + DAY_MS } : undefined
+    );
     const inRange = rowsInRange(rows, win.startMs, win.endHourMs);
     const rawInRange = rowsInRange(history.hourly, win.startMs, win.endHourMs);
     const wall = hasWall(history)
       ? { lines: hourLines(rawInRange, nodeIds), parts: nodeParts(rawInRange, nodeIds), filled: filledShare(rawInRange) }
       : null;
     const summary = summarize(rows, win, nodeIds, tou ? hourPrice : price);
-    const mode: "hour" | "day" = range === "24h" ? "hour" : "day";
+    const mode: "hour" | "day" = range === "24h" || (range === "custom" && win.hours <= 48) ? "hour" : "day";
     const buckets = buildBuckets(rows, win, mode, tz, hourPrice);
     const hourly = buildBuckets(rows, win, "hour", tz);
     const powerBuckets = range === "24h" ? hourly : hourly.filter((b) => b.startMs >= floorHour(win.windowStartMs));
@@ -198,7 +263,7 @@ export function EnergyPage({
     const insightPrice = tou ? (summary.cost != null && summary.kwh > 0 ? summary.cost / summary.kwh : null) : price;
     const insights = buildInsights({ summary, buckets, rows: inRange, mode, tz, price: insightPrice, currency, nodeName: nameOf, t });
     return { rows, inRange, win, summary, mode, buckets, powerBuckets, delta, insights, nodeIds, wall };
-  }, [history, range, price, tou, hourPrice, currency, nameOf, tz, t]);
+  }, [history, range, customRange, price, tou, hourPrice, currency, nameOf, tz, t]);
 
   const colorOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -216,37 +281,38 @@ export function EnergyPage({
   const body = (() => {
     if (historyError && !history) {
       return (
-        <section className="panel en-state" role="alert">
-          <h2>{t("energy.loadError")}</h2>
-          <p>{historyError}</p>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => void loadHistory()}>{t("energy.retry")}</button>
-        </section>
+        <PanelState
+          kind="error"
+          message={
+            <>
+              <b>{t("energy.loadError")}</b> {historyError}
+            </>
+          }
+          retryLabel={t("energy.retry")}
+          onRetry={() => void loadHistory()}
+        />
       );
     }
     if (!history) {
-      return (
-        <section className="panel en-state" role="status" aria-live="polite">
-          <h2>{t("energy.loading")}</h2>
-        </section>
-      );
+      return <PanelState kind="loading" label={t("energy.loading")} rows={3} />;
     }
     if (history.membershipChanged) {
       return (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.membershipChanged")}</h2>
-          <p>
-            {t("energy.membershipChangedText")}
-          </p>
-          <RestartButton />
-        </section>
+        <PanelState
+          kind="empty"
+          title={t("energy.membershipChanged")}
+          message={t("energy.membershipChangedText")}
+          action={<RestartButton />}
+        />
       );
     }
     if (!model || model.rows.length === 0) {
       return (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.warming")}</h2>
-          <p>{t("energy.warmingText")}</p>
-        </section>
+        <PanelState
+          kind="empty"
+          title={t("energy.warming")}
+          message={t("energy.warmingText")}
+        />
       );
     }
     return (
@@ -280,13 +346,14 @@ export function EnergyPage({
             {metered ? t("energy.subtitleMetered", { meter: meterLabel }) : t("energy.subtitle")}
             {history ? (
               <span className="mono en-updated">
-                {" "}{t("energy.updated", { time: new Date(history.generatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: activeTimeZone() }) })}
+                {" "}{t("energy.updated", { time: formatClockTime(history.generatedAt, { hour: "2-digit", minute: "2-digit", timeZone: activeTimeZone() }) })}
                 <MeterChips status={meterStatus} nameOf={nameOf} />
               </span>
             ) : null}
           </p>
         </div>
         <div className="page-head__tools">
+          {historyError && history ? <DataStatus kind="stale" title={historyError} /> : null}
           <div className="seg" role="group" aria-label={t("energy.rangeAria")}>
             {RANGES.map((id) => (
               <button key={id} type="button" aria-pressed={range === id} className={range === id ? "is-on" : ""} onClick={() => setRange(id)}>
@@ -294,6 +361,19 @@ export function EnergyPage({
               </button>
             ))}
           </div>
+          {range === "custom" ? (
+            <CustomRangePicker
+              value={customRange}
+              onApply={(next) => {
+                setCustomRange(next);
+                try {
+                  localStorage.setItem("foxdash.range.custom.energy", JSON.stringify(next));
+                } catch {
+                  /* ignore */
+                }
+              }}
+            />
+          ) : null}
           <ClearMenu
             label={t("energy.reset.label")}
             choices={energyClear}
@@ -305,15 +385,37 @@ export function EnergyPage({
               return removed;
             }}
           />
+          <button
+            type="button"
+            className="btn btn--sm"
+            onClick={() => {
+              if (!model) return;
+              downloadCsv(csvFilename(["foxdash", "energy", range]), toCsv(model.inRange, model.nodeIds, nameOf));
+            }}
+            disabled={!model || model.inRange.length === 0}
+          >
+            {t("energy.downloadCsv")}
+          </button>
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => void copyCsv()} disabled={!model || model.inRange.length === 0}>
             {copied === "ok" ? t("energy.copied") : copied === "fail" ? t("energy.copyFailed") : t("energy.copyCsv")}
           </button>
           <span className="sr-only" role="status" aria-live="polite">{copied === "ok" ? t("energy.copiedStatus") : ""}</span>
+          <CopyViewLinkButton />
         </div>
       </div>
       <MeterAlert status={meterStatus} />
+      <ViewPresetBar
+        kind="energy"
+        builtins={[{ id: "builtin:last31d", label: tShellEnergy("presets.last30d"), params: { range: "30d" } }]}
+        currentParams={{ range }}
+        onApply={(params) => {
+          if (params.range === "24h" || params.range === "7d" || params.range === "14d" || params.range === "30d" || params.range === "custom") {
+            setRange(params.range);
+          }
+        }}
+      />
       {body}
-      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} reloadToken={monthlyReload} />
+      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} budgetKwh={settings?.energyBudgetMonthlyKwh ?? null} reloadToken={monthlyReload} />
     </div>
   );
 }
@@ -374,6 +476,31 @@ function EnergyBody({
   const { summary, win, mode, buckets, powerBuckets, delta, insights, wall } = model;
   const metered = wall !== null;
   const tz = browserTzOffset;
+  const eventMarkers = useEventMarkers();
+  const openMarker = (marker: ChartMarker) => {
+    const ev = eventMarkers.find((e) => e.id === marker.eventId);
+    pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
+  };
+  const chartMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: mode === "hour" ? String(floorHour(ev.ts)) : localDayKey(ev.ts, tz),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers, mode, tz]
+  );
+  const hourMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: String(floorHour(ev.ts)),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers]
+  );
   const noData = !summary.hasData;
   const shortHistory = win.windowStartMs > win.startMs;
   const total = live?.currentNodeIds.length || nodeTotal;
@@ -396,6 +523,8 @@ function EnergyBody({
   const unitLabel = unit === "hour" ? t("energy.unit.hour") : t("energy.unit.day");
   // Small hourly costs need a third decimal to read as more than 0.
   const formatCost = (v: number) => (v > 0 && v < 0.1 ? `${currency}${v.toFixed(3)}` : formatMoney(v, currency));
+  const whPerMillion = whPerMillionTokens(summary.whPer1kTokens);
+  const dollarsPerMillion = dollarsPerMillionTokens(summary.cost, summary.coveredTokens);
   const costLine: BarLine | undefined = priced
     ? {
         label: t("energy.costLine"),
@@ -530,10 +659,7 @@ function EnergyBody({
       </section>
 
       {noData ? (
-        <section className="panel en-state" role="status">
-          <h2>{t("energy.noEnergy", { range: rangeLabel })}</h2>
-          <p>{t("energy.tryLonger")}</p>
-        </section>
+        <PanelState kind="empty" title={t("energy.noEnergy", { range: rangeLabel })} message={t("energy.tryLonger")} />
       ) : (
         <>
           <section className="panel en-panel" aria-labelledby="en-h-energy">
@@ -563,6 +689,8 @@ function EnergyBody({
                 const c = full.expectedMs > 0 ? Math.min(1, full.fleetCoverageMs / full.expectedMs) : 0;
                 return t("energy.fleetCoverageOf", { coverage: pct(c), unit: unitLabel });
               }}
+              markers={chartMarkers}
+              onMarkerClick={openMarker}
             />
           </section>
 
@@ -594,6 +722,8 @@ function EnergyBody({
                 unit="W"
                 color="var(--color-info)"
                 ariaLabel={t("energy.powerChartAria", { range: rangeLabel })}
+                markers={hourMarkers}
+                onMarkerClick={openMarker}
               />
             </section>
             {showEff ? (
@@ -607,6 +737,30 @@ function EnergyBody({
                     <p className="en-panel__sub">{t("energy.efficiencyHint", { unit: unitLabel })}</p>
                   </div>
                 </header>
+                <>
+                  <>
+                    <dl className="en-kpis">
+                      <div>
+                        <dt>{t("energy.kpiWhPerMillion")}</dt>
+                        <dd className="mono">{whPerMillion == null ? "\u2014" : `${whPerMillion >= 1000 ? Math.round(whPerMillion).toLocaleString() : whPerMillion.toFixed(1)} Wh`}</dd>
+                        <dd className="en-kpis__sub">{summary.coveredTokens > 0 ? t("energy.outputTokens", { tokens: compact(summary.coveredTokens) }) : t("energy.noTokenData")}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("energy.kpiDollarsPerMillion")}</dt>
+                        <dd className="mono">{dollarsPerMillion == null ? "\u2014" : formatCost(dollarsPerMillion)}</dd>
+                        <dd className="en-kpis__sub">{summary.cost == null ? t("energy.kpiNoPrice") : t("energy.outputTokens", { tokens: compact(summary.coveredTokens) })}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("energy.kpiCoverage")}</dt>
+                        <dd className="mono">{noData ? "\u2014" : pct(summary.coverage, summary.coverage >= 0.995 ? 0 : 1)}</dd>
+                        <dd className="en-kpis__sub">
+                          <Tag tone={summary.coverage >= 0.9 ? "good" : summary.coverage >= 0.5 ? "warn" : "bad"}>{summary.coverage >= 0.9 ? t("energy.solid") : summary.coverage >= 0.5 ? t("energy.partial") : t("energy.sparse")}</Tag>
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="en-panel__sub">{t("energy.kpiHint")}</p>
+                  </>
+                </>
                 <LineAreaChart
                   points={effPoints}
                   height={200}
@@ -614,6 +768,8 @@ function EnergyBody({
                   unit="Wh / 1k tok"
                   color="var(--color-violet)"
                   ariaLabel={t("energy.efficiencyChartAria", { unit: unitLabel })}
+                  markers={chartMarkers}
+                  onMarkerClick={openMarker}
                 />
               </section>
             ) : null}

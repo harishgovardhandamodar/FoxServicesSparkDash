@@ -10,6 +10,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { SparkRegistry } from "./sparks/SparkRegistry.js";
 import { resolveFrontendDir, FRONTEND_MISSING_MESSAGE } from "./frontendDir.js";
+import {
+  compressionMiddleware,
+  conditionalJsonMiddleware,
+  HISTORY_CONDITIONAL_PATHS,
+  REVALIDATE_CACHE_CONTROL,
+  staticCacheOptions,
+} from "./httpCaching.js";
 import { SparkMonitor } from "./sparks/SparkMonitor.js";
 import { LlmProbe } from "./collectors/LlmProbe.js";
 import { detectLlmMovedToWorker, reconcileMovedEngineHints } from "./sparks/LlmMovedToWorker.js";
@@ -25,7 +32,23 @@ import {
   validateDecodeContextBudget,
   validatePrefillBudget,
 } from "./validate.js";
-import { authStatus, authorizeUpgrade, createAuthMiddleware, createHostGuardMiddleware, isLoopbackBind, setTailscaleName } from "./auth.js";
+import {
+  authRateLimited,
+  authStatus,
+  authorizeUpgrade,
+  clearAuthFailures,
+  clearSessionCookie,
+  configuredToken,
+  createAuthMiddleware,
+  createHostGuardMiddleware,
+  hasSuppliedCredential,
+  isLoopbackBind,
+  recordAuthFailure,
+  sessionCookie,
+  setTailscaleName,
+  tokenRole,
+  verifyToken,
+} from "./auth.js";
 import { inspectHealth } from "./health.js";
 import { getSettings, updateSettings, loadSettings } from "./settings.js";
 import { MqttPublisher } from "./mqtt/MqttPublisher.js";
@@ -80,7 +103,13 @@ import { createOpenCodeUsageTokenRuntime } from "./llmtokens/OpenCodeUsageTokens
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
-import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
+import { registerDiagnosticsRoute } from "./diagnostics.js";
+import { registerDataSourcesRoute } from "./dataSources.js";
+import { createAuditMiddleware } from "./audit.js";
+import { registerPreferencesRoute } from "./preferences.js";
+import { registerConfigBackupRoute } from "./configBackup.js";
+import { registerRetentionRoute } from "./retention.js";
+import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, SPARKS_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
 import { EventLog } from "./events/EventLog.js";
@@ -599,13 +628,24 @@ const alertsRuntime = createAlertsRuntime({
   filePath: ALERTS_JSON_PATH,
   isEnabled: () => getSettings().alertsEnabled === true,
   recordEvent,
+  getEnergyBudget: () => {
+    const budgetKwh = getSettings().energyBudgetMonthlyKwh;
+    if (!budgetKwh) return null;
+    const months = fleetEnergyTracker.monthlySnapshot().months ?? [];
+    const current = months.find((m) => !m.closed) ?? months[months.length - 1];
+    return { monthKwh: current ? (current.totalWh ?? 0) / 1000 : 0, budgetKwh };
+  },
 });
 
 // ─── Express app ─────────────────────────────────────────
 const app = express();
 const server = createServer(app);
 
+app.use(compressionMiddleware());
 app.use(express.json());
+// History endpoints answer conditional GETs (weak ETag + 304) before the i18n
+// wrapper below turns the body into its final JSON shape.
+app.use(conditionalJsonMiddleware({ paths: HISTORY_CONDITIONAL_PATHS }));
 // Shallow compatibility metadata for top-level JSON responses only. Nested
 // result/archive/diagnostic objects are intentionally never traversed.
 app.use((req, res, next) => {
@@ -614,10 +654,51 @@ app.use((req, res, next) => {
   next();
 });
 // Registered ahead of the auth middleware: a remote browser holding no token
-// (or a stale one) must still be able to learn that it needs one.
+// (or a stale one) must still be able to learn that it needs one, exchange a
+// token for an HttpOnly session cookie, and log out.
 app.get("/api/auth/status", createHostGuardMiddleware(), (req, res) => {
-  res.json(authStatus(req));
+  const status = authStatus(req);
+  if (status.authenticated) {
+    clearAuthFailures(req);
+    return res.json(status);
+  }
+  if (!hasSuppliedCredential(req)) return res.json(status);
+  const limit = authRateLimited(req);
+  if (limit.limited) {
+    res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: "Too many failed authentication attempts. Try again later.", retryAfterSeconds: limit.retryAfterSeconds });
+  }
+  recordAuthFailure(req);
+  return res.json(status);
 });
+app.post("/api/auth/login", createHostGuardMiddleware(), (req, res) => {
+  const candidate = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (!configuredToken()) return res.json({ tokenRequired: false, authenticated: true, session: false, role: "admin" });
+  const limit = authRateLimited(req);
+  if (limit.limited) {
+    res.setHeader("Retry-After", String(limit.retryAfterSeconds));
+    return res.status(429).json({ error: "Too many failed authentication attempts. Try again later.", retryAfterSeconds: limit.retryAfterSeconds });
+  }
+  const role = tokenRole(candidate);
+  if (!role || !verifyToken(candidate)) {
+    if (candidate) {
+      recordAuthFailure(req);
+      recordEvent({ type: "auth.login.failed", severity: "warn", message: "Sign-in rejected", data: {} });
+    }
+    return res.status(401).json({ error: "Authentication required" });
+  }
+  clearAuthFailures(req);
+  recordEvent({ type: "auth.login", severity: "info", message: `Signed in (${role})`, data: { role } });
+  res.setHeader("Set-Cookie", sessionCookie(req, candidate));
+  return res.json({ tokenRequired: true, authenticated: true, session: true, role });
+});
+app.post("/api/auth/logout", createHostGuardMiddleware(), (req, res) => {
+  res.setHeader("Set-Cookie", clearSessionCookie(req));
+  recordEvent({ type: "auth.logout", severity: "info", message: "Signed out", data: {} });
+  res.json({ ok: true });
+});
+// Audit every mutation (including refused ones) ahead of the auth gate.
+app.use(createAuditMiddleware({ record: (event) => recordEvent(event) }));
 app.use(createAuthMiddleware());
 occupancy.register(app);
 const trainingProgress = registerTrainingProgressRoutes(app, { getSparks: () => registry.sparks });
@@ -687,6 +768,9 @@ app.get("/api/health", (_req, res) => {
   res.json({ ...inspectHealth(process.env.BIND_HOST || "127.0.0.1"), version: SERVER_VERSION });
 });
 
+registerDiagnosticsRoute(app, { monitors, version: SERVER_VERSION });
+registerRetentionRoute(app, { ledger: llmTokenLedger, eventLog });
+
 // Read-only and silent on failure: the dashboard shows a notice only when the
 // answer is a definite "upstream is newer".
 app.get("/api/update-status", async (_req, res) => {
@@ -712,7 +796,34 @@ function clientKey(req) {
 registerFleetEnergyRoute(app, fleetEnergyTracker);
 powerMeters.register(app);
 registerLlmTokenTotalsRoute(app, llmTokenLedger, foxServicesTokenRuntime.source);
-app.get("/api/model-prices", createModelPricesHandler());
+const modelPricesHandler = createModelPricesHandler();
+app.get("/api/model-prices", modelPricesHandler);
+// Manual refresh from the Cost compare page; same handler bypasses the TTL.
+app.post("/api/model-prices/refresh", modelPricesHandler);
+registerPreferencesRoute(app, {
+  filePath: path.join(path.dirname(SPARKS_JSON_PATH), "browser-prefs.json"),
+});
+registerConfigBackupRoute(app, {
+  registry,
+  getSettings,
+  updateSettings,
+  alertsRuntime,
+  onSettingsApplied: (newSettings) => {
+    applyRetention(newSettings);
+    for (const monitor of monitors.values()) monitor.setPollInterval(newSettings.pollIntervalMs);
+    restartBroadcast();
+    mqttPublisher.applySettings();
+  },
+});
+registerDataSourcesRoute(app, {
+  foxServices: foxServicesTokenRuntime.source,
+  openCode: openCodeUsageTokenRuntime.source,
+  modelPrices: modelPricesHandler,
+  getRetention: () => ({
+    tokenHistoryHours: llmTokenLedger.retention().hours,
+    tokenHistoryDays: llmTokenLedger.retention().days,
+  }),
+});
 registerAlertRoutes(app, alertsRuntime);
 
 // Never return SSH passwords in any response
@@ -901,6 +1012,36 @@ app.put("/api/sparks/order", (req, res) => {
   }
 });
 
+// ─── Per-unit maintenance windows ─────────────────────────
+// While active, the unit keeps collecting metrics but its exceptions and
+// alert notifications are suppressed (see fleetExceptions/conditions).
+app.post("/api/sparks/:id/maintenance", (req, res) => {
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  const minutes = Math.round(Number(req.body?.minutes));
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > 10080) {
+    return res.status(400).json({ error: "minutes must be between 1 and 10080" });
+  }
+  const maintenanceUntil = Date.now() + minutes * 60_000;
+  try {
+    registry.updateSpark(req.params.id, { maintenanceUntil });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  return res.json({ id: req.params.id, maintenanceUntil });
+});
+
+app.delete("/api/sparks/:id/maintenance", (req, res) => {
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  try {
+    registry.updateSpark(req.params.id, { maintenanceUntil: null });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+  return res.json({ id: req.params.id, maintenanceUntil: null });
+});
+
 // ─── Global settings ──────────────────────────────────────
 app.get("/api/settings", (_req, res) => {
   res.json({ ...getSettings(), inferenceActivityEnabled: inferenceActivity.enabled, trainingProgressEnabled: trainingProgress.enabled });
@@ -910,6 +1051,7 @@ app.put("/api/settings", (req, res) => {
   try {
     const patch = req.body || {};
     const newSettings = updateSettings(patch);
+    applyRetention(newSettings);
     // Poll interval changed: re-arm the running monitors' collector timers
     // (in place — no restart, no lost backoff state) and the broadcast timer.
     if (patch.pollIntervalMs != null) {
@@ -970,6 +1112,95 @@ app.post("/api/sparks/:id/runtime-control/:action", async (req, res) => {
     res.status(result.state === "ready" && result.busy ? 202 : runtimeControlHttpStatus(result)).json(result);
   } catch (err) {
     res.status(503).json({ state: "unavailable", reason: err.message, error: err.message, serving: null, targets: [] });
+  }
+});
+
+// Quick LLM test: one chat completion against a configured port's OpenAI-
+// compatible endpoint (reached directly or over the usual SSH tunnel).
+app.post("/api/sparks/:id/llm/quick-test", async (req, res) => {
+  if (!allowDestructive(principalKey(req)) || !allowGlobalDestructive(clientKey(req))) {
+    return rejectLimited(res, "Too many quick-test requests; try again shortly");
+  }
+  const spark = registry.getSpark(req.params.id);
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  const body = req.body || {};
+  const configuredPorts = Array.isArray(spark.llmPorts) && spark.llmPorts.length ? spark.llmPorts : [spark.llmPort].filter(Boolean);
+  const port = body.port != null ? Number(body.port) : configuredPorts[0];
+  if (!Number.isInteger(port) || !configuredPorts.includes(port)) {
+    return res.status(400).json({ error: "port is not configured for this Spark" });
+  }
+  const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+  if (!prompt) return res.status(400).json({ error: "prompt is required" });
+  if (prompt.length > 4000) return res.status(400).json({ error: "prompt is too long (max 4000 characters)" });
+  const system = typeof body.system === "string" ? body.system.trim().slice(0, 1000) : "";
+  const maxTokens = Number.isFinite(Number(body.maxTokens)) ? Math.min(2048, Math.max(1, Math.round(Number(body.maxTokens)))) : 256;
+  const temperature = Number.isFinite(Number(body.temperature)) ? Math.min(2, Math.max(0, Number(body.temperature))) : 0.7;
+  const apiKey = resolveLlmApiKey(spark, port);
+
+  let target = null;
+  const startedAt = Date.now();
+  try {
+    target = await resolveLlmHttpTarget(spark, port, { apiKey });
+    const base = `http://${target.host}:${target.port}`;
+    const headers = { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
+    const call = async (url, init) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 60_000);
+      timer.unref?.();
+      try {
+        return await fetch(url, { ...init, headers, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let modelId = typeof body.modelId === "string" ? body.modelId.trim() : "";
+    if (!modelId) {
+      const modelsRes = await call(`${base}/v1/models`, { method: "GET" });
+      if (!modelsRes.ok) throw new Error(`Model list request failed (HTTP ${modelsRes.status})`);
+      const models = await modelsRes.json().catch(() => null);
+      modelId = models?.data?.[0]?.id || "";
+      if (!modelId) return res.status(400).json({ error: "No model is served on this port" });
+    }
+
+    const completionRes = await call(`${base}/v1/chat/completions`, {
+      method: "POST",
+      body: JSON.stringify({
+        model: modelId,
+        messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
+        max_tokens: maxTokens,
+        temperature,
+        stream: false,
+      }),
+    });
+    const payload = await completionRes.json().catch(() => null);
+    if (!completionRes.ok) {
+      const detail = payload?.error?.message || payload?.error || `HTTP ${completionRes.status}`;
+      return res.status(502).json({ error: `Model endpoint returned ${String(detail).slice(0, 300)}` });
+    }
+    const rawContent = payload?.choices?.[0]?.message?.content;
+    const content = Array.isArray(rawContent)
+      ? rawContent.map((part) => (typeof part?.text === "string" ? part.text : "")).join("")
+      : typeof rawContent === "string"
+        ? rawContent
+        : "";
+    return res.json({
+      content,
+      modelId,
+      port,
+      via: target.via,
+      latencyMs: Date.now() - startedAt,
+      finishReason: payload?.choices?.[0]?.finish_reason ?? null,
+      usage: payload?.usage ?? null,
+    });
+  } catch (err) {
+    return res.status(502).json({ error: String(err?.message || err).slice(0, 300) });
+  } finally {
+    try {
+      target?.close?.();
+    } catch {
+      /* ignore */
+    }
   }
 });
 
@@ -2892,7 +3123,7 @@ const staticByDir = new Map();
 app.use((req, res, next) => {
   const dir = resolveFrontendDir(ROOT);
   if (!dir) return next();
-  if (!staticByDir.has(dir)) staticByDir.set(dir, express.static(dir));
+  if (!staticByDir.has(dir)) staticByDir.set(dir, express.static(dir, staticCacheOptions(dir)));
   return staticByDir.get(dir)(req, res, next);
 });
 
@@ -2902,6 +3133,7 @@ app.get("*splat", (_req, res) => {
   if (!dir) {
     return res.status(503).type("text").send(FRONTEND_MISSING_MESSAGE);
   }
+  res.setHeader("Cache-Control", REVALIDATE_CACHE_CONTROL);
   res.sendFile(path.join(dir, "index.html"));
 });
 
@@ -3113,6 +3345,11 @@ function restartBroadcast() {
 
 // ─── Start ───────────────────────────────────────────────
 loadSettings();
+function applyRetention(settings) {
+  llmTokenLedger.setRetention({ days: settings.tokenRetentionDays, hours: settings.tokenRetentionHours });
+  eventLog.setMax(settings.eventsRetentionCount);
+}
+applyRetention(getSettings());
 mqttPublisher.applySettings();
 const startupPreflight = inspectStartupPreflight(BIND_HOST);
 logStartupPreflight(startupPreflight, BIND_HOST, PORT);

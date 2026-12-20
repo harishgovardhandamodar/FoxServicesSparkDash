@@ -7,17 +7,54 @@ import { updateAllHermes, wakeAllSparks } from "../../api/client";
 import { ShutdownAll } from "../ShutdownAll";
 import { FleetEnergyCard } from "./FleetEnergyCard";
 import { FleetAlertStrip } from "./FleetAlertStrip";
+import { FleetReportDialog } from "./FleetReportDialog";
+import { VisitDigestBanner } from "./VisitDigestBanner";
+import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { useVisitDigest } from "./visitDigest";
 import { FleetTokenTotals } from "./FleetTokenTotals";
 import { InferenceTrafficCard } from "./InferenceTrafficCard";
 import { FleetKpis, type KpiVisibility } from "./FleetKpis";
 import { ACTIVITY_ID, ENERGY_ID, TOKENS_ID } from "../../constants";
 import { SparkCard } from "./SparkCard";
 import { ActivityFeed } from "./ActivityFeed";
-import { ActivityIcon, PowerOnIcon, RotateIcon } from "../ui/icons";
+import { ActivityIcon, FileIcon, PowerOnIcon, RotateIcon } from "../ui/icons";
+import { fleetExceptions } from "../../shared/fleetExceptions";
 import { formatMb } from "../../shared/formatBytes";
 import { vramContextFor } from "../../shared/vramBreakdown";
 import { makeHeadResolver } from "../../shared/sparkHead";
 import "../../styles/overview.css";
+
+/** Case-insensitive, multi-term match over the identifiers an operator actually searches for. */
+export function sparkMatchesQuery(spark: SparkSnapshot, query: string): boolean {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const llm = Array.isArray(spark.metrics.llm) ? spark.metrics.llm : [];
+  const fields: Array<string | null | undefined> = [
+    spark.name,
+    spark.id,
+    spark.kind,
+    spark.role,
+    spark.lanIp,
+    spark.workerLabel,
+    spark.workerDerivedLabel,
+    spark.hardware?.gpuChip,
+    spark.hardware?.cpuModel,
+    spark.llmMovedTo?.modelId,
+    spark.llmMovedTo?.backend,
+    ...llm.map((entry) => entry.modelId),
+    ...llm.map((entry) => entry.backend),
+    ...(spark.metrics.network?.interfaces ?? []).map((iface) => iface.ip),
+  ];
+  const haystack = fields.filter((value): value is string => typeof value === "string" && value !== "").join(" ").toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+/** A unit has an issue when any health finding or fleet exception is active. */
+export function sparkHasIssues(spark: SparkSnapshot, unit: "celsius" | "fahrenheit" = "celsius"): boolean {
+  return (spark.health?.length ?? 0) > 0 || fleetExceptions(spark, unit).length > 0;
+}
 
 interface OverviewPageProps {
   sparks: SparkSnapshot[];
@@ -64,8 +101,28 @@ export function OverviewPage({
   onNavigate,
 }: OverviewPageProps) {
   const { t } = useTranslation("overview");
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">("all");
+  const { t: tShell } = useTranslation("shell");
+  const { digest: visitDigest, dismiss: dismissVisitDigest } = useVisitDigest(sparks, serverAlerts);
+  const [query, setQuery] = useState(() => readViewParam("q") ?? "");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">(() => {
+    const f = readViewParam("filter");
+    return f === "online" || f === "offline" || f === "issues" ? f : "all";
+  });
+
+  useEffect(() => {
+    writeViewParams({ q: query.trim() || null, filter: statusFilter === "all" ? null : statusFilter });
+  }, [query, statusFilter]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        setQuery(readViewParam("q") ?? "");
+        const f = readViewParam("filter");
+        setStatusFilter(f === "online" || f === "offline" || f === "issues" ? f : "all");
+      }),
+    []
+  );
   const withoutWorkers = useMemo(
     () => (hideWorkers ? sparks.filter((s) => !isWorkerSpark(s)) : sparks),
     [sparks, hideWorkers]
@@ -75,13 +132,13 @@ export function OverviewPage({
     () =>
       withoutWorkers.filter((spark) => {
         if (hideOffline && !spark.online) return false;
-        if (showOverviewSearch && query && !spark.name.toLowerCase().includes(query.toLowerCase())) return false;
+        if (showOverviewSearch && query && !sparkMatchesQuery(spark, query)) return false;
         if (showOverviewSearch && statusFilter === "online" && !spark.online) return false;
         if (showOverviewSearch && statusFilter === "offline" && spark.online) return false;
-        if (showOverviewSearch && statusFilter === "issues" && spark.online && !spark.metrics.storage.some((disk) => disk.percentage >= 90)) return false;
+        if (showOverviewSearch && statusFilter === "issues" && !sparkHasIssues(spark, temperatureUnit)) return false;
         return true;
       }),
-    [withoutWorkers, hideOffline, showOverviewSearch, query, statusFilter]
+    [withoutWorkers, hideOffline, showOverviewSearch, query, statusFilter, temperatureUnit]
   );
   // Head lookup and VRAM contexts for the whole fleet in one pass (not one scan per card).
   const cardContext = useMemo(() => {
@@ -229,6 +286,8 @@ export function OverviewPage({
 
   return (
     <div className="ov">
+      {visitDigest ? <VisitDigestBanner digest={visitDigest} onDismiss={dismissVisitDigest} /> : null}
+      <FleetReportDialog open={reportOpen} onClose={() => setReportOpen(false)} sparks={sparks} serverAlerts={serverAlerts} />
       <div className="ov-title">
         <div>
           <h1>{t("page.title")}</h1>
@@ -307,6 +366,11 @@ export function OverviewPage({
                   {t("batch.wakeAll")}
                 </button>
               )}
+              <button type="button" className="btn" onClick={() => setReportOpen(true)}>
+                <FileIcon className="h-3.5 w-3.5" />
+                {t("report.button")}
+              </button>
+              <CopyViewLinkButton />
               <ShutdownAll sparks={sparks} className="ov-shutdown" />
             </>
           )}
@@ -321,6 +385,23 @@ export function OverviewPage({
         alertsEnabled={alertsEnabled}
         serverAlerts={serverAlerts}
       />
+
+      {showOverviewSearch ? (
+        <ViewPresetBar
+          kind="overview"
+          builtins={[
+            { id: "builtin:issues", label: tShell("presets.issuesOnly"), params: { statusFilter: "issues", query: "" } },
+            { id: "builtin:online", label: tShell("presets.onlineOnly"), params: { statusFilter: "online", query: "" } },
+          ]}
+          currentParams={{ query, statusFilter }}
+          onApply={(params) => {
+            if (typeof params.query === "string") setQuery(params.query);
+            if (params.statusFilter === "all" || params.statusFilter === "online" || params.statusFilter === "offline" || params.statusFilter === "issues") {
+              setStatusFilter(params.statusFilter);
+            }
+          }}
+        />
+      ) : null}
 
       {showOverviewSearch ? (
         <div className="ov-search" role="search" aria-label={t("page.filters.aria")}>

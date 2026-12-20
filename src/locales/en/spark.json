@@ -636,5 +636,27 @@
       "title": "Long-context workload",
       "detail": "Prompt tokens outnumber completion tokens {{ratio}}:1 ({{promptPerRequest}} prompt vs {{outputPerRequest}} output per request); {{cachedShare}} of prompt tokens were cached."
     }
+  },
+  "quickTest": {
+    "title": "Quick test",
+    "help": "Send one short chat completion to a model serving on this unit and see the reply. Load models with the Models panel; this sends a single bounded request.",
+    "port": "Port",
+    "model": "Model",
+    "modelPlaceholder": "First model on the port",
+    "maxTokens": "Max tokens",
+    "notServingHint": "No model is reporting on this port right now — load one from the Models panel, or type a model id for an endpoint that accepts requests anyway.",
+    "system": "System prompt (optional)",
+    "systemPlaceholder": "You are a helpful assistant",
+    "prompt": "Prompt",
+    "promptPlaceholder": "Type a prompt, or pick a sample below",
+    "samples": "Samples:",
+    "sampleHaiku": "Write a haiku about DGX Spark clusters.",
+    "sampleExplain": "Explain quantization to a beginner in two sentences.",
+    "sampleJson": "Reply with JSON only, with keys status and model.",
+    "run": "Run test",
+    "running": "Running…",
+    "meta": "{{ms}} ms · {{prompt}} prompt tokens · {{completion}} completion tokens",
+    "failed": "Quick test failed: {{error}}",
+    "emptyReply": "(empty reply)"
   }
 }
