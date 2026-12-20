@@ -10,6 +10,13 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { SparkRegistry } from "./sparks/SparkRegistry.js";
 import { resolveFrontendDir, FRONTEND_MISSING_MESSAGE } from "./frontendDir.js";
+import {
+  compressionMiddleware,
+  conditionalJsonMiddleware,
+  HISTORY_CONDITIONAL_PATHS,
+  REVALIDATE_CACHE_CONTROL,
+  staticCacheOptions,
+} from "./httpCaching.js";
 import { SparkMonitor } from "./sparks/SparkMonitor.js";
 import { LlmProbe } from "./collectors/LlmProbe.js";
 import { detectLlmMovedToWorker, reconcileMovedEngineHints } from "./sparks/LlmMovedToWorker.js";
@@ -605,7 +612,11 @@ const alertsRuntime = createAlertsRuntime({
 const app = express();
 const server = createServer(app);
 
+app.use(compressionMiddleware());
 app.use(express.json());
+// History endpoints answer conditional GETs (weak ETag + 304) before the i18n
+// wrapper below turns the body into its final JSON shape.
+app.use(conditionalJsonMiddleware({ paths: HISTORY_CONDITIONAL_PATHS }));
 // Shallow compatibility metadata for top-level JSON responses only. Nested
 // result/archive/diagnostic objects are intentionally never traversed.
 app.use((req, res, next) => {
@@ -2892,7 +2903,7 @@ const staticByDir = new Map();
 app.use((req, res, next) => {
   const dir = resolveFrontendDir(ROOT);
   if (!dir) return next();
-  if (!staticByDir.has(dir)) staticByDir.set(dir, express.static(dir));
+  if (!staticByDir.has(dir)) staticByDir.set(dir, express.static(dir, staticCacheOptions(dir)));
   return staticByDir.get(dir)(req, res, next);
 });
 
@@ -2902,6 +2913,7 @@ app.get("*splat", (_req, res) => {
   if (!dir) {
     return res.status(503).type("text").send(FRONTEND_MISSING_MESSAGE);
   }
+  res.setHeader("Cache-Control", REVALIDATE_CACHE_CONTROL);
   res.sendFile(path.join(dir, "index.html"));
 });
 

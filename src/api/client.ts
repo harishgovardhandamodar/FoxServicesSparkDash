@@ -95,6 +95,19 @@ export class ApiError extends Error {
 }
 
 // ─── Generic fetch wrapper ────────────────────────────────
+async function throwApiError(res: Response): Promise<never> {
+  // The server wants a token we do not have (or ours is stale): ask for one.
+  if (res.status === 401) reportAuthRequired();
+  const body = await res.json().catch(() => ({ error: res.statusText })) as Partial<ApiErrorBody> | null;
+  throw new ApiError(
+    body?.error || `HTTP ${res.status}`,
+    res.status,
+    typeof body?.code === "string" ? body.code : undefined,
+    body?.partial === true,
+    body?.i18n,
+  );
+}
+
 export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
   // Only set Content-Type for requests that actually carry a body. Setting it
   // on GET/DELETE was a no-op but could trigger an unnecessary CORS preflight
@@ -105,19 +118,48 @@ export async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> 
     ...opts,
     headers: { ...headers, ...authHeaders(), ...(opts?.headers as Record<string, string> | undefined) },
   });
-  if (!res.ok) {
-    // The server wants a token we do not have (or ours is stale): ask for one.
-    if (res.status === 401) reportAuthRequired();
-    const body = await res.json().catch(() => ({ error: res.statusText })) as Partial<ApiErrorBody> | null;
-    throw new ApiError(
-      body?.error || `HTTP ${res.status}`,
-      res.status,
-      typeof body?.code === "string" ? body.code : undefined,
-      body?.partial === true,
-      body?.i18n,
-    );
-  }
+  if (!res.ok) await throwApiError(res);
   return res.json();
+}
+
+interface ConditionalEntry {
+  etag: string;
+  body: unknown;
+}
+
+/** Small LRU-ish cache of history responses keyed by URL; reused when the server answers 304. */
+const conditionalCache = new Map<string, ConditionalEntry>();
+const CONDITIONAL_CACHE_LIMIT = 64;
+
+function rememberConditional(path: string, entry: ConditionalEntry) {
+  if (!conditionalCache.has(path) && conditionalCache.size >= CONDITIONAL_CACHE_LIMIT) {
+    const oldest = conditionalCache.keys().next().value;
+    if (oldest !== undefined) conditionalCache.delete(oldest);
+  }
+  conditionalCache.delete(path);
+  conditionalCache.set(path, entry);
+}
+
+/**
+ * GET a history endpoint with If-None-Match revalidation: a 304 resolves with
+ * the previous body, a 200 refreshes the cached copy when the server sends an ETag.
+ */
+export async function apiFetchConditional<T>(path: string): Promise<T> {
+  const cached = conditionalCache.get(path);
+  const headers: Record<string, string> = {};
+  if (cached) headers["If-None-Match"] = cached.etag;
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { ...headers, ...authHeaders() },
+  });
+  if (res.status === 304) {
+    if (cached) return cached.body as T;
+    throw new ApiError("HTTP 304", 304);
+  }
+  if (!res.ok) await throwApiError(res);
+  const etag = res.headers?.get?.("etag") ?? null;
+  const body = (await res.json()) as T;
+  if (etag) rememberConditional(path, { etag, body });
+  return body;
 }
 
 // ─── Sparks CRUD ─────────────────────────────────────────
@@ -193,17 +235,17 @@ export function fetchEventsPage(opts?: {
 
 /** Daily (35 d) and hourly (72 h) token buckets per Spark / port / model. */
 export function fetchTokenHistory(): Promise<TokenHistory> {
-  return apiFetch("/api/llm-token-totals/history");
+  return apiFetchConditional("/api/llm-token-totals/history");
 }
 
 /** Hourly fleet energy for up to 31 days, per node. */
 export function fetchEnergyHistory(): Promise<EnergyHistory> {
-  return apiFetch("/api/fleet-energy/history");
+  return apiFetchConditional("/api/fleet-energy/history");
 }
 
 /** Permanent per-month fleet energy (survives resets, restarts and fleet changes). */
 export function fetchMonthlyEnergy(): Promise<MonthlyEnergy> {
-  return apiFetch("/api/fleet-energy/monthly");
+  return apiFetchConditional("/api/fleet-energy/monthly");
 }
 
 /** Latest metrics snapshot for one Spark (includes per-port LLM modelId). */
@@ -1210,7 +1252,7 @@ export interface GpuHistoryResponse {
 }
 
 export function getGpuHistory(sparkId: string, windowMs: number): Promise<GpuHistoryResponse> {
-  return apiFetch<GpuHistoryResponse>(`/api/sparks/${encodeURIComponent(sparkId)}/gpu-history?windowMs=${Math.round(windowMs)}`);
+  return apiFetchConditional<GpuHistoryResponse>(`/api/sparks/${encodeURIComponent(sparkId)}/gpu-history?windowMs=${Math.round(windowMs)}`);
 }
 
 /** The 48 h / 30 d unit history (Settings → Metrics history; `{ enabled: false }` while off). */
@@ -1220,7 +1262,7 @@ export function getUnitHistory(
   withCounts = false
 ): Promise<MetricsHistoryResponse> {
   const counts = withCounts ? "&counts=1" : "";
-  return apiFetch<MetricsHistoryResponse>(
+  return apiFetchConditional<MetricsHistoryResponse>(
     `/api/sparks/${encodeURIComponent(sparkId)}/history?range=${range}${counts}`
   );
 }

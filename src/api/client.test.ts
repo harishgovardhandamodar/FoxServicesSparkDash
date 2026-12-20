@@ -62,6 +62,74 @@ describe("cancelShowcaseBeacon", () => {
   });
 });
 
+describe("conditional history requests", () => {
+  afterEach(() => { localStorage.removeItem("foxdashToken"); vi.unstubAllGlobals(); });
+
+  it("revalidates history with If-None-Match, reuses the cached body on 304 and refreshes on a new ETag", async () => {
+    localStorage.setItem("foxdashToken", "dashboard-token");
+    const first = { daily: [{ date: "2026-12-19" }], hourly: [] };
+    const second = { daily: [{ date: "2026-12-20" }], hourly: [] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json(first, { headers: { ETag: 'W/"v1"' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 304 }))
+      .mockResolvedValueOnce(Response.json(second, { headers: { ETag: 'W/"v2"' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 304 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchTokenHistory } = await loadClient();
+
+    expect(await fetchTokenHistory()).toEqual(first);
+    expect(await fetchTokenHistory()).toEqual(first);
+    expect(await fetchTokenHistory()).toEqual(second);
+    expect(await fetchTokenHistory()).toEqual(second);
+
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[0]).toEqual([
+      "/api/llm-token-totals/history",
+      { headers: { Authorization: "Bearer dashboard-token" } },
+    ]);
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({
+      "If-None-Match": 'W/"v1"',
+      Authorization: "Bearer dashboard-token",
+    });
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({
+      "If-None-Match": 'W/"v1"',
+      Authorization: "Bearer dashboard-token",
+    });
+    expect(fetchMock.mock.calls[3][1].headers).toEqual({
+      "If-None-Match": 'W/"v2"',
+      Authorization: "Bearer dashboard-token",
+    });
+  });
+
+  it("caches each history URL independently and skips validators when the server sends no ETag", async () => {
+    const energy = { hourly: [], nodes: [] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ t: [1], u: [2], c: [3], p: [4] }, { headers: { ETag: 'W/"gpu-1"' } }))
+      .mockResolvedValueOnce(Response.json({ t: [1], u: [2], c: [3], p: [4] }))
+      .mockResolvedValueOnce(Response.json(energy))
+      .mockResolvedValueOnce(Response.json({ ...energy, hourly: [1] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { getGpuHistory, fetchEnergyHistory } = await loadClient();
+
+    expect(await getGpuHistory("spark a", 3600_000)).toEqual({ t: [1], u: [2], c: [3], p: [4] });
+    expect(await getGpuHistory("spark a", 3600_000)).toEqual({ t: [1], u: [2], c: [3], p: [4] });
+    expect(await fetchEnergyHistory()).toEqual(energy);
+    expect(await fetchEnergyHistory()).toEqual({ ...energy, hourly: [1] });
+
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/sparks/spark%20a/gpu-history?windowMs=3600000");
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({});
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({ "If-None-Match": 'W/"gpu-1"' });
+    expect(fetchMock.mock.calls[2][1].headers).toEqual({});
+    expect(fetchMock.mock.calls[3][1].headers).toEqual({});
+  });
+
+  it("still surfaces API errors for conditional requests", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "history unavailable" }, { status: 503 })));
+    const { fetchEnergyHistory } = await loadClient();
+    await expect(fetchEnergyHistory()).rejects.toMatchObject({ message: "history unavailable", status: 503 });
+  });
+});
+
 describe("Mac runtime control transport", () => {
   afterEach(() => { localStorage.removeItem("foxdashToken"); vi.unstubAllGlobals(); });
 
