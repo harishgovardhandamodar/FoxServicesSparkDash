@@ -56,8 +56,8 @@ describe("visit digest banner", () => {
       firstHour: key(anchor - 48 * H), day: [], hour: tokenRows,
     } as never);
     const energyRows = Array.from({ length: 24 }, (_, i) => ({
-      t: anchor - (48 - i) * H, nodeWh: {}, nodeCoverageMs: H, avgWatts: null,
-      fleetEnergyWh: 250, fleetCoverageMs: H, outputTokens: 0, coveredOutputTokens: 0,
+      t: anchor - (48 - i) * H, nodeWh: { a: 250 }, nodeCoverageMs: { a: H }, avgWatts: null,
+      fleetEnergyWh: 0, fleetCoverageMs: 0, outputTokens: 0, coveredOutputTokens: 0,
     }));
     vi.mocked(fetchEnergyHistory).mockReset().mockResolvedValue({ hourly: energyRows } as never);
   });

@@ -118,17 +118,16 @@ describe("previous-window helpers", () => {
     const start = Math.floor(now / H) * H;
     const hourly = Array.from({ length: 24 }, (_, i) => ({
       t: start - (48 - i) * H,
-      nodeWh: {},
-      nodeCoverageMs: H,
+      nodeWh: { a: 500 },
+      nodeCoverageMs: { a: H },
       avgWatts: null,
-      fleetEnergyWh: 400,
-      fleetCoverageMs: H,
-      fleetWallWh: 500,
+      fleetEnergyWh: 0,
+      fleetCoverageMs: 0,
       outputTokens: 0,
       coveredOutputTokens: 0,
     })) as never[];
     const history = { hourly } as unknown as Parameters<typeof energyPrevious24hKwh>[0];
-    expect(energyPrevious24hKwh(history, now)).toBeCloseTo(12); // 24 × 500Wh (wall preferred)
+    expect(energyPrevious24hKwh(history, now)).toBeCloseTo(12); // 24 × 500Wh summed over nodes
     const sparse = { hourly: hourly.slice(0, 6) } as unknown as Parameters<typeof energyPrevious24hKwh>[0];
     expect(energyPrevious24hKwh(sparse, now)).toBeNull();
   });

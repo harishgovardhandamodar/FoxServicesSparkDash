@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import { fetchEnergyHistory, fetchFleetEnergy, fetchTokenHistory } from "../../api/client";
+import { rowNodeWh } from "../EnergyPage/energyStats";
 import type { AlertInstance, EnergyHistory, SparkSnapshot, TokenHistory } from "../../api/types";
 
 /**
@@ -74,8 +75,10 @@ export function tokensPrevious24h(history: TokenHistory, now: number): number | 
 
 /**
  * Fleet energy (kWh) in the 24h window before the rolling last-24h window,
- * from the hourly energy history (wall figures where the hours carry them).
- * Null unless at least 75% of the window's hours are covered.
+ * from the hourly energy history — summed per node exactly like the Energy
+ * page's previous-period delta (the fleet-total fields are zero unless every
+ * node reported). Null unless at least 75% of the window's hours are covered
+ * by at least one node.
  */
 export function energyPrevious24hKwh(history: EnergyHistory, now: number): number | null {
   const anchor = Math.floor(now / HOUR_MS) * HOUR_MS;
@@ -85,8 +88,9 @@ export function energyPrevious24hKwh(history: EnergyHistory, now: number): numbe
   let coveredMs = 0;
   for (const row of history.hourly) {
     if (row.t < start || row.t >= end) continue;
-    wh += row.fleetWallWh ?? row.fleetEnergyWh ?? 0;
-    coveredMs += Math.min(HOUR_MS, Math.max(0, row.fleetCoverageMs || 0));
+    wh += rowNodeWh(row);
+    const longestNodeMs = Math.max(0, ...Object.values(row.nodeCoverageMs ?? {}).map((v) => (Number.isFinite(v) ? v : 0)));
+    coveredMs += Math.min(HOUR_MS, longestNodeMs);
   }
   if (coveredMs < 0.75 * 24 * HOUR_MS) return null;
   return wh / 1000;
