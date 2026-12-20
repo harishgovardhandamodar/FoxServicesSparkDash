@@ -105,6 +105,7 @@ import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js"
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
+import { createAuditMiddleware } from "./audit.js";
 import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
@@ -670,17 +671,24 @@ app.post("/api/auth/login", createHostGuardMiddleware(), (req, res) => {
   }
   const role = tokenRole(candidate);
   if (!role || !verifyToken(candidate)) {
-    if (candidate) recordAuthFailure(req);
+    if (candidate) {
+      recordAuthFailure(req);
+      recordEvent({ type: "auth.login.failed", severity: "warn", message: "Sign-in rejected", data: {} });
+    }
     return res.status(401).json({ error: "Authentication required" });
   }
   clearAuthFailures(req);
+  recordEvent({ type: "auth.login", severity: "info", message: `Signed in (${role})`, data: { role } });
   res.setHeader("Set-Cookie", sessionCookie(req, candidate));
   return res.json({ tokenRequired: true, authenticated: true, session: true, role });
 });
 app.post("/api/auth/logout", createHostGuardMiddleware(), (req, res) => {
   res.setHeader("Set-Cookie", clearSessionCookie(req));
+  recordEvent({ type: "auth.logout", severity: "info", message: "Signed out", data: {} });
   res.json({ ok: true });
 });
+// Audit every mutation (including refused ones) ahead of the auth gate.
+app.use(createAuditMiddleware({ record: (event) => recordEvent(event) }));
 app.use(createAuthMiddleware());
 occupancy.register(app);
 const trainingProgress = registerTrainingProgressRoutes(app, { getSparks: () => registry.sparks });

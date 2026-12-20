@@ -181,7 +181,7 @@
     "notifySent": "Notification sent",
     "notifyFailed": "Notification failed",
     "shutdown": "Shutdown",
-    "wake": "Wake",
+    "wake": "Wake", "apiMutation": "Dashboard change", "authLogin": "Signed in", "authLoginFailed": "Sign-in rejected", "authLogout": "Signed out",
     "benchDecode": "Decode bench",
     "benchPrefill": "Prefill bench",
     "benchQuality": "Quality bench",

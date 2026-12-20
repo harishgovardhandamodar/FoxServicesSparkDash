@@ -46,6 +46,10 @@ export function useActivityLabels() {
     "alert.notify.failed": t("type.notifyFailed"),
     "power.shutdown": t("type.shutdown"),
     "power.wake": t("type.wake"),
+    "api.mutation": t("type.apiMutation"),
+    "auth.login": t("type.authLogin"),
+    "auth.login.failed": t("type.authLoginFailed"),
+    "auth.logout": t("type.authLogout"),
   };
   const bench: Record<string, string> = {
     decode: t("type.benchDecode"),

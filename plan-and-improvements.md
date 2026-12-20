@@ -58,7 +58,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **34. Scoped read-only tokens/roles** `[P1·M]` — Separate admin actions from read-only viewer tokens for Kiosk, Home Assistant, and Glance; show the current role in the UI.
 - [ ] **35. Config export/import backup** `[P2·M]` — Download a redacted configuration bundle (settings, sparks, tariffs, alert rules) and import with validation/preview; never include secrets by default.
 - [x] **36. Diagnostics/self-check page** `[P1·M]` — Collector timings, last successes/errors, state-write failures, event-loop lag, config-directory disk usage, and a copyable diagnostics JSON.
-- [ ] **37. Complete mutation audit trail** `[P2·M]` — Record edits/deletes, settings changes, resets/clears, imports, restarts, and token actions in Activity with source context.
+- [x] **37. Complete mutation audit trail** `[P2·M]` — Record edits/deletes, settings changes, resets/clears, imports, restarts, and token actions in Activity with source context.
 - [x] **38. CI quality gates** `[P1·S]` — Add PR/push workflow running typecheck, build, tests, i18n checks, and bundle-size budget; add dependency update automation.
 - [ ] **39. Expand command palette search** `[P2·M]` — Search models, IPs, alerts/events, and benchmark runs with contextual actions and recent/favorite destinations, not just navigation commands.
 - [ ] **40. Retention and quota controls** `[P2·M]` — Configurable retention for history, events, and imported snapshots, with visible disk usage and safe pruning previews.

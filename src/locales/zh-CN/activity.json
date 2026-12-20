@@ -181,7 +181,7 @@
     "notifySent": "通知已发送",
     "notifyFailed": "通知失败",
     "shutdown": "关机",
-    "wake": "唤醒",
+    "wake": "唤醒", "apiMutation": "控制台变更", "authLogin": "已登录", "authLoginFailed": "登录被拒绝", "authLogout": "已退出登录",
     "benchDecode": "解码基准测试",
     "benchPrefill": "预填充基准测试",
     "benchQuality": "质量基准测试",

@@ -34,6 +34,13 @@ describe("categorize / typeLabel", () => {
     expect(categorize("alert.notify.sent")).toBe("alerts");
     expect(categorize("alert.notify.failed")).toBe("alerts");
     expect(typeLabel("alert.notify.failed")).toBe("Notification failed");
+    // Audit-trail events land in Other with a plain label.
+    expect(categorize("api.mutation")).toBe("other");
+    expect(categorize("auth.login")).toBe("other");
+    expect(typeLabel("api.mutation")).toBe("Dashboard change");
+    expect(typeLabel("auth.login")).toBe("Signed in");
+    expect(typeLabel("auth.login.failed")).toBe("Sign-in rejected");
+    expect(typeLabel("auth.logout")).toBe("Signed out");
   });
   it("falls back to other for unknown types", () => {
     expect(categorize("weird.thing")).toBe("other");
