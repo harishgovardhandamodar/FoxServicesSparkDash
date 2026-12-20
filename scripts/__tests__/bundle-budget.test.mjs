@@ -9,6 +9,7 @@ import {
   evaluateBundleBudget,
   formatBundleReport,
 } from "../bundle-size.mjs";
+import { buildBundleAnalysis, formatBundleAnalysis } from "../bundle-analysis.mjs";
 
 const KB = 1024;
 
@@ -53,4 +54,34 @@ test("collectBundleFiles reads nested dist files and records gzip sizes", async 
   assert.deepEqual(files.map((file) => file.name), ["assets/index-abc.js", "index.html"]);
   const js = files.find((file) => file.name.endsWith(".js"));
   assert.ok(js.gzipBytes > 0 && js.gzipBytes < js.rawBytes);
+});
+
+test("bundle analysis ranks files by gzip weight with categories and ratios", () => {
+  const files = [
+    { name: "assets/main-abc.js", gzipBytes: 300 * KB, rawBytes: 1200 * KB },
+    { name: "assets/bench-def.js", gzipBytes: 180 * KB, rawBytes: 720 * KB },
+    { name: "assets/app.css", gzipBytes: 30 * KB, rawBytes: 150 * KB },
+    { name: "assets/font.woff2", gzipBytes: 20 * KB, rawBytes: 80 * KB },
+  ];
+  const analysis = buildBundleAnalysis(files);
+  assert.equal(analysis.ok, true);
+  assert.deepEqual(
+    analysis.entries.map((entry) => entry.name),
+    ["assets/main-abc.js", "assets/bench-def.js", "assets/app.css", "assets/font.woff2"]
+  );
+  assert.deepEqual(
+    analysis.entries.map((entry) => entry.category),
+    ["js", "js", "css", "font"]
+  );
+  assert.equal(analysis.entries[0].gzipShare, 0.25);
+  const report = formatBundleAnalysis(analysis);
+  assert.match(report, /Bundle analysis/);
+  assert.match(report, /assets\/bench-def\.js/);
+  assert.match(report, /Bundle budget: passed/);
+
+  const failed = buildBundleAnalysis([
+    { name: "assets/main.js", gzipBytes: 800 * KB, rawBytes: 2000 * KB },
+  ]);
+  assert.equal(failed.ok, false);
+  assert.match(formatBundleAnalysis(failed), /Bundle budget: failed/);
 });

@@ -9,6 +9,7 @@
     "dev:client": "vite",
     "build": "vite build",
     "bundle:budget": "node scripts/bundle-size.mjs dist",
+    "bundle:analyze": "node scripts/bundle-analysis.mjs dist",
     "build:watch": "vite build --watch",
     "typecheck": "tsc --noEmit",
     "test": "npm run i18n:check && npm run test:i18n-check && npm run test:server && npm run test:frontend",

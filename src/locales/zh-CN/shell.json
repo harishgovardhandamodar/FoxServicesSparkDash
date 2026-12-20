@@ -176,6 +176,7 @@
     "unknown": "未知"
   },
   "app": {
+    "loadingRoute": "正在加载页面…",
     "settingsError": "无法加载设置：{{detail}}。请重新加载以重试。",
     "refreshError": "无法刷新 Spark：{{detail}}。仍显示先前的数据。",
     "reorderError": "无法保存 Spark 顺序：{{detail}}。已恢复先前的顺序。",

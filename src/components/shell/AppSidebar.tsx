@@ -40,6 +40,8 @@ interface AppSidebarProps {
   /** Benchmark type whose page is showing, if any. */
   benchType?: string | null;
   onSelectBench?: (type: string) => void;
+  /** Warm the chunk for a split route when the pointer or focus lands on its link. */
+  onPrefetch?: (target: string) => void;
   connected: boolean;
   /** Poll interval in ms for the footer caption. */
   refreshInterval?: number | null;
@@ -188,6 +190,7 @@ export function AppSidebar({
   onOpenSearch,
   benchType = null,
   onSelectBench,
+  onPrefetch,
   connected,
   refreshInterval,
   authMode = null,
@@ -254,6 +257,13 @@ export function AppSidebar({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates, keyboardCodes: RAIL_KEYBOARD_CODES })
   );
   const canReorder = Boolean(onReorder) && sparks.length > 1;
+  const prefetch = (target: string) =>
+    onPrefetch
+      ? {
+          onMouseEnter: () => onPrefetch(target),
+          onFocus: () => onPrefetch(target),
+        }
+      : {};
 
   const handleDragEnd = (event: DragEndEvent) => {
     markRailDrop();
@@ -444,6 +454,7 @@ export function AppSidebar({
           </a>
           <a
             href={idToPath(STORAGE_ID)}
+            {...prefetch(STORAGE_ID)}
             className={`rail-item ${activeId === STORAGE_ID ? "is-active" : ""}`}
             onClick={inApp(() => onSelect(STORAGE_ID))}
             aria-current={activeId === STORAGE_ID ? "page" : undefined}
@@ -453,6 +464,7 @@ export function AppSidebar({
           </a>
           <a
             href={idToPath(SHOWCASE_ID)}
+            {...prefetch(SHOWCASE_ID)}
             className={`rail-item ${activeId === SHOWCASE_ID ? "is-active" : ""}`}
             onClick={inApp(() => onSelect(SHOWCASE_ID))}
             aria-current={activeId === SHOWCASE_ID ? "page" : undefined}
@@ -484,6 +496,7 @@ export function AppSidebar({
               <div key={b.id}>
                 <a
                   href={idToPath(benchId(b.id))}
+                  {...prefetch(benchId(b.id))}
                   className={`rail-item rail-item--compact ${benchNavActive(b, benchType) ? "is-active" : ""}`}
                   onClick={inApp(() => onSelectBench(b.id))}
                   aria-current={benchNavActive(b, benchType) ? "page" : undefined}

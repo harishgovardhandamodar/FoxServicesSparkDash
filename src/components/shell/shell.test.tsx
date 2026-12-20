@@ -1,5 +1,5 @@
 import { act } from "react";
-import { TRAINING_ID } from "../../constants";
+import { SHOWCASE_ID, STORAGE_ID, TRAINING_ID, benchId, idToPath } from "../../constants";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppSidebar, RAIL_KEYBOARD_CODES, markRailDrop } from "./AppSidebar";
 import { MobileTabBar } from "./MobileTabBar";
@@ -114,6 +114,37 @@ describe("AppSidebar", () => {
     expect(button.textContent).toContain("Log out");
     act(() => button.click());
     expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it("prefetches a split route when its navigation link is hovered or focused", () => {
+    const onPrefetch = vi.fn();
+    const { container } = render(
+      <AppSidebar
+        sparks={[]}
+        activeId={null}
+        onSelect={() => {}}
+        onAdd={() => {}}
+        onOpenSettings={() => {}}
+        onOpenSearch={() => {}}
+        onSelectBench={() => {}}
+        onPrefetch={onPrefetch}
+        connected
+      />
+    );
+    const focus = (href: string) => {
+      const link = container.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)!;
+      act(() => link.focus());
+    };
+    focus(idToPath(STORAGE_ID));
+    expect(onPrefetch).toHaveBeenLastCalledWith(STORAGE_ID);
+    focus(idToPath(SHOWCASE_ID));
+    expect(onPrefetch).toHaveBeenLastCalledWith(SHOWCASE_ID);
+    focus(idToPath(benchId("decode")));
+    expect(onPrefetch).toHaveBeenLastCalledWith(benchId("decode"));
+    // Non-split destinations do not trigger a prefetch.
+    const calls = onPrefetch.mock.calls.length;
+    focus("/temps");
+    expect(onPrefetch).toHaveBeenCalledTimes(calls);
   });
 
   it("links the Temps page with a deep-linkable href", () => {

@@ -1,6 +1,6 @@
 import { BenchIcon } from "./components/bench/BenchIcon";
 import { setConfiguredTimeZone } from "./shared/timeZone";
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { Suspense, useState, useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useBenchLabels } from "./components/shell/useBenchLabels";
 import { useSnapshot } from "./hooks/useSnapshot";
@@ -28,8 +28,6 @@ import {
   shouldOfferUpdate,
 } from "./components/UpdateAvailableDialog";
 import { OverviewPage } from "./components/OverviewPage/OverviewPage";
-import { ShowcasePage } from "./components/ShowcasePage/ShowcasePage";
-import { ShowcaseView } from "./components/ShowcasePage/ShowcaseView";
 import { KioskPage } from "./components/KioskPage/KioskPage";
 import { ThemeSwitch } from "./components/ThemeSwitch";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -85,8 +83,6 @@ import { TrainingPage } from "./components/TrainingPage/TrainingPage";
 import { EnergyPage } from "./components/EnergyPage/EnergyPage";
 import { TempsPage } from "./components/TempsPage/TempsPage";
 import { ActivityPage } from "./components/ActivityPage/ActivityPage";
-import { StoragePage } from "./components/StoragePage/StoragePage";
-import { BenchPage } from "./components/bench/BenchPage";
 import { BENCH_SPARK_KEY, NAV_BENCH_TYPES } from "./components/bench/benchCatalog";
 import type { AuthMode, Settings, SparkSnapshot } from "./api/types";
 import { AccessTokenPrompt } from "./components/AccessTokenDialog";
@@ -94,6 +90,22 @@ import { fetchAuthStatus, hasCredential, logoutSession, onTokenChange } from "./
 import { isWorkerSpark } from "./api/sparkRole";
 import { mergeTabOrderKeepingHidden } from "./api/tabOrder";
 import { clearSettingsHash, useSettingsHash } from "./hooks/settingsLink";
+import {
+  LazyBenchPage,
+  LazyShowcasePage,
+  LazyShowcaseView,
+  LazyStoragePage,
+  preloadRouteTarget,
+} from "./lazyRoutes";
+
+function PageLoading() {
+  const { t } = useTranslation("shell");
+  return (
+    <div className="panel mx-auto mt-8 max-w-md p-6 text-center text-sm text-muted" role="status">
+      {t("app.loadingRoute")}
+    </div>
+  );
+}
 
 function placeholderSnapshot(
   id: string,
@@ -203,6 +215,9 @@ function DashboardApp() {
   const activeSpark = liveActive;
   const [telemetryNow, setTelemetryNow] = useState(Date.now());
   const { navigate, replace } = useRoute(setActiveId);
+  const prefetchRoute = useCallback((target: string) => {
+    void preloadRouteTarget(target);
+  }, []);
   const [showAdd, setShowAdd] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -625,6 +640,7 @@ function DashboardApp() {
           onOpenSearch={() => setShowPalette(true)}
           benchType={benchType}
           onSelectBench={(type) => navigate(benchId(type))}
+          onPrefetch={prefetchRoute}
           connected={connected}
           refreshInterval={refreshInterval}
           authMode={authMode}
@@ -697,6 +713,7 @@ function DashboardApp() {
             />
             <ErrorBanner message={actionErrorMessage} onDismiss={() => setActionError(null)} />
             <main key={chartTimeZone} className={telemetryStale || !connected ? "telemetry-stale" : undefined}>
+              <Suspense fallback={<PageLoading />}>
               {activeId === TOKENS_ID ? (
                 <TokensPage sparks={displaySparks} onSelectSpark={navigate} />
               ) : activeId === LLM_SERVERS_ID ? (
@@ -724,11 +741,11 @@ function DashboardApp() {
               ) : activeId === ACTIVITY_ID ? (
                 <ActivityPage sparks={displaySparks} onSelectSpark={navigate} />
               ) : activeId === STORAGE_ID ? (
-                <StoragePage sparks={displaySparks} />
+                <LazyStoragePage sparks={displaySparks} />
               ) : activeId === SHOWCASE_ID ? (
-                <ShowcaseView sparks={displaySparks} />
+                <LazyShowcaseView sparks={displaySparks} />
               ) : benchType ? (
-                <BenchPage type={benchType} sparks={displaySparks} benchShareImage={settings?.benchShareImage ?? false} />
+                <LazyBenchPage type={benchType} sparks={displaySparks} benchShareImage={settings?.benchShareImage ?? false} />
               ) : isOverview ? (
                 <OverviewPage
                   sparks={displaySparks}
@@ -781,6 +798,7 @@ function DashboardApp() {
                   </button>
                 </div>
               )}
+              </Suspense>
             </main>
           </div>
         </div>
@@ -852,13 +870,15 @@ function App() {
   useSmoothWheel();
   return (
     <>
-      {route.mode === "showcase" && route.showcaseSparkId ? (
-        <ShowcasePage sparkId={route.showcaseSparkId} />
-      ) : route.mode === "kiosk" ? (
-        <KioskPage />
-      ) : (
-        <DashboardApp />
-      )}
+      <Suspense fallback={<PageLoading />}>
+        {route.mode === "showcase" && route.showcaseSparkId ? (
+          <LazyShowcasePage sparkId={route.showcaseSparkId} />
+        ) : route.mode === "kiosk" ? (
+          <KioskPage />
+        ) : (
+          <DashboardApp />
+        )}
+      </Suspense>
       <AccessTokenPrompt />
     </>
   );
