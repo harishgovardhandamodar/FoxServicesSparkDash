@@ -145,7 +145,7 @@ A **NAS** (Synology DSM, UGOS Pro, or any Linux box without a GPU) can be added 
 - Fixes: "Frontend not built" after a Docker upgrade, the SSH tunnel for benchmarks, model launchers inheriting `PORT=5555`, and a token-protected remote bind showing a blank page. Everything since 2.0.0 is in the [CHANGELOG](./CHANGELOG.md).
 
 ### Version 2.0.0 — a new foxDash
-- **New shell**: sidebar, command palette (Ctrl/⌘ K), four themes (White, Light, Dark, OLED), smooth page transitions and real links everywhere (right-click, new tab).
+- **New shell**: sidebar, command palette (Ctrl/⌘ K — pages, units by name/IP/model, served models, firing alerts, benchmarks and actions, with recently used commands first), themes (White, Light, Dark, OLED, Auto), smooth page transitions and real links everywhere (right-click, new tab).
 - **Rebuilt Overview**: per-Spark cards with the model row, head/worker relations, a Model/System memory bar, and a launcher to load a model from the card.
 - **Benchmarks section**: Decode, Prefill, Quality and the new **Tool Eval Bench** (trials, side-by-side compare, one-click upgrade).
 - **Showcase** is now an in-app page with much smoother streaming; **Token totals**, **Fleet energy** and **Activity** get their own pages.

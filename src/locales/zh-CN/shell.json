@@ -98,6 +98,7 @@
     "escapeKey": "Esc",
     "listLabel": "命令",
     "noMatch": "没有与“{{query}}”匹配的结果。",
+    "recent": "最近使用",
     "move": "↑↓ 移动",
     "open": "↵ 打开",
     "close": "Esc 关闭"
@@ -153,6 +154,8 @@
     "goTo": "前往",
     "actions": "操作",
     "benchmarks": "基准测试",
+    "models": "模型",
+    "alerts": "告警",
     "page": "页面",
     "wallDisplay": "大屏展示",
     "online": "在线",

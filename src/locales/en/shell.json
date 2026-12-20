@@ -98,6 +98,7 @@
     "escapeKey": "Esc",
     "listLabel": "Commands",
     "noMatch": "No match for “{{query}}”.",
+    "recent": "Recent",
     "move": "↑↓ to move",
     "open": "↵ to open",
     "close": "Esc to close"
@@ -153,6 +154,8 @@
     "goTo": "Go to",
     "actions": "Actions",
     "benchmarks": "Benchmarks",
+    "models": "Models",
+    "alerts": "Alerts",
     "page": "Page",
     "wallDisplay": "Wall display",
     "online": "online",

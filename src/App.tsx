@@ -52,6 +52,7 @@ import {
   KeyIcon,
   DiskIcon,
   WrenchIcon,
+  AlertTriangleIcon,
 } from "./components/ui/icons";
 import { ConnectionBanner } from "./components/ui/ConnectionBanner";
 import { FreshnessStrip } from "./components/ui/FreshnessStrip";
@@ -588,15 +589,54 @@ function DashboardApp() {
       { id: "nav:storage", group: t("commands.goTo"), label: t("nav.storageManager"), hint: t("commands.page"), icon: <DiskIcon className="h-4 w-4" />, keywords: "storage disk space folders files docker images delete clean cleanup du", run: () => navigate(STORAGE_ID) },
       { id: "nav:diagnostics", group: t("commands.goTo"), label: t("nav.diagnostics"), hint: t("commands.page"), icon: <WrenchIcon className="h-4 w-4" />, keywords: "diagnostics self-check health collectors event loop lag state files sizes process memory", run: () => navigate(DIAGNOSTICS_ID) },
     );
+    const sparkModels = (s: (typeof displaySparks)[number]): string[] => {
+      const ids = new Set<string>();
+      for (const entry of s.metrics?.llm ?? []) {
+        if (entry.modelId) ids.add(entry.modelId);
+        for (const m of entry.models ?? []) if (m) ids.add(m);
+      }
+      for (const r of s.metrics?.residentModels ?? []) if (r?.modelId) ids.add(r.modelId);
+      return [...ids];
+    };
     for (const s of displaySparks) {
+      const models = sparkModels(s);
       cmds.push({
         id: `nav:${s.id}`,
         group: t("commands.goTo"),
         label: s.name,
         hint: s.online ? t("commands.online") : t("commands.offline"),
         icon: <ServerIcon className="h-4 w-4" />,
-        keywords: `spark ${s.id}`,
+        keywords: ["spark", s.id, s.name, s.lanIp, s.kind, ...models].filter(Boolean).join(" "),
         run: () => navigate(s.id),
+      });
+    }
+    // One command per served model per unit: searching a model name jumps to its unit.
+    let modelCommands = 0;
+    for (const s of displaySparks) {
+      for (const modelId of sparkModels(s)) {
+        if (++modelCommands > 24) break;
+        cmds.push({
+          id: `model:${s.id}:${modelId}`,
+          group: t("commands.models"),
+          label: modelId,
+          hint: s.name,
+          icon: <BotIcon className="h-4 w-4" />,
+          keywords: `model ${s.name} ${s.id}`,
+          run: () => navigate(s.id),
+        });
+      }
+      if (modelCommands > 24) break;
+    }
+    // Firing alerts jump to the affected unit (or the Overview when it is gone).
+    for (const alert of (serverAlerts ?? []).slice(0, 12)) {
+      cmds.push({
+        id: `alert:${alert.key}`,
+        group: t("commands.alerts"),
+        label: `${alert.unitName}: ${alert.label}`,
+        hint: alert.severity,
+        icon: <AlertTriangleIcon className="h-4 w-4" />,
+        keywords: `alert ${alert.ruleName} ${alert.ruleId} ${alert.unitName} ${alert.summary}`,
+        run: () => navigate(displaySparks.some((sp) => sp.id === alert.unitId) ? alert.unitId : OVERVIEW_ID),
       });
     }
     for (const b of NAV_BENCH_TYPES) {
@@ -631,7 +671,7 @@ function DashboardApp() {
       cmds.push({ id: "nav:apikeys", group: t("commands.goTo"), label: t("nav.apiKeys"), hint: t("commands.page"), icon: <KeyIcon className="h-4 w-4" />, keywords: "api keys litellm virtual keys spend budget", run: () => navigate(API_KEYS_ID) });
     }
     return cmds;
-  }, [displaySparks, displayActive, navigate, toggleSidebar, t, benchLabels, apiKeysEnabled, trainingEnabled]);
+  }, [displaySparks, displayActive, navigate, toggleSidebar, t, benchLabels, apiKeysEnabled, trainingEnabled, serverAlerts]);
 
   return (
     <div className="min-h-screen text-text">

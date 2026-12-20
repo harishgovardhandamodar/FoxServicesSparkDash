@@ -22,6 +22,14 @@ describe("command palette matching", () => {
     expect(filterCommands(all, "set").map((c) => c.id)).toEqual(["c"]);
     expect(filterCommands(all, "nomatchxyz")).toHaveLength(0);
   });
+
+  it("puts recents first with no query and boosts them while searching", () => {
+    const all = [cmd("a", "Settings"), cmd("b", "Spark settings"), cmd("c", "Overview")];
+    expect(filterCommands(all, "", ["c", "a"]).map((c) => c.id)).toEqual(["c", "a", "b"]);
+    // Both a/b match "settings" equally; the recent one wins the tie.
+    expect(filterCommands(all, "settings", ["b"])[0].id).toBe("b");
+    expect(filterCommands(all, "settings")[0].id).toBe("a");
+  });
 });
 
 describe("CommandPalette", () => {
@@ -35,6 +43,26 @@ describe("CommandPalette", () => {
     });
     expect(onClose).toHaveBeenCalled();
     expect(run).toHaveBeenCalled();
+  });
+
+  it("records a run as recent and surfaces it under Recent on the next open", () => {
+    localStorage.clear();
+    const run = vi.fn();
+    const commands = [cmd("a", "Overview", "Go to", run), cmd("b", "Token totals", "Go to")];
+    const first = render(<CommandPalette open onClose={() => {}} commands={commands} />);
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Search commands"]')!;
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(JSON.parse(localStorage.getItem("foxdash.palette.recent")!)).toEqual(["a"]);
+    first.root.unmount();
+
+    render(<CommandPalette open onClose={() => {}} commands={commands} />);
+    const groups = [...document.querySelectorAll(".palette__group")].map((g) => g.textContent);
+    expect(groups[0]).toBe("Recent");
+    expect(document.querySelector('[role="option"]')?.textContent).toContain("Overview");
+    localStorage.clear();
   });
 
   it("renders nothing when closed", () => {

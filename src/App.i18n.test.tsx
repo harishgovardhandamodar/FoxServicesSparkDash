@@ -117,6 +117,41 @@ describe("application shell localization", () => {
     expect(mocks.reorderSparks).not.toHaveBeenCalled();
   });
 
+  it("finds units by model and IP and jumps to firing alerts from the palette", async () => {
+    mocks.snapshot = {
+      ...mocks.snapshot,
+      sparks: [{ ...makeSpark("alpha"), lanIp: "10.0.0.9" }],
+      serverAlerts: [
+        {
+          key: "alpha:gpu-hot", ruleId: "gpu-hot", ruleName: "GPU hot", unitId: "alpha", unitName: "Spark alpha",
+          severity: "critical", state: "firing", label: "GPU is running hot", summary: "GPU at 92C",
+          startsAt: Date.now(), firingAt: Date.now(),
+        },
+      ],
+    };
+    render(<App />);
+    await flush();
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
+
+    // Model name from the unit's LLM metrics.
+    search("fixture-model");
+    expect(document.querySelector('[role="option"]')?.textContent).toContain("fixture-model");
+    act(() => document.querySelector<HTMLInputElement>('[role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(mocks.navigate).toHaveBeenCalledWith("alpha");
+    mocks.navigate.mockClear();
+
+    // Reopen (Enter closed it) and search by IP.
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
+    search("10.0.0.9");
+    expect(document.querySelector('[role="option"]')?.textContent).toContain("Spark alpha");
+
+    // Alert label from the server alert instances.
+    search("running hot");
+    expect(document.querySelector('[role="option"]')?.textContent).toContain("GPU is running hot");
+    act(() => document.querySelector<HTMLInputElement>('[role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(mocks.navigate).toHaveBeenCalledWith("alpha");
+  });
+
   it("relocalizes an existing request error without fetching again or changing its diagnostic", async () => {
     mocks.fetchSettings.mockRejectedValue(new Error("HTTP 503: original <detail>"));
     render(<App />);
