@@ -478,7 +478,7 @@ URL flags choose the layout without touching settings:
 |------|--------|
 | `?fit=scroll` | Cards of a fixed 3:2 shape that scroll, instead of fitting one screen (`shrink`, the default) |
 | `?cols=N` | A fixed number of columns (1–8) instead of the layout that gives the largest cards |
-| `?theme=oled` | A theme for this screen only (`white`, `light`, `dark`, `oled`); it is not saved |
+| `?theme=oled` | A theme for this screen only (`white`, `light`, `dark`, `oled`, `auto`); it is not saved |
 
 ## Glance integration
 
@@ -1566,8 +1566,9 @@ Choose a theme in **Settings → Appearance** (or the sun / moon button in the s
 | **Light** | Warm paper whites |
 | **White** | Cool neutral whites |
 | **OLED** | True black for OLED panels |
+| **Auto** | Follows the operating system's light/dark colour scheme; optionally, the **Daytime schedule** switch uses Light from 07:00–19:00 local time and Dark otherwise |
 
-Choice is stored in `localStorage`.
+Choice is stored in `localStorage` (the schedule flag under `foxdash-theme-schedule`); the sidebar button cycles through all five preferences and shows the theme Auto currently resolves to.
 
 ---
 

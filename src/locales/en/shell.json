@@ -122,7 +122,9 @@
     "white": "white",
     "light": "light",
     "dark": "dark",
-    "oled": "oled"
+    "oled": "oled",
+    "auto": "Auto",
+    "autoResolved": "Auto ({{theme}})"
   },
   "connection": {
     "ageSeconds": "{{seconds}}s",

@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isValidTimeZone, listTimeZones } from "../shared/timeZone";
+import {
+  readThemePreference,
+  readThemeSchedule,
+  resolveTheme,
+  storeThemePreference,
+  storeThemeSchedule,
+  type ThemePreference,
+} from "../shared/theme";
 import { reloadPage } from "../shared/reloadPage";
 import { fetchSettings, updateSettings } from "../api/client";
 import { EnergyPriceSetting, energyPeriodsMessage } from "./EnergyPriceSetting";
@@ -76,40 +84,22 @@ function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-type ThemeId = "white" | "light" | "dark" | "oled";
-
 type SettingsError = string | { kind: "mqttUrl"; url: string } | { kind: "mqttCredentials" };
 
-const THEME_STORAGE_KEY = "foxdash-theme";
-
 /** Real swatches: background, text and accent mirror each theme's tokens. */
-const THEME_CHOICES: Array<{ id: ThemeId; bg: string; fg: string; accent: string }> = [
+const THEME_CHOICES: Array<{ id: ThemePreference; bg: string; fg: string; accent: string }> = [
   { id: "white", bg: "#ffffff", fg: "#14181e", accent: "#e8a21c" },
   { id: "light", bg: "#eaedf1", fg: "#12161c", accent: "#e8a21c" },
   { id: "dark", bg: "#12151a", fg: "#e9ecf0", accent: "#f0b03a" },
   { id: "oled", bg: "#000000", fg: "#e9ecf0", accent: "#f0b03a" },
+  { id: "auto", bg: "#808892", fg: "#ffffff", accent: "#f0b03a" },
 ];
 
-function readTheme(): ThemeId {
-  try {
-    const attr = document.documentElement.getAttribute("data-theme");
-    const stored = attr || localStorage.getItem(THEME_STORAGE_KEY);
-    if (THEME_CHOICES.some((t) => t.id === stored)) return stored as ThemeId;
-  } catch {
-    /* storage can throw in private windows */
-  }
-  return "dark";
-}
-
-/** Apply a theme the same way ThemeSwitch does, then tell it to resync. */
-function applyTheme(theme: ThemeId) {
-  document.documentElement.setAttribute("data-theme", theme);
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    /* ignore */
-  }
-  window.dispatchEvent(new CustomEvent("foxdash:set-theme", { detail: theme }));
+/** Apply a preference the same way ThemeSwitch does, then tell it to resync. */
+function applyTheme(preference: ThemePreference, schedule: boolean) {
+  document.documentElement.setAttribute("data-theme", resolveTheme(preference, { schedule }));
+  storeThemePreference(preference);
+  window.dispatchEvent(new CustomEvent("foxdash:set-theme", { detail: preference }));
 }
 
 const POLL_PRESETS = [
@@ -133,12 +123,13 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   const { t } = useTranslation("settings");
   /** The server's own version wins: a stale dist must not report its build as the server's. */
   const displayVersion = serverVersion || packageJson.version;
-  const themeLabel = (themeId: ThemeId) => {
+  const themeLabel = (themeId: ThemePreference) => {
     switch (themeId) {
       case "white": return t("appearance.white");
       case "light": return t("appearance.light");
       case "dark": return t("appearance.dark");
       case "oled": return t("appearance.oled");
+      case "auto": return t("appearance.auto");
     }
   };
   const pollLabel = (value: number) => {
@@ -159,7 +150,8 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
   // The GPU clock row applies through Save, so a pick there is unsaved work too.
   const fleetClock = useRef<FleetGpuClockApi | null>(null);
   const [fleetClockPending, setFleetClockPending] = useState(false);
-  const [theme, setTheme] = useState<ThemeId>(readTheme);
+  const [theme, setTheme] = useState<ThemePreference>(readThemePreference);
+  const [themeSchedule, setThemeSchedule] = useState<boolean>(readThemeSchedule);
   const [tokenSet, setTokenSet] = useState(() => hasCredential());
   const [showAlerts, setShowAlerts] = useState(false);
   // What the server had when the dialog opened: pages read whether a sudo password may be typed
@@ -193,7 +185,8 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
       setDirty(false);
       return;
     }
-    setTheme(readTheme());
+    setTheme(readThemePreference());
+    setThemeSchedule(readThemeSchedule());
     let cancelled = false;
     setLoading(true);
     fetchSettings()
@@ -295,9 +288,21 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
 
   if (!mounted) return null;
 
-  const pickTheme = (next: ThemeId) => {
+  const pickTheme = (next: ThemePreference) => {
     setTheme(next);
-    applyTheme(next);
+    applyTheme(next, themeSchedule);
+  };
+
+  const pickThemeSchedule = (next: boolean) => {
+    setThemeSchedule(next);
+    storeThemeSchedule(next);
+    // Resolve now too: a mounted ThemeSwitch follows the event, but applying
+    // directly keeps the paint right when none is mounted.
+    document.documentElement.setAttribute(
+      "data-theme",
+      resolveTheme("auto", { schedule: next })
+    );
+    window.dispatchEvent(new CustomEvent("foxdash:theme-schedule", { detail: next }));
   };
 
   return (
@@ -340,6 +345,16 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
               ))}
             </div>
           </SettingRow>
+
+          {theme === "auto" ? (
+            <ToggleRow
+              title={t("appearance.scheduleTitle")}
+              help={t("appearance.scheduleHelp")}
+              checked={themeSchedule}
+              onChange={pickThemeSchedule}
+              label={t("appearance.scheduleLabel")}
+            />
+          ) : null}
 
           {settings && !loading && (
             <>

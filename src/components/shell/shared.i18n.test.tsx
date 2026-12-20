@@ -79,6 +79,44 @@ describe("shared shell i18n", () => {
     }
   });
 
+  it("auto follows system colour-scheme changes and cycles back to a manual theme", () => {
+    localStorage.setItem("foxdash-theme", "auto");
+    let onSystemChange: ((event: { matches: boolean }) => void) | null = null;
+    const media = {
+      matches: false,
+      media: "(prefers-color-scheme: dark)",
+      addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+        onSystemChange = listener;
+      },
+      removeEventListener: () => {
+        onSystemChange = null;
+      },
+    };
+    const original = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: () => media });
+    try {
+      const { container } = render(<ThemeSwitch />);
+      const button = container.querySelector<HTMLButtonElement>("button")!;
+      // System says light: Auto resolves to light but the stored preference stays "auto".
+      expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+      expect(localStorage.getItem("foxdash-theme")).toBe("auto");
+      expect(button.getAttribute("title")).toBe("Theme: Auto (light)");
+
+      act(() => onSystemChange?.({ matches: true }));
+      expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+      expect(button.getAttribute("title")).toBe("Theme: Auto (dark)");
+
+      // Cycling past Auto wraps to the first manual theme.
+      act(() => button.click());
+      expect(document.documentElement.getAttribute("data-theme")).toBe("white");
+      expect(localStorage.getItem("foxdash-theme")).toBe("white");
+      expect(button.getAttribute("title")).toBe("Theme: white");
+    } finally {
+      if (original) Object.defineProperty(window, "matchMedia", original);
+      else Reflect.deleteProperty(window, "matchMedia");
+    }
+  });
+
   it("keeps raw snapshot and action diagnostics unchanged while local banner controls switch", async () => {
     const diagnostic = "upstream connection failed\\noriginal detail <raw>";
     const dismiss = vi.fn();

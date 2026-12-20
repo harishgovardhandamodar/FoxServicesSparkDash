@@ -13,6 +13,7 @@ import { headroomTextClass } from "../../shared/vramBreakdown";
 import { makeHeadResolver } from "../../shared/sparkHead";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { activeTimeZone, setConfiguredTimeZone } from "../../shared/timeZone";
+import { readThemeSchedule, resolveTheme } from "../../shared/theme";
 import { vramContextFor, type VramBreakdownContext } from "../../shared/vramBreakdown";
 import { computeFleetTotals } from "../OverviewPage/fleetStats";
 import { BoltIcon } from "../ui/icons";
@@ -328,7 +329,12 @@ export function KioskPage() {
   useWakeLock();
 
   useEffect(() => {
-    if (options.theme) document.documentElement.setAttribute("data-theme", options.theme);
+    if (options.theme) {
+      document.documentElement.setAttribute(
+        "data-theme",
+        resolveTheme(options.theme, { schedule: readThemeSchedule() })
+      );
+    }
   }, [options.theme]);
 
   useEffect(() => {

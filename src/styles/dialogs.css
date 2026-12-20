@@ -649,6 +649,11 @@
   background: #000000;
   color: #e9ecf0;
 }
+.sw--auto {
+  background: linear-gradient(90deg, #eaedf1 50%, #12151a 50%);
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+}
 .sw.is-on {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 2px var(--color-accent-soft);

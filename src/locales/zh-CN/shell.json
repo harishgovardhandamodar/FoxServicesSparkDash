@@ -122,7 +122,9 @@
     "white": "白色",
     "light": "浅色",
     "dark": "深色",
-    "oled": "OLED"
+    "oled": "OLED",
+    "auto": "自动",
+    "autoResolved": "自动（{{theme}}）"
   },
   "connection": {
     "ageSeconds": "{{seconds}} 秒",
