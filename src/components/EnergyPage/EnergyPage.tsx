@@ -332,7 +332,7 @@ export function EnergyPage({
       </div>
       <MeterAlert status={meterStatus} />
       {body}
-      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} reloadToken={monthlyReload} />
+      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} budgetKwh={settings?.energyBudgetMonthlyKwh ?? null} reloadToken={monthlyReload} />
     </div>
   );
 }

@@ -17,6 +17,7 @@
  */
 import { fleetExceptions } from "../../src/shared/fleetExceptions.js";
 import { MAX_NAME_CHARS, capText } from "./text.js";
+import { budgetAlertLevel } from "../../src/shared/energyBudget.js";
 
 export const SEVERITIES = Object.freeze(["warning", "critical"]);
 
@@ -49,6 +50,7 @@ export const RULES = Object.freeze([
   // Advice rather than a fault, so it does not notify unless asked to.
   { id: "concurrency", source: "health", name: "Several models loaded", description: "Health finding: more than one model serving while memory is above 70 %.", defaults: { enabled: false, forSec: 300 } },
   { id: "roce-pressure", source: "health", name: "RoCE receiver pressure", description: "Health finding: receive buffers keep running out on a RoCE port (RDMA RNR retries, or host receive-queue drops on the port's netdev). Not loss on the wire, which is its own rule.", defaults: { enabled: false, forSec: 600 } },
+  { id: "energy-budget", source: "fleet", name: "Monthly energy budget", description: "Fleet energy this month reaches 80% (warning) or 100% (critical) of the Settings monthly budget target.", defaults: { enabled: true, forSec: 0 } },
 ]);
 
 const RULE_BY_ID = new Map(RULES.map((r) => [r.id, r]));
@@ -90,6 +92,23 @@ export function ruleName(ruleId, fallbackTitle) {
 export function collectConditions(unit) {
   const conditions = [];
   if (!unit || typeof unit !== "object") return { judged: () => false, conditions };
+  // Synthetic fleet unit carrying the monthly budget state (see runtime tick):
+  // only the budget rule is judged there, never per-unit strip/health rules.
+  if (unit.id === "fleet" && unit.energyBudget) {
+    const { monthKwh, budgetKwh } = unit.energyBudget;
+    const level = budgetAlertLevel(monthKwh, budgetKwh);
+    if (level) {
+      const used = `${Math.round(monthKwh)} of ${Math.round(budgetKwh)} kWh this month`;
+      conditions.push({
+        ruleId: "energy-budget",
+        ruleName: ruleName("energy-budget"),
+        severity: level,
+        label: capText(level === "critical" ? `Monthly energy budget exceeded (${used})` : `Monthly energy budget 80% reached (${used})`),
+        summary: capText(used),
+      });
+    }
+    return { judged: (ruleId) => ruleId === "energy-budget", conditions };
+  }
   const checked = unit.online || unit.offlineReason != null;
   if (!checked) return { judged: () => false, conditions };
 

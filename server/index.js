@@ -625,6 +625,13 @@ const alertsRuntime = createAlertsRuntime({
   filePath: ALERTS_JSON_PATH,
   isEnabled: () => getSettings().alertsEnabled === true,
   recordEvent,
+  getEnergyBudget: () => {
+    const budgetKwh = getSettings().energyBudgetMonthlyKwh;
+    if (!budgetKwh) return null;
+    const months = fleetEnergyTracker.monthlySnapshot().months ?? [];
+    const current = months.find((m) => !m.closed) ?? months[months.length - 1];
+    return { monthKwh: current ? (current.totalWh ?? 0) / 1000 : 0, budgetKwh };
+  },
 });
 
 // ─── Express app ─────────────────────────────────────────

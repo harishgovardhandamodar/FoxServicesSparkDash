@@ -49,6 +49,8 @@ const DEFAULTS = Object.freeze({
   timeZone: "",
   /** Electricity price per kWh, used to show estimated cost on the Fleet energy page. null = hide cost. */
   energyPricePerKwh: null,
+  /** Monthly energy budget target in kWh for the budget forecast + alert. null/0 = off. */
+  energyBudgetMonthlyKwh: null,
   /** Currency symbol shown next to the estimated cost. */
   energyCurrency: "$",
   /**
@@ -281,6 +283,9 @@ function _clampSettings(settings) {
   s.showActivityFeed = Boolean(s.showActivityFeed);
   // Electricity price: a non-negative finite number, otherwise "not set".
   s.energyPricePerKwh = energyPriceValue(s.energyPricePerKwh);
+  // Monthly budget: a positive finite kWh target (capped), otherwise off.
+  const budgetKwh = energyPriceValue(s.energyBudgetMonthlyKwh);
+  s.energyBudgetMonthlyKwh = budgetKwh && budgetKwh <= 1_000_000 ? budgetKwh : null;
   s.energyPriceMode = s.energyPriceMode === "tou" ? "tou" : "flat";
   // A hand-edited list that does not validate is dropped whole: half a tariff would misprice hours.
   s.energyPricePeriods = normalizeEnergyPeriods(s.energyPricePeriods);

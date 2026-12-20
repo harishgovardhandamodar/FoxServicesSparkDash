@@ -82,6 +82,7 @@ export function notificationEvent({ channel, group, ok, status, reason }) {
  *   timeoutMs?: number,
  *   secrets?: { load: () => Map<string, string>, save: (urls: Map<string, string>) => void },
  *   recordEvent?: (event: object) => unknown,
+ *   getEnergyBudget?: () => { monthKwh: number, budgetKwh: number } | null,
  * }} opts
  */
 export function createAlertsRuntime(opts) {
@@ -213,7 +214,12 @@ export function createAlertsRuntime(opts) {
           const n = engine.restore(savedState);
           if (n > 0) log.log?.(`[alerts] resumed ${n} firing alert(s) from ${opts.filePath}`);
         }
-        engine.evaluate(snapshots);
+        const budget = opts.getEnergyBudget ? opts.getEnergyBudget() : null;
+        engine.evaluate(
+          budget
+            ? [...snapshots, { id: "fleet", name: "Fleet", online: true, energyBudget: budget }]
+            : snapshots
+        );
       } catch (err) {
         log.error?.(`[alerts] evaluation failed: ${err?.message}`);
       }

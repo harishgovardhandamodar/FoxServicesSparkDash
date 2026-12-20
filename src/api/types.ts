@@ -1518,7 +1518,7 @@ export interface AlertRule {
   id: string;
   name: string;
   description: string;
-  source: "health" | "strip";
+  source: "health" | "strip" | "fleet";
   defaults: { enabled: boolean; forSec: number };
   /** Only the values the user changed. */
   overrides: { enabled?: boolean; forSec?: number };
@@ -1720,6 +1720,8 @@ export interface Settings {
   timeZone?: string;
   /** Electricity price per kWh for cost estimates on the energy page; null = not set. */
   energyPricePerKwh: number | null;
+  /** Monthly energy budget target in kWh; null = off. */
+  energyBudgetMonthlyKwh?: number | null;
   /** Currency symbol shown with cost estimates. */
   energyCurrency: string;
   /** "tou": the hours in energyPricePeriods have their own price; other hours cost energyPricePerKwh. */

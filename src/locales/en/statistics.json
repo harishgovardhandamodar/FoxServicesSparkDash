@@ -393,6 +393,10 @@
     "share": "Share",
     "coverage": "Coverage",
     "monthly": {
+      "budgetUsed": "{{used}} of {{budget}} kWh budget used",
+      "budgetProjected": "Projected month-end: {{projected}} kWh at the current pace.",
+      "budgetWarn": "80% of the monthly budget has been reached.",
+      "budgetOver": "Monthly budget exceeded.",
       "title": "Monthly history",
       "subtitle": "Totals per UTC month, kept permanently. They survive resets, restarts and changes to the fleet. Months are UTC, so they will not match a local-time electricity bill.",
       "viewAria": "Monthly view",

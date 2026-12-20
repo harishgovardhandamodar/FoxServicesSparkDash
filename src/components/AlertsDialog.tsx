@@ -58,6 +58,7 @@ export function AlertsDialog({ open, onClose, onSettingsSaved }: AlertsDialogPro
   const sources: Array<{ id: AlertRule["source"]; title: string; help: string }> = [
     { id: "strip", title: t("alerts.overviewExceptions"), help: t("alerts.overviewExceptionsHelp") },
     { id: "health", title: t("alerts.healthFindings"), help: t("alerts.healthFindingsHelp") },
+    { id: "fleet", title: t("alerts.fleetBudget"), help: t("alerts.fleetBudgetHelp") },
   ];
   const titleId = useId();
   const { mounted, visible } = useModalPresence(open);

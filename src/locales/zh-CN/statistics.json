@@ -393,6 +393,10 @@
     "share": "占比",
     "coverage": "覆盖率",
     "monthly": {
+      "budgetUsed": "已用 {{used}} / {{budget}} 千瓦时预算",
+      "budgetProjected": "按当前节奏预测月末用量：{{projected}} 千瓦时。",
+      "budgetWarn": "已达到月度预算的 80%。",
+      "budgetOver": "已超过月度预算。",
       "title": "月度历史",
       "subtitle": "按 UTC 月份永久保留的总量。它们会保留在重置、重启和集群变更后。月份使用 UTC，因此不一定与本地电费账单相符。",
       "viewAria": "月度视图",
