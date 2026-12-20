@@ -4,7 +4,17 @@ import { ingestSnapshots } from "./metricsStore";
 import { initialActiveId } from "../constants";
 import { fetchAuthStatus, getToken, onTokenChange, reportAuthRequired } from "../api/authToken";
 
-const RECONNECT_DELAY = 2000;
+export const RECONNECT_BASE_MS = 1000;
+export const RECONNECT_CAP_MS = 30_000;
+
+/** Exponential reconnect delay with ±25% jitter; never exceeds the cap. */
+export function reconnectDelay(attempt: number, random: number = Math.random()): number {
+  const exp = Math.max(0, Math.floor(attempt));
+  const raw = Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** exp);
+  const r = Number.isFinite(random) ? Math.min(1, Math.max(0, random)) : 0.5;
+  const jittered = raw * (0.75 + r * 0.5);
+  return Math.min(RECONNECT_CAP_MS, Math.max(0, Math.round(jittered)));
+}
 
 /** Built per connect so a token saved from the dialog is used on the next socket. */
 function wsUrl(): string {
@@ -26,8 +36,12 @@ export function useSnapshot() {
   /** The server's firing alerts; null while it sends none (alert notifications off). */
   const [serverAlerts, setServerAlerts] = useState<AlertInstance[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(initialActiveId);
+  /** Browser connectivity and the scheduled reconnect deadline, surfaced in the freshness strip. */
+  const [browserOnline, setBrowserOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
+  const [nextRetryAt, setNextRetryAt] = useState<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const reconnectAttempt = useRef(0);
   /** When false, onclose must not schedule reconnect (unmount / intentional close). */
   const shouldReconnect = useRef(true);
   /** Token value whose rejection we already checked, so a refused socket asks once, not every retry. */
@@ -80,6 +94,9 @@ export function useSnapshot() {
           setConnected(true);
           receivedSnapshot = true;
           authCheckedFor.current = null;
+          reconnectAttempt.current = 0;
+          setNextRetryAt(null);
+          setBrowserOnline(true);
           setLastValidSnapshotAt(receivedAt);
           setSnapshotGeneratedAt(
             Number.isFinite(msg.generatedAt) ? Number(msg.generatedAt) : null
@@ -102,7 +119,19 @@ export function useSnapshot() {
       wsRef.current = null;
       if (!shouldReconnect.current) return;
       if (!receivedSnapshot) checkAuthAfterRefusal();
-      reconnectTimer.current = setTimeout(connect, RECONNECT_DELAY);
+      // The browser is offline: wait for the `online` event instead of retrying into a dead network.
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setNextRetryAt(null);
+        return;
+      }
+      const attempt = reconnectAttempt.current;
+      reconnectAttempt.current += 1;
+      const delay = reconnectDelay(attempt);
+      setNextRetryAt(Date.now() + delay);
+      reconnectTimer.current = setTimeout(() => {
+        setNextRetryAt(null);
+        connect();
+      }, delay);
     };
 
     ws.onerror = () => {
@@ -127,8 +156,29 @@ export function useSnapshot() {
   useEffect(() => {
     shouldReconnect.current = true;
     connect();
+    const onOffline = () => {
+      setBrowserOnline(false);
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = undefined;
+      setNextRetryAt(null);
+      disposeSocket();
+      setConnected(false);
+    };
+    const onOnline = () => {
+      setBrowserOnline(true);
+      reconnectAttempt.current = 0;
+      clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = undefined;
+      setNextRetryAt(null);
+      connect();
+    };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
     return () => {
       shouldReconnect.current = false;
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+      clearTimeout(reconnectTimer.current);
       disposeSocket();
     };
   }, [connect, disposeSocket]);
@@ -137,6 +187,10 @@ export function useSnapshot() {
   useEffect(
     () =>
       onTokenChange(() => {
+        reconnectAttempt.current = 0;
+        setNextRetryAt(null);
+        clearTimeout(reconnectTimer.current);
+        reconnectTimer.current = undefined;
         disposeSocket();
         connect();
       }),
@@ -157,5 +211,7 @@ export function useSnapshot() {
     snapshotError,
     refreshInterval,
     serverAlerts,
+    browserOnline,
+    nextRetryAt,
   };
 }

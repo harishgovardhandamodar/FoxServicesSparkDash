@@ -10,6 +10,7 @@ import { StackedBarChart, type BarBucket, type BarLine, type BarSeries } from ".
 import type { EnergyTariff } from "../../shared/energyTariff";
 import { LineAreaChart, type LineOverlay, type LinePoint } from "../ui/LineAreaChart";
 import { Tag } from "../ui/Tag";
+import { DataStatus } from "../ui/DataStatus";
 import { MonthlyEnergy } from "./MonthlyEnergy";
 import { SettingsLink } from "../ui/SettingsLink";
 import { MeterAlert, MeterChips } from "./MeterStatus";
@@ -288,6 +289,7 @@ export function EnergyPage({
           </p>
         </div>
         <div className="page-head__tools">
+          {historyError && history ? <DataStatus kind="stale" title={historyError} /> : null}
           <div className="seg" role="group" aria-label={t("energy.rangeAria")}>
             {RANGES.map((id) => (
               <button key={id} type="button" aria-pressed={range === id} className={range === id ? "is-on" : ""} onClick={() => setRange(id)}>

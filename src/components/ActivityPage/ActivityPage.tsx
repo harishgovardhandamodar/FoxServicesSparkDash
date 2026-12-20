@@ -6,6 +6,7 @@ import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBa
 import { RotateIcon, SearchIcon, XIcon } from "../ui/icons";
 import { EventRow } from "./EventRow";
 import { ClearMenu } from "../ui/ClearMenu";
+import { DataStatus } from "../ui/DataStatus";
 import {
   CATEGORIES, EMPTY_FILTER, NO_SPARK, SEVERITIES, dayLabel, countByCategory, countBySeverity, countBySpark,
   eventsPerDay, exportCsv, exportText, filterEvents, groupByDay, isFilterActive, sparkOptions, summarize,
@@ -292,6 +293,7 @@ function formatUpdated(ts: number | null, now: number): string {
           </p>
         </div>
         <div className="page-head__tools">
+          {feed.pollError && feed.status === "ready" ? <DataStatus kind="stale" /> : null}
           <span className={`ac-live ac-live--${live}`} role="status">
             <i className="ac-live__dot" aria-hidden="true" />
             {liveText}

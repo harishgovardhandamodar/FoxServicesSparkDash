@@ -4,6 +4,7 @@ import { Tag } from "../ui/Tag";
 import { ENERGY_ID, idToPath } from "../../constants";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DataStatus } from "../ui/DataStatus";
 import { fetchFleetEnergy } from "../../api/client";
 import type { FleetEnergy, FleetWallEnergy } from "../../api/types";
 
@@ -92,6 +93,8 @@ export function FleetEnergyCard({
       <div className="ov-card__head">
         <h2 id="fleet-energy-title" className="ov-card__title">{t("energy.title")}</h2>
         <div className="ov-card__tools">
+          {error && data ? <DataStatus kind="stale" title={error} /> : null}
+          {data && !error && freshCount < nodeCount ? <DataStatus kind="partial" title={partialHelp ?? undefined} /> : null}
           <span className="tag">{data ? t("energy.fresh", { fresh: freshCount, total: nodeCount }) : "\u2014"}</span>
           {onOpenDetails ? (
             <AppLink href={idToPath(ENERGY_ID)} className="btn btn--sm btn--ghost" onNavigate={onOpenDetails}>

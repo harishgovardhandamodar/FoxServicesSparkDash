@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "r
 import { useTranslation } from "react-i18next";
 import { fetchTokenHistory, resetTokenTotals } from "../../api/client";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
+import { DataStatus } from "../ui/DataStatus";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 import type { SparkSnapshot, TokenHistory } from "../../api/types";
@@ -250,6 +251,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           <p className="page-head__sub">{t("tokens.subtitle")}</p>
         </div>
         <div className="page-head__tools">
+          {error && data ? <DataStatus kind="stale" title={error.message ?? undefined} /> : null}
           {openCodeAvailable ? (
             <label className="tk-toggle" title={t("tokens.includeOpenCodeHint")}>
               <input

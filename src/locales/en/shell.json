@@ -180,5 +180,21 @@
     "emptyTitle": "No Spark registered",
     "emptyDescription": "Add a DGX Spark or GPU host to start monitoring.",
     "addSpark": "Add Spark"
+  },
+  "freshness": {
+    "aria": "Telemetry freshness",
+    "live": "Live",
+    "stale": "Stale",
+    "reconnecting": "Reconnecting",
+    "error": "Telemetry error",
+    "age": "Updated {{age}} ago",
+    "lastData": "Last data {{age}} ago",
+    "poll": "Poll every {{seconds}}s",
+    "offline": "Offline",
+    "retryIn": "Next retry in {{seconds}}s"
+  },
+  "dataStatus": {
+    "stale": "Stale",
+    "partial": "Partial"
   }
 }

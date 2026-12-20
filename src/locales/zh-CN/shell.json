@@ -180,5 +180,21 @@
     "emptyTitle": "尚未注册 Spark",
     "emptyDescription": "添加 DGX Spark 或 GPU 主机以开始监控。",
     "addSpark": "添加 Spark"
+  },
+  "freshness": {
+    "aria": "遥测新鲜度",
+    "live": "实时",
+    "stale": "已过期",
+    "reconnecting": "重新连接中",
+    "error": "遥测错误",
+    "age": "更新于 {{age}} 前",
+    "lastData": "上次数据在 {{age}} 前",
+    "poll": "每 {{seconds}} 秒轮询",
+    "offline": "离线",
+    "retryIn": "{{seconds}} 秒后重试"
+  },
+  "dataStatus": {
+    "stale": "已过期",
+    "partial": "部分"
   }
 }

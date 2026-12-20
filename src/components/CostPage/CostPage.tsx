@@ -7,6 +7,7 @@ import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
+import { DataStatus } from "../ui/DataStatus";
 import { csvFilename, downloadCsv } from "../../shared/download";
 import {
   RANGES,
@@ -177,6 +178,8 @@ export function CostPage() {
           </p>
         </div>
         <div className="page-head__tools">
+          {error && usage ? <DataStatus kind="stale" title={error} /> : null}
+          {prices?.stale ? <DataStatus kind="partial" title={t("cost.catalogStale")} /> : null}
           <button
             type="button"
             className="btn btn--sm"

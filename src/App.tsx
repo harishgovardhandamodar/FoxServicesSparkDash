@@ -55,6 +55,7 @@ import {
   DiskIcon,
 } from "./components/ui/icons";
 import { ConnectionBanner } from "./components/ui/ConnectionBanner";
+import { FreshnessStrip } from "./components/ui/FreshnessStrip";
 import { ErrorBanner } from "./components/ui/ErrorBanner";
 import {
   ACTIVITY_ID,
@@ -195,6 +196,8 @@ function DashboardApp() {
     snapshotError,
     refreshInterval,
     serverAlerts,
+    browserOnline,
+    nextRetryAt,
   } = useSnapshot();
   const sparks = snapSparks;
   const activeSpark = liveActive;
@@ -258,11 +261,10 @@ function DashboardApp() {
     lastValidSnapshotAt != null && telemetryNow - lastValidSnapshotAt > staleAfterMs;
 
   useEffect(() => {
-    if (lastValidSnapshotAt == null) return;
     setTelemetryNow(Date.now());
     const timer = window.setInterval(() => setTelemetryNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
-  }, [lastValidSnapshotAt]);
+  }, []);
 
   // Prefer live WS data; fall back to API-fetched list when empty
   const liveSparks = sparks.length > 0 ? sparks : fallbackSparks;
@@ -662,6 +664,16 @@ function DashboardApp() {
             <ThemeSwitch />
           </header>
           <div className={`app-content${activeId === SHOWCASE_ID ? " app-content--wide" : ""}`}>
+            <FreshnessStrip
+              connected={connected}
+              lastValidSnapshotAt={lastValidSnapshotAt}
+              snapshotError={snapshotError}
+              now={telemetryNow}
+              stale={telemetryStale}
+              refreshInterval={refreshInterval}
+              online={browserOnline}
+              nextRetryAt={nextRetryAt}
+            />
             <ConnectionBanner
               connected={connected}
               lastValidSnapshotAt={lastValidSnapshotAt}
