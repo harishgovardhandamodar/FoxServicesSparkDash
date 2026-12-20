@@ -383,3 +383,33 @@
     flex: 1;
   }
 }
+
+/* Unified efficiency KPIs (Wh / $ per 1M tokens + coverage) */
+.en .en-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
+  margin: 4px 0 8px;
+}
+.en .en-kpis > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.en .en-kpis dt {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.en .en-kpis dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.en .en-kpis dd.en-kpis__sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-muted);
+}

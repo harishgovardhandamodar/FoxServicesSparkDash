@@ -14,7 +14,9 @@ import {
   sortNodes,
   summarize,
   toCsv,
+  dollarsPerMillionTokens,
   whPer1kTokens,
+  whPerMillionTokens,
   type TzOffsetFn,
 } from "./energyStats";
 
@@ -240,6 +242,15 @@ describe("efficiency", () => {
     const s = summarize(rows, rangeWindow("24h", NOW, rows), NODES, null);
     expect(s.coveredTokens).toBe(24 * 50_000);
     expect(s.whPer1kTokens).toBeCloseTo((24 * 150) / (24 * 50_000) * 1000, 9);
+  });
+
+  it("scales to per-million KPIs and stays null when unknown or unpriced", () => {
+    expect(whPerMillionTokens(3)).toBe(3000);
+    expect(whPerMillionTokens(null)).toBeNull();
+    expect(whPerMillionTokens(0)).toBeNull();
+    expect(dollarsPerMillionTokens(24, 2_000_000)).toBeCloseTo(12, 9);
+    expect(dollarsPerMillionTokens(null, 2_000_000)).toBeNull();
+    expect(dollarsPerMillionTokens(24, 0)).toBeNull();
   });
 
   it("is null when there is no token data", () => {

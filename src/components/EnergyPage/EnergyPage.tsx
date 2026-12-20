@@ -35,7 +35,9 @@ import {
   rowsInRange,
   sortNodes,
   summarize,
+  dollarsPerMillionTokens,
   tariffHourPrice,
+  whPerMillionTokens,
   toCsv,
   type EnergyBucket,
   type EnergyRange,
@@ -413,6 +415,8 @@ function EnergyBody({
   const unitLabel = unit === "hour" ? t("energy.unit.hour") : t("energy.unit.day");
   // Small hourly costs need a third decimal to read as more than 0.
   const formatCost = (v: number) => (v > 0 && v < 0.1 ? `${currency}${v.toFixed(3)}` : formatMoney(v, currency));
+  const whPerMillion = whPerMillionTokens(summary.whPer1kTokens);
+  const dollarsPerMillion = dollarsPerMillionTokens(summary.cost, summary.coveredTokens);
   const costLine: BarLine | undefined = priced
     ? {
         label: t("energy.costLine"),
@@ -621,6 +625,30 @@ function EnergyBody({
                     <p className="en-panel__sub">{t("energy.efficiencyHint", { unit: unitLabel })}</p>
                   </div>
                 </header>
+                <>
+                  <>
+                    <dl className="en-kpis">
+                      <div>
+                        <dt>{t("energy.kpiWhPerMillion")}</dt>
+                        <dd className="mono">{whPerMillion == null ? "\u2014" : `${whPerMillion >= 1000 ? Math.round(whPerMillion).toLocaleString() : whPerMillion.toFixed(1)} Wh`}</dd>
+                        <dd className="en-kpis__sub">{summary.coveredTokens > 0 ? t("energy.outputTokens", { tokens: compact(summary.coveredTokens) }) : t("energy.noTokenData")}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("energy.kpiDollarsPerMillion")}</dt>
+                        <dd className="mono">{dollarsPerMillion == null ? "\u2014" : formatCost(dollarsPerMillion)}</dd>
+                        <dd className="en-kpis__sub">{summary.cost == null ? t("energy.kpiNoPrice") : t("energy.outputTokens", { tokens: compact(summary.coveredTokens) })}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("energy.kpiCoverage")}</dt>
+                        <dd className="mono">{noData ? "\u2014" : pct(summary.coverage, summary.coverage >= 0.995 ? 0 : 1)}</dd>
+                        <dd className="en-kpis__sub">
+                          <Tag tone={summary.coverage >= 0.9 ? "good" : summary.coverage >= 0.5 ? "warn" : "bad"}>{summary.coverage >= 0.9 ? t("energy.solid") : summary.coverage >= 0.5 ? t("energy.partial") : t("energy.sparse")}</Tag>
+                        </dd>
+                      </div>
+                    </dl>
+                    <p className="en-panel__sub">{t("energy.kpiHint")}</p>
+                  </>
+                </>
                 <LineAreaChart
                   points={effPoints}
                   height={200}

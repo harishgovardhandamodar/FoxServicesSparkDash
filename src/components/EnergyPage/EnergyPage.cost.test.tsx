@@ -118,4 +118,21 @@ describe("Energy page cost", () => {
     expect(costTile(container).querySelector(".big-num")!.textContent).toBe("$1.10");
     expect(costTile(container).textContent).toContain("time of use");
   });
+
+  it("shows unified Wh and dollars per 1M tokens with coverage", async () => {
+    const tokenRow = (t: number) => ({ ...row(t, 100), outputTokens: 100_000, coveredOutputTokens: 100_000 });
+    vi.mocked(fetchEnergyHistory).mockResolvedValue({
+      ...history,
+      hourly: [tokenRow(lastHour - 2 * HOUR), tokenRow(lastHour - HOUR), tokenRow(lastHour)],
+    });
+    const { container } = render(<EnergyPage sparks={sparks} settings={priced} />);
+    await settle();
+    expect(container.textContent).toContain("Wh per 1M generated tokens");
+    // 100 Wh/h over 100k covered tokens/h = 1 Wh/1k = 1,000 Wh per 1M.
+    expect(container.textContent).toContain("1,000 Wh");
+    // $0.50/kWh on 0.3 covered kWh over 300k tokens = $0.50 per 1M tokens.
+    expect(container.textContent).toContain("Energy cost per 1M generated tokens");
+    expect(container.querySelector(".en-kpis")?.textContent).toContain("$0.50");
+    expect(container.querySelector(".en-kpis")?.textContent).toContain("Coverage");
+  });
 });

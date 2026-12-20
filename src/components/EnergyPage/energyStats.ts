@@ -169,6 +169,19 @@ export function whPer1kTokens(fleetWh: number, coveredTokens: number): number | 
   return coveredTokens > 0 && fleetWh > 0 ? (fleetWh / coveredTokens) * 1000 : null;
 }
 
+/** Wh per 1M generated tokens, from the per-1k intensity; null stays unknown. */
+export function whPerMillionTokens(whPer1k: number | null | undefined): number | null {
+  return whPer1k != null && Number.isFinite(whPer1k) && whPer1k > 0 ? whPer1k * 1000 : null;
+}
+
+/**
+ * Energy cost per 1M generated tokens over the covered hours. Null when the
+ * range is unpriced (no tariff) or no covered tokens were measured — never 0.
+ */
+export function dollarsPerMillionTokens(cost: number | null | undefined, coveredTokens: number): number | null {
+  return cost != null && Number.isFinite(cost) && coveredTokens > 0 ? (cost / coveredTokens) * 1_000_000 : null;
+}
+
 /**
  * Group hourly rows into buckets: one per hour ("hour" mode) or one per LOCAL calendar
  * day ("day" mode). Buckets are generated from hour slots, so empty hours/days appear as
