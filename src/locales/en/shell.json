@@ -26,6 +26,9 @@
     "diagnostics": "Diagnostics"
   },
   "sidebar": {
+    "hideSensitive": "Hide IPs & hosts",
+    "hideSensitiveTitle": "Mask IP addresses, hostnames and serials across the dashboard",
+    "privacyOn": "On",
     "sortable": "sortable",
     "dragStart": "Picked up draggable item {{id}}.",
     "dragOver": "Draggable item {{id}} was moved over droppable area {{over}}.",

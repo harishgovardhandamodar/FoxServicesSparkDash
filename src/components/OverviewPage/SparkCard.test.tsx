@@ -189,6 +189,21 @@ describe("SparkCard", () => {
     expect(link.getAttribute("title")).toContain("10.0.0.12");
   });
 
+  it("masks the address in text and tooltip while privacy mode is on", async () => {
+    const { applyPrivacyMode } = await import("../../shared/privacy");
+    applyPrivacyMode(true);
+    try {
+      const spark = { ...makeSpark("a"), lanIp: "10.0.0.12" } as SparkSnapshot;
+      const { container } = render(<SparkCard spark={spark} temperatureUnit="celsius" onSelect={() => {}} />);
+      expect(container.querySelector(".ov-sc__ip")?.textContent).toBe("•••");
+      expect(container.textContent).not.toContain("10.0.0.12");
+      const link = container.querySelector<HTMLAnchorElement>("a.ov-sc__link")!;
+      expect(link.getAttribute("title")).not.toContain("10.0.0.12");
+    } finally {
+      applyPrivacyMode(false);
+    }
+  });
+
   it("leaves the tooltip as the name alone when the address is unknown", () => {
     const spark = { ...makeSpark("a"), lanIp: "" } as SparkSnapshot;
     const { container } = render(<SparkCard spark={spark} temperatureUnit="celsius" onSelect={() => {}} />);

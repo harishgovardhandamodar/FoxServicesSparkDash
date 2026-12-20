@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { maskSensitiveText, usePrivacyMode } from "../../shared/privacy";
 import { useTranslation } from "react-i18next";
 import { fetchTokenChart, resetTokenTotals, type TokenChartData } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
@@ -107,6 +108,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
+  const hideSensitive = usePrivacyMode();
   const { t: tShell } = useTranslation("shell");
 
   useEffect(() => {
@@ -155,10 +157,11 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const seriesLabels = useMemo(() => {
     const labels = new Map<string, string>();
     for (const s of data?.lifetime ?? []) {
-      if (s.label) labels.set(s.sparkId, s.label);
+      if (s.label) labels.set(s.sparkId, maskSensitiveText(s.label, hideSensitive));
     }
     return labels;
-  }, [data]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, hideSensitive]);
   const tokenResetChoices = useMemo<ClearChoice<string | undefined>[]>(
     () => [
       { id: "all", label: t("tokens.allSparks"), ask: t("tokens.resetAll"), arg: undefined },
@@ -310,8 +313,10 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
 
   const series: BarSeries[] = (grouped?.series ?? []).map((s, i) => ({
     id: s.id,
-    label:
+    label: maskSensitiveText(
       groupBy === "type" ? typeLabels[s.id] ?? s.label : s.id === OTHER_ID ? t("tokens.other") : groupBy === "spark" && isExternalTokenSource(s.id) ? `${s.label} · ${t("tokens.external")}` : s.label,
+      hideSensitive
+    ),
     color: groupBy === "type" ? TYPE_COLORS[s.id] : s.id === OTHER_ID ? "var(--color-faint)" : GROUP_COLORS[i % GROUP_COLORS.length],
   }));
   const buckets: BarBucket[] = (grouped?.buckets ?? []).map((b) => ({

@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useState, useCallback, type MouseEvent } from "react";
 import type { ComfyJob, ComfyMetrics, ComfyProgress } from "../../api/types";
 import { cancelComfyJob } from "../../api/client";
+import { maskSensitiveText, usePrivacyMode } from "../../shared/privacy";
 import { Panel } from "../ui/Panel";
 import { Tag } from "../ui/Tag";
 import { ComfyIcon, ExternalLinkIcon } from "../ui/icons";
@@ -215,6 +216,7 @@ export function ComfyPanel({
   className = "",
 }: ComfyPanelProps) {
   const { t } = useTranslation("hardware");
+  const hideSensitive = usePrivacyMode();
   const available = Boolean(comfy?.available);
   const pending = comfy?.queuePending ?? 0;
   const active = comfy?.activeJob ?? null;
@@ -280,7 +282,7 @@ export function ComfyPanel({
             target="_blank"
             rel="noopener noreferrer"
             onClick={handleOpenComfy}
-            title={t("comfy.openHint", { url: openUrl })}
+            title={t("comfy.openHint", { url: hideSensitive ? maskSensitiveText(openUrl, true) : openUrl })}
             className="btn btn--sm"
           >
             <ExternalLinkIcon className="h-3 w-3" />

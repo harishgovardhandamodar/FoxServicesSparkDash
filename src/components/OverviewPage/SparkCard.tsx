@@ -4,6 +4,7 @@ import { memo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { GpuDevice, NasDrive, SparkSnapshot } from "../../api/types";
 import { classifyUpsStatus, driveTempTone } from "../../shared/nasDefaults";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { resolveSparkRole } from "../../api/sparkRole";
 import { usableHead } from "../../shared/sparkHead";
 import { wakeSpark } from "../../api/client";
@@ -147,6 +148,7 @@ function SparkCardImpl({
   const [wakeMsg, setWakeMsg] = useState<WakeMessage>(null);
   const [waking, setWaking] = useState(false);
   const [modelsExpanded, setModelsExpanded] = useState(false);
+  const hideSensitive = usePrivacyMode();
 
   const usage = gpu?.usage ?? 0;
   const tempRaw = gpu?.temperature ?? 0;
@@ -500,7 +502,7 @@ function SparkCardImpl({
           {onSelect ? (
             // Stretched link: this button's ::after covers the whole card (overview.css), so the card
             // is clickable without being a button that contains buttons.
-            <AppLink href={idToPath(spark.id)} className="ov-sc__link" onNavigate={() => onSelect(spark.id)} title={spark.lanIp ? `${t("card.openSpark", { name: spark.name })} · ${spark.lanIp}` : t("card.openSpark", { name: spark.name })}>
+            <AppLink href={idToPath(spark.id)} className="ov-sc__link" onNavigate={() => onSelect(spark.id)} title={spark.lanIp ? `${t("card.openSpark", { name: spark.name })} · ${maskValue(spark.lanIp, hideSensitive)}` : t("card.openSpark", { name: spark.name })}>
               {spark.name}
             </AppLink>
           ) : (
@@ -509,7 +511,7 @@ function SparkCardImpl({
         </h3>
         <PlatformBadge spark={spark} />
         <Tag className="tag--role" tone={role === "head" ? "acc" : "neutral"} title={roleTitle}>{roleText}</Tag>
-        {spark.lanIp ? <span className="ov-sc__ip mono">{spark.lanIp}</span> : null}
+        {spark.lanIp ? <span className="ov-sc__ip mono">{maskValue(spark.lanIp, hideSensitive)}</span> : null}
       </div>
 
       {online ? <HealthChips findings={spark.health} /> : null}

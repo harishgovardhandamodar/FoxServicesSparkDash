@@ -4,6 +4,7 @@ import { useActivityLabels } from "./useActivityLabels";
 import type { ActivityEvent } from "../../api/types";
 import { ChevronRightIcon } from "../ui/icons";
 import { Tag, type TagTone } from "../ui/Tag";
+import { maskSensitiveText, usePrivacyMode } from "../../shared/privacy";
 import { useServerMessage } from "../../i18n/serverMessages";
 import { splitMessage } from "../OverviewPage/activityFormat";
 import { categorize, formatClock, formatStamp } from "./activityStats";
@@ -57,7 +58,8 @@ function formatAgo(ts: number, now: number): string {
 
   const renderServerMessage = useServerMessage();
   const throttleMessage = localizedThrottleMessage(e, t);
-  const displayMessage = throttleMessage ?? renderServerMessage(e.i18n?.message, e.message);
+  const hideSensitive = usePrivacyMode();
+  const displayMessage = maskSensitiveText(throttleMessage ?? renderServerMessage(e.i18n?.message, e.message), hideSensitive);
   const { before, name, after } = splitMessage(displayMessage, e.sparkName);
   const clickable = Boolean(e.sparkId && onSelectSpark);
   const label = eventType(e.type);
@@ -77,7 +79,7 @@ function formatAgo(ts: number, now: number): string {
 
   const copyData = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(e.data, null, 2));
+      await navigator.clipboard.writeText(maskSensitiveText(JSON.stringify(e.data, null, 2), hideSensitive));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -126,7 +128,7 @@ function formatAgo(ts: number, now: number): string {
         <dl className="ac-detail" id={detailId}>
           <div className="ac-detail__wide">
             <dt>{t("detail.message")}</dt>
-            <dd>{throttleMessage ?? e.message}</dd>
+            <dd>{maskSensitiveText(throttleMessage ?? e.message, hideSensitive)}</dd>
           </div>
           <div>
             <dt>{t("detail.time")}</dt>

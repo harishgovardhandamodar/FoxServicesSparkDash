@@ -3,6 +3,7 @@ import type { TailscaleMetrics } from "../../api/types";
 import { Panel } from "../ui/Panel";
 import { Tag } from "../ui/Tag";
 import { NetworkIcon } from "../ui/icons";
+import { maskSensitiveText, maskValue, usePrivacyMode } from "../../shared/privacy";
 
 interface TailscalePanelProps {
   tailscale: TailscaleMetrics | null;
@@ -15,6 +16,7 @@ interface TailscalePanelProps {
  */
 export function TailscalePanel({ tailscale, className }: TailscalePanelProps) {
   const { t } = useTranslation("hardware");
+  const hideSensitive = usePrivacyMode();
   const online = tailscale?.online ?? null;
   const health = tailscale?.health ?? [];
   const available = Boolean(tailscale?.available);
@@ -50,7 +52,7 @@ export function TailscalePanel({ tailscale, className }: TailscalePanelProps) {
               key={msg}
               className="sp-callout sp-callout--bad"
             >
-              {msg}
+              {maskSensitiveText(msg, hideSensitive)}
             </p>
           ))}
         </div>
@@ -58,13 +60,13 @@ export function TailscalePanel({ tailscale, className }: TailscalePanelProps) {
 
       {tailscale?.error && (
         <p className="sp-callout">
-          {tailscale.error}
+          {maskSensitiveText(tailscale.error, hideSensitive)}
         </p>
       )}
 
       <div className="sp-list">
-        {tailscale?.tailscaleIp && <Row label="IP" value={tailscale.tailscaleIp} tabular />}
-        {tailscale?.hostName && <Row label={t("tailscale.host")} value={tailscale.hostName} />}
+        {tailscale?.tailscaleIp && <Row label="IP" value={maskValue(tailscale.tailscaleIp, hideSensitive)} tabular />}
+        {tailscale?.hostName && <Row label={t("tailscale.host")} value={maskValue(tailscale.hostName, hideSensitive)} />}
         {tailscale?.relay && <Row label={t("tailscale.relay")} value={tailscale.relay} />}
         {tailscale?.keyExpired && <Row label={t("tailscale.key")} value={t("tailscale.expired")} danger />}
         {tailscale?.version && <Row label={t("tailscale.version")} value={tailscale.version} tabular />}

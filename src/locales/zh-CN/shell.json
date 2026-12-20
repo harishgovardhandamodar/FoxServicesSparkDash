@@ -26,6 +26,9 @@
     "diagnostics": "诊断"
   },
   "sidebar": {
+    "hideSensitive": "隐藏 IP 与主机名",
+    "hideSensitiveTitle": "在整个仪表板中遮蔽 IP 地址、主机名和序列号",
+    "privacyOn": "已开启",
     "sortable": "可排序",
     "dragStart": "已拿起可拖动项目 {{id}}。",
     "dragOver": "可拖动项目 {{id}} 已移至可放置区域 {{over}} 上方。",

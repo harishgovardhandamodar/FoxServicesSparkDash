@@ -26,6 +26,7 @@ import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
 import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { OpenAccessChip } from "../OpenAccessChip";
 import { ThemeSwitch } from "../ThemeSwitch";
+import { PrivacyToggle } from "./PrivacyToggle";
 import { isThrottling, railSubLabel } from "./sparkSummary";
 import { useBenchLabels } from "./useBenchLabels";
 
@@ -537,6 +538,7 @@ export function AppSidebar({
               <GearIcon className="h-4 w-4" />
               <span className="rail-item__name">{t("nav.settings")}</span>
             </button>
+            <PrivacyToggle />
           </nav>
           <ThemeSwitch />
         </div>

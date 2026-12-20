@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { NasDrive, NasOptions } from "../../api/types";
 import { formatBytesDecimal } from "../../shared/formatBytes";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { driveTempTone, formatDriveTemp, isFlashDrive, resolveNasOptions } from "../../shared/nasDefaults";
 import { Panel } from "../ui/Panel";
 import { Tag, type TagTone } from "../ui/Tag";
@@ -61,6 +62,7 @@ export function NasDrivesPanel({
   className,
 }: NasDrivesPanelProps) {
   const { t } = useTranslation("hardware");
+  const hideSensitive = usePrivacyMode();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const opts = resolveNasOptions(nasOptions);
 
@@ -168,7 +170,7 @@ export function NasDrivesPanel({
                 <div className="sp-nas-meta-grid">
                   <div className="sp-nas-meta-item">
                     <span className="sp-nas-meta-item__k">{t("drives.serial")}</span>
-                    <span className="sp-nas-meta-item__v mono">{drive.serial ?? t("drives.unknown")}</span>
+                    <span className="sp-nas-meta-item__v mono">{drive.serial ? maskValue(drive.serial, hideSensitive) : t("drives.unknown")}</span>
                   </div>
                   <div className="sp-nas-meta-item">
                     <span className="sp-nas-meta-item__k">{t("drives.firmware")}</span>

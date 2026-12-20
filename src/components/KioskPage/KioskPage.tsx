@@ -4,6 +4,7 @@ import "../../styles/kiosk.css";
 import { fetchFleetEnergy, fetchSettings } from "../../api/client";
 import type { FleetEnergy, Settings, SparkSnapshot } from "../../api/types";
 import { resolveSparkRole } from "../../api/sparkRole";
+import { maskValue, usePrivacyMode } from "../../shared/privacy";
 import { OVERVIEW_ID, idToPath } from "../../constants";
 import { useSnapshot } from "../../hooks/useSnapshot";
 import { useFleetAlerts } from "../../hooks/useFleetAlerts";
@@ -155,6 +156,7 @@ const KioskCardView = memo(function KioskCardView({
   tempUnit: TempUnit;
 }) {
   const { t } = useTranslation("statistics");
+  const hideSensitive = usePrivacyMode();
   const c = kioskCard(spark, headSpark, vramContext, t);
   const temp = (v: number | null) => (v == null ? "—" : formatTemperature(v, tempUnit));
   return (
@@ -174,7 +176,7 @@ const KioskCardView = memo(function KioskCardView({
               {c.model.ctx ? <span>{c.model.ctx}</span> : null}
             </span>
           ) : null}
-          {c.ip ? <span className="kiosk-card__ip">{c.ip}</span> : null}
+          {c.ip ? <span className="kiosk-card__ip">{maskValue(c.ip, hideSensitive)}</span> : null}
         </header>
         {!c.online ? (
           <div className="kiosk-card__offline">
