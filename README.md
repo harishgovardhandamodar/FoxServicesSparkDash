@@ -460,6 +460,8 @@ After installing, the icon sits on the home screen and the dashboard opens fulls
 
 Service worker caching: hashed `assets/*` are cache-first (immutable), `index.html` and `/` are network-first with a cache fallback. After deploying a new build, the installed app picks it up on the next open; no manual cache clearing is needed. If you ever need to force it, bump the `CACHE` version in `public/sw.js`.
 
+Beyond the shell, the dashboard is offline read-only: the last valid fleet snapshot (sparks + firing alerts) is persisted in this browser and shown on reopen while the server is unreachable, with the freshness strip reporting its age; visited analytics (token history/totals, fleet-energy history/monthly, unit history) are cached locally and served as last-known data when the network drops or the server answers 5xx. Nothing is cached for a `401` — signing in again always goes to the server.
+
 ---
 
 ## Kiosk (wall display)

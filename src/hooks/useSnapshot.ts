@@ -16,6 +16,50 @@ export function reconnectDelay(attempt: number, random: number = Math.random()):
   return Math.min(RECONNECT_CAP_MS, Math.max(0, Math.round(jittered)));
 }
 
+/**
+ * Last valid snapshot persisted in localStorage, so a reload (or the installed
+ * PWA reopening) while the server is unreachable shows timestamped last-known
+ * data instead of a blank fleet. Written at most every 30 s per session.
+ */
+export const SNAPSHOT_CACHE_KEY = "foxdash.snapshot.cache.v1";
+const SNAPSHOT_PERSIST_INTERVAL_MS = 30_000;
+
+export interface CachedSnapshot {
+  savedAt: number;
+  sparks: SparkSnapshot[];
+  alerts: AlertInstance[] | null;
+  generatedAt: number | null;
+  refreshInterval: number | null;
+}
+
+export function readCachedSnapshot(): CachedSnapshot | null {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedSnapshot>;
+    if (!Array.isArray(parsed.sparks) || !parsed.sparks.every((sp) => sp && typeof sp.id === "string")) return null;
+    if (!Number.isFinite(parsed.savedAt)) return null;
+    return {
+      savedAt: Number(parsed.savedAt),
+      sparks: parsed.sparks,
+      alerts: Array.isArray(parsed.alerts) ? parsed.alerts : null,
+      generatedAt: Number.isFinite(parsed.generatedAt) ? Number(parsed.generatedAt) : null,
+      refreshInterval: Number.isFinite(parsed.refreshInterval) ? Number(parsed.refreshInterval) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedSnapshot(cache: CachedSnapshot): boolean {
+  try {
+    localStorage.setItem(SNAPSHOT_CACHE_KEY, JSON.stringify(cache));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Built per connect so a token saved from the dialog is used on the next socket. */
 function wsUrl(): string {
   const token = getToken();
@@ -27,14 +71,19 @@ function wsUrl(): string {
  * Returns { sparks, activeId, setActiveId, activeSpark, connected }.
  */
 export function useSnapshot() {
-  const [sparks, setSparks] = useState<SparkSnapshot[]>([]);
+  // Hydrate once from the persisted snapshot (previous session); live data replaces it.
+  const initialCache = useRef<CachedSnapshot | null | undefined>(undefined);
+  if (initialCache.current === undefined) initialCache.current = readCachedSnapshot();
+  const initial = initialCache.current;
+  const [sparks, setSparks] = useState<SparkSnapshot[]>(() => initial?.sparks ?? []);
   const [connected, setConnected] = useState(false);
-  const [lastValidSnapshotAt, setLastValidSnapshotAt] = useState<number | null>(null);
-  const [snapshotGeneratedAt, setSnapshotGeneratedAt] = useState<number | null>(null);
+  const [lastValidSnapshotAt, setLastValidSnapshotAt] = useState<number | null>(() => initial?.savedAt ?? null);
+  const [snapshotGeneratedAt, setSnapshotGeneratedAt] = useState<number | null>(() => initial?.generatedAt ?? null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
-  const [refreshInterval, setRefreshInterval] = useState<number | null>(null);
+  const [refreshInterval, setRefreshInterval] = useState<number | null>(() => initial?.refreshInterval ?? null);
   /** The server's firing alerts; null while it sends none (alert notifications off). */
-  const [serverAlerts, setServerAlerts] = useState<AlertInstance[] | null>(null);
+  const [serverAlerts, setServerAlerts] = useState<AlertInstance[] | null>(() => initial?.alerts ?? null);
+  const lastPersistAt = useRef(0);
   const [activeId, setActiveId] = useState<string | null>(initialActiveId);
   /** Browser connectivity and the scheduled reconnect deadline, surfaced in the freshness strip. */
   const [browserOnline, setBrowserOnline] = useState(() => typeof navigator === "undefined" || navigator.onLine !== false);
@@ -105,8 +154,19 @@ export function useSnapshot() {
           setRefreshInterval(
             Number.isFinite(msg.refreshInterval) ? Number(msg.refreshInterval) : null
           );
-          setServerAlerts(Array.isArray(msg.alerts?.active) ? msg.alerts.active : null);
+          const alerts = Array.isArray(msg.alerts?.active) ? msg.alerts.active : null;
+          setServerAlerts(alerts);
           setSnapshotError(null);
+          if (receivedAt - lastPersistAt.current >= SNAPSHOT_PERSIST_INTERVAL_MS) {
+            lastPersistAt.current = receivedAt;
+            writeCachedSnapshot({
+              savedAt: receivedAt,
+              sparks: msg.sparks,
+              alerts,
+              generatedAt: Number.isFinite(msg.generatedAt) ? Number(msg.generatedAt) : null,
+              refreshInterval: Number.isFinite(msg.refreshInterval) ? Number(msg.refreshInterval) : null,
+            });
+          }
         } else {
           setSnapshotError("The server sent an invalid telemetry payload.");
         }

@@ -131,6 +131,50 @@ interface ConditionalEntry {
 const conditionalCache = new Map<string, ConditionalEntry>();
 const CONDITIONAL_CACHE_LIMIT = 64;
 
+/**
+ * Persisted copy of the conditional cache (offline read-only mode): the last
+ * good history/token/energy bodies survive a reload, so visited pages can
+ * show timestamped last-known data when the server is unreachable. Bounded
+ * per entry and in total; failures (private mode, quota) just skip persisting.
+ */
+const CONDITIONAL_CACHE_STORAGE_KEY = "foxdash.api.cache.v1";
+const CONDITIONAL_ENTRY_MAX_BYTES = 512 * 1024;
+const CONDITIONAL_TOTAL_MAX_BYTES = 2 * 1024 * 1024;
+
+function persistConditionalCache(): void {
+  try {
+    const entries: Record<string, ConditionalEntry> = {};
+    let total = 0;
+    for (const [path, entry] of conditionalCache) {
+      const size = JSON.stringify(entry.body).length;
+      if (size > CONDITIONAL_ENTRY_MAX_BYTES || total + size > CONDITIONAL_TOTAL_MAX_BYTES) continue;
+      total += size;
+      entries[path] = entry;
+    }
+    localStorage.setItem(CONDITIONAL_CACHE_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    /* storage unavailable: the in-memory cache still works for this session */
+  }
+}
+
+function hydrateConditionalCache(): void {
+  try {
+    const raw = localStorage.getItem(CONDITIONAL_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, ConditionalEntry>;
+    if (!parsed || typeof parsed !== "object") return;
+    for (const [path, entry] of Object.entries(parsed)) {
+      if (conditionalCache.size >= CONDITIONAL_CACHE_LIMIT) break;
+      if (entry && typeof entry.etag === "string" && entry.body !== undefined) {
+        conditionalCache.set(path, entry);
+      }
+    }
+  } catch {
+    /* corrupted cache: start cold */
+  }
+}
+hydrateConditionalCache();
+
 function rememberConditional(path: string, entry: ConditionalEntry) {
   if (!conditionalCache.has(path) && conditionalCache.size >= CONDITIONAL_CACHE_LIMIT) {
     const oldest = conditionalCache.keys().next().value;
@@ -138,6 +182,7 @@ function rememberConditional(path: string, entry: ConditionalEntry) {
   }
   conditionalCache.delete(path);
   conditionalCache.set(path, entry);
+  persistConditionalCache();
 }
 
 /**
@@ -148,14 +193,24 @@ export async function apiFetchConditional<T>(path: string): Promise<T> {
   const cached = conditionalCache.get(path);
   const headers: Record<string, string> = {};
   if (cached) headers["If-None-Match"] = cached.etag;
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { ...headers, ...authHeaders() },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      headers: { ...headers, ...authHeaders() },
+    });
+  } catch (err) {
+    // Offline read-only mode: serve the last good body when the network is gone.
+    if (cached) return cached.body as T;
+    throw err;
+  }
   if (res.status === 304) {
     if (cached) return cached.body as T;
     throw new ApiError("HTTP 304", 304);
   }
-  if (!res.ok) await throwApiError(res);
+  if (!res.ok) {
+    if (res.status >= 500 && cached) return cached.body as T;
+    await throwApiError(res);
+  }
   const etag = res.headers?.get?.("etag") ?? null;
   const body = (await res.json()) as T;
   if (etag) rememberConditional(path, { etag, body });

@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { _resetStore, getMetricHistorySamples } from "./metricsStore";
-import { useSnapshot, reconnectDelay } from "./useSnapshot";
+import { useSnapshot, reconnectDelay, readCachedSnapshot, SNAPSHOT_CACHE_KEY } from "./useSnapshot";
 import { makeSpark } from "../testing/fixtures";
 import { onAuthRequired, setToken } from "../api/authToken";
 import { flush, render } from "../testing/render";
@@ -69,6 +69,7 @@ describe("reconnectDelay", () => {
 
 describe("useSnapshot connection lifecycle", () => {
   beforeEach(() => {
+    localStorage.removeItem("foxdash.snapshot.cache.v1");
     _resetStore();
     MockSocket.instances = [];
     vi.stubGlobal("WebSocket", MockSocket);
@@ -84,6 +85,7 @@ describe("useSnapshot connection lifecycle", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     localStorage.removeItem("foxdashToken");
+    localStorage.removeItem("foxdash.snapshot.cache.v1");
   });
 
   it("stays disconnected until a valid snapshot, then recovers after disconnect and malformed data", async () => {
@@ -254,5 +256,41 @@ describe("useSnapshot connection lifecycle", () => {
     } finally {
       off();
     }
+  });
+
+  it("hydrates from the persisted snapshot before the socket answers", async () => {
+    localStorage.setItem(
+      SNAPSHOT_CACHE_KEY,
+      JSON.stringify({
+        savedAt: 40_000,
+        sparks: [makeSpark("cached-1")],
+        alerts: null,
+        generatedAt: 39_000,
+        refreshInterval: 2000,
+      })
+    );
+    render(<Probe />);
+    await flush();
+    const probe = readProbe();
+    expect(probe.count).toBe(1);
+    expect(probe.last).toBe(40_000);
+    expect(probe.connected).toBe(false);
+  });
+
+  it("persists valid snapshots and throttles repeat writes", async () => {
+    render(<Probe />);
+    const socket = () => MockSocket.instances[MockSocket.instances.length - 1];
+    act(() => socket().open());
+    act(() => socket().emit({ type: "snapshot", generatedAt: 49_500, refreshInterval: 2000, sparks: [makeSpark("live-1")] }));
+    await flush();
+    let cached = readCachedSnapshot();
+    expect(cached?.sparks.map((sp) => sp.id)).toEqual(["live-1"]);
+    expect(cached?.savedAt).toBe(50_000);
+
+    // A second snapshot inside the persist window does not rewrite the cache.
+    act(() => socket().emit({ type: "snapshot", generatedAt: 49_900, refreshInterval: 2000, sparks: [makeSpark("live-2")] }));
+    await flush();
+    cached = readCachedSnapshot();
+    expect(cached?.sparks.map((sp) => sp.id)).toEqual(["live-1"]);
   });
 });
