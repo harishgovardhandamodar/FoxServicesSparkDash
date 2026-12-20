@@ -1,5 +1,16 @@
 {
-  "gpuPower": {
+    "thresholds": {
+    "title": "告警阈值",
+    "help": "留空表示继承全局默认值。温度警告需满足警告值小于临界值。",
+    "inherit": "继承",
+    "gpuTempWarnC": "GPU 警告 (°C)",
+    "gpuTempCriticalC": "GPU 临界 (°C)",
+    "diskPct": "磁盘告警 (%)",
+    "memoryWarnFreeGb": "内存警告剩余 (GB)",
+    "memoryCriticalFreeGb": "内存临界剩余 (GB)",
+    "linkMinGbps": "最低链路 (Gb/s)"
+  },
+"gpuPower": {
     "title": "GPU 功率上限",
     "loadError": "无法读取 GPU 功率上限",
     "reading": "正在读取主机…",

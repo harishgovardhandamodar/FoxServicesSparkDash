@@ -1,4 +1,5 @@
 import type { EnergyPricePeriod } from "../shared/energyTariff";
+import type { AlertThresholds } from "../shared/alertThresholds";
 
 /** Additive display metadata; its associated English field remains authoritative for compatibility. */
 export interface LocalizedMessage {
@@ -43,6 +44,8 @@ export interface SparkConfig {
    * `detectedMacAddress` from the enP7s7 interface.
    */
   macAddress?: string | null;
+  /** Per-unit alert threshold overrides; null/absent fields inherit global defaults. */
+  alertThresholds?: AlertThresholds | null;
   /** Last MAC read from enP7s7 while the Spark was online (read-only). */
   detectedMacAddress?: string | null;
   isLocal: boolean;
@@ -1410,6 +1413,10 @@ export interface SparkSnapshot {
   disabledDevices: string[];
   disabledInterfaces: string[];
   storagePollDisabled?: boolean;
+  /** Maintenance window end (epoch ms) while alerting is suppressed; null/absent = not in maintenance. */
+  maintenanceUntil?: number | null;
+  /** Per-unit alert threshold overrides in effect for this unit. */
+  alertThresholds?: AlertThresholds | null;
   /** Cluster role (head / worker / standalone) */
   role?: SparkRole;
   /** Distributed LLM worker — LLM card inactive / not shown (role === worker) */

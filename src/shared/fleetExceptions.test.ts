@@ -23,3 +23,21 @@ describe("maintenance windows", () => {
     expect(isInMaintenance({} as never)).toBe(false);
   });
 });
+
+describe("per-unit disk threshold", () => {
+  it("uses the unit override instead of the 90% default", () => {
+    const spark = {
+      id: "s1",
+      name: "Spark 1",
+      online: true,
+      llmMonitoring: false,
+      metrics: { storage: [{ percentage: 85 }] },
+      alertThresholds: { diskPct: 80 },
+    } as never;
+    expect(fleetExceptions(spark).map((e) => e.id)).toEqual(["disk"]);
+    expect(fleetExceptions(spark)[0].label).toContain("80%");
+
+    const plain = { ...(spark as unknown as Record<string, unknown>), alertThresholds: null } as never;
+    expect(fleetExceptions(plain)).toEqual([]);
+  });
+});

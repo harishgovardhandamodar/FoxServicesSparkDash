@@ -1,5 +1,16 @@
 {
-  "gpuPower": {
+    "thresholds": {
+    "title": "Alert thresholds",
+    "help": "Leave a field blank to inherit the global default. Temperature warnings need warn < critical.",
+    "inherit": "Inherit",
+    "gpuTempWarnC": "GPU warning (°C)",
+    "gpuTempCriticalC": "GPU critical (°C)",
+    "diskPct": "Disk alert (%)",
+    "memoryWarnFreeGb": "Memory warn free (GB)",
+    "memoryCriticalFreeGb": "Memory critical free (GB)",
+    "linkMinGbps": "Min link (Gb/s)"
+  },
+"gpuPower": {
     "title": "GPU power limit",
     "loadError": "Could not read the GPU power limits",
     "reading": "Reading the host…",

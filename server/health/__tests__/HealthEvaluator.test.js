@@ -488,3 +488,27 @@ test("nas: one malformed array cannot hide an unrelated UPS finding", () => {
   const findings = nasEval({ arrays: [{ name: "md2", degraded: true, members: "oops" }], ups: { name: "ups", onBattery: true } });
   assert.ok(ids(findings).includes("nas-ups"));
 });
+
+test("per-unit alert thresholds override globals for temperature, memory and link speed", () => {
+  const h = new HealthEvaluator({ thresholds: () => ({ warnC: 85, criticalC: 90 }) });
+  const overrides = { gpuTempWarnC: 70, gpuTempCriticalC: 75, memoryWarnFreeGb: 8, memoryCriticalFreeGb: 4, linkMinGbps: 2.5 };
+
+  // 72C warns under the low override (global warn is 85), 76C is critical.
+  assert.deepEqual(h.evaluate({ gpu: { temperature: 69 }, alertThresholds: overrides }), []);
+  assert.equal(h.evaluate({ gpu: { temperature: 72 }, alertThresholds: overrides })[0].severity, "warn");
+  assert.equal(h.evaluate({ gpu: { temperature: 76 }, alertThresholds: overrides })[0].severity, "critical");
+  // Without overrides the same temperatures stay silent.
+  assert.deepEqual(h.evaluate({ gpu: { temperature: 72 } }), []);
+
+  // 6 GB free warns under the 8 GB override (global warn is 3 GB).
+  const mem = { total: 124_000, available: 6_144 };
+  assert.equal(h.evaluate({ unifiedMemory: mem, alertThresholds: overrides })[0].id, "memory");
+  assert.deepEqual(h.evaluate({ unifiedMemory: mem }), []);
+
+  // A 1 Gb/s link passes the global floor but not the 2.5 Gb/s override.
+  const net = { linkSpeedMbps: 1000, primaryInterface: "eth0" };
+  assert.deepEqual(h.evaluate({ network: net }), []);
+  const [link] = h.evaluate({ network: net, alertThresholds: overrides });
+  assert.equal(link.id, "link-speed");
+  assert.match(link.title, /2\.5 Gb\/s/);
+});

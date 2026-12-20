@@ -3,6 +3,7 @@ import { SPARKS_JSON_PATH, LLM_PORT } from "../config.js";
 import { loadSecrets, saveSecrets } from "../secretsStore.js";
 import { atomicWrite, quarantineCorrupt } from "../util/atomicWrite.js";
 import { isValidSparkId, normalizeSshPort, NAS_UPS_NAME_RE } from "../validate.js";
+import { sanitizeAlertThresholds } from "../../src/shared/alertThresholds.js";
 import { NAS_DEFAULTS } from "../collectors/NasProbe.js";
 import { llmProbeHost } from "../collectors/llmHost.js";
 
@@ -694,6 +695,8 @@ export class SparkRegistry {
       cx7Ip: config.cx7Ip || null,
       /** Optional user override for Wake-on-LAN. Empty → use detectedMacAddress. */
       macAddress: config.macAddress || null,
+      /** Per-unit alert threshold overrides; null = inherit global defaults. */
+      alertThresholds: sanitizeAlertThresholds(config.alertThresholds),
       /** Maintenance window end (epoch ms); alert exceptions suppressed until then. */
       maintenanceUntil:
         Number.isFinite(Number(config.maintenanceUntil)) && Number(config.maintenanceUntil) > 0

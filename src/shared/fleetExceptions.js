@@ -5,6 +5,8 @@
  * (server/alerts/conditions.js), so the two can never disagree on what is wrong.
  */
 
+import { effectiveAlertThresholds } from "./alertThresholds.js";
+
 /** @param {number} c @param {"celsius"|"fahrenheit"} unit */
 export function formatTemperature(c, unit = "celsius") {
   return unit === "fahrenheit" ? `${Math.round((c * 9) / 5 + 32)}°F` : `${Math.round(c)}°C`;
@@ -51,7 +53,8 @@ export function fleetExceptions(spark, unit = "celsius", nowMs = Date.now()) {
     });
   }
   const storage = Array.isArray(metrics.storage) ? metrics.storage : [];
-  if (storage.some((disk) => disk.percentage >= 90)) out.push({ id: "disk", label: "storage is at or above 90%", severity: "warning" });
+  const diskPct = effectiveAlertThresholds(spark.alertThresholds).diskPct;
+  if (storage.some((disk) => disk.percentage >= diskPct)) out.push({ id: "disk", label: `storage is at or above ${diskPct}%`, severity: "warning" });
   const llm = Array.isArray(metrics.llm) ? metrics.llm : [];
   if (spark.llmMonitoring !== false && llm.length > 0 && llm.every((l) => !l.available)) out.push({ id: "llm", label: "LLM is unavailable", severity: "warning" });
   const ts = metrics.tailscale;
