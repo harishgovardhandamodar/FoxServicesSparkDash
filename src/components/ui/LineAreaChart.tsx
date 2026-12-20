@@ -1,5 +1,7 @@
 import { useId, useMemo, useState } from "react";
-import { labelIndexes, niceScale } from "./chartScale";
+import { labelIndexes, MARKER_COLORS, groupMarkersByKey, niceScale, type ChartMarker } from "./chartScale";
+
+export type { ChartMarker };
 import { useElementWidth } from "./useElementWidth";
 import "../../styles/charts.css";
 
@@ -29,6 +31,10 @@ interface LineAreaChartProps {
   unit?: string;
   empty?: string;
   ariaLabel: string;
+  /** Activity markers keyed by point key, drawn as dots at the top of their point. */
+  markers?: readonly ChartMarker[];
+  /** Fired when a marker dot is clicked (jump to the event). */
+  onMarkerClick?: (marker: ChartMarker) => void;
 }
 
 const PAD = { l: 44, r: 10, t: 10, b: 24 };
@@ -43,6 +49,8 @@ export function LineAreaChart({
   unit,
   empty = "No data in this range yet.",
   ariaLabel,
+  markers,
+  onMarkerClick,
 }: LineAreaChartProps) {
   const gradId = useId();
   const [ref, width] = useElementWidth();
@@ -76,6 +84,7 @@ export function LineAreaChart({
   };
   const runs = toRuns(values);
   const line = (run: { i: number; v: number }[]) => run.map((p, k) => `${k ? "L" : "M"}${x(p.i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ");
+  const markersByKey = useMemo(() => groupMarkersByKey(markers), [markers]);
   const hovered = hover != null ? points[hover] : null;
 
   return (
@@ -124,6 +133,30 @@ export function LineAreaChart({
         {hover != null && points[hover].value != null ? (
           <circle cx={x(hover)} cy={y(points[hover].value as number)} r="4" fill={color} stroke="var(--color-surface)" strokeWidth="2" />
         ) : null}
+        {points.map((p, i) =>
+          (markersByKey.get(p.key) ?? []).map((m, mi) => (
+            <circle
+              key={`${m.eventId ?? m.label}-${mi}`}
+              cx={x(i)}
+              cy={PAD.t + 6 + mi * 10}
+              r={4}
+              fill={MARKER_COLORS[m.kind]}
+              stroke="var(--color-surface)"
+              strokeWidth="1.5"
+              className={onMarkerClick ? "chart__marker" : undefined}
+              onClick={
+                onMarkerClick
+                  ? (e) => {
+                      e.stopPropagation();
+                      onMarkerClick(m);
+                    }
+                  : undefined
+              }
+            >
+              <title>{m.label}</title>
+            </circle>
+          ))
+        )}
         {points.map((p, i) => (
           <g key={p.key}>
             <rect

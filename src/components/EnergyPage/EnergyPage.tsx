@@ -6,6 +6,9 @@ import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
 import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { pushViewUrl } from "../../shared/urlState";
+import { useEventMarkers } from "../../hooks/useEventMarkers";
+import type { ChartMarker } from "../ui/chartScale";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,6 +35,7 @@ import {
   floorHour,
   formatKwh,
   formatLocalHour,
+  localDayKey,
   formatMoney,
   formatShortDay,
   formatWatts,
@@ -472,6 +476,31 @@ function EnergyBody({
   const { summary, win, mode, buckets, powerBuckets, delta, insights, wall } = model;
   const metered = wall !== null;
   const tz = browserTzOffset;
+  const eventMarkers = useEventMarkers();
+  const openMarker = (marker: ChartMarker) => {
+    const ev = eventMarkers.find((e) => e.id === marker.eventId);
+    pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
+  };
+  const chartMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: mode === "hour" ? String(floorHour(ev.ts)) : localDayKey(ev.ts, tz),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers, mode, tz]
+  );
+  const hourMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: String(floorHour(ev.ts)),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers]
+  );
   const noData = !summary.hasData;
   const shortHistory = win.windowStartMs > win.startMs;
   const total = live?.currentNodeIds.length || nodeTotal;
@@ -660,6 +689,8 @@ function EnergyBody({
                 const c = full.expectedMs > 0 ? Math.min(1, full.fleetCoverageMs / full.expectedMs) : 0;
                 return t("energy.fleetCoverageOf", { coverage: pct(c), unit: unitLabel });
               }}
+              markers={chartMarkers}
+              onMarkerClick={openMarker}
             />
           </section>
 
@@ -691,6 +722,8 @@ function EnergyBody({
                 unit="W"
                 color="var(--color-info)"
                 ariaLabel={t("energy.powerChartAria", { range: rangeLabel })}
+                markers={hourMarkers}
+                onMarkerClick={openMarker}
               />
             </section>
             {showEff ? (
@@ -735,6 +768,8 @@ function EnergyBody({
                   unit="Wh / 1k tok"
                   color="var(--color-violet)"
                   ariaLabel={t("energy.efficiencyChartAria", { unit: unitLabel })}
+                  markers={chartMarkers}
+                  onMarkerClick={openMarker}
                 />
               </section>
             ) : null}

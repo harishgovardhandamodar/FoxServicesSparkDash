@@ -5,6 +5,9 @@ import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
 import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { pushViewUrl } from "../../shared/urlState";
+import { useEventMarkers } from "../../hooks/useEventMarkers";
+import type { ChartMarker } from "../ui/chartScale";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
@@ -28,7 +31,8 @@ import {
   type Entry,
   type RangeKey,
   type Tally,
-} from "../TokensPage/tokenStats";
+  dayKey,
+  hourKey,} from "../TokensPage/tokenStats";
 import {
   PROVIDER_PRESETS,
   cheapestIndex,
@@ -297,6 +301,22 @@ export function CostPage() {
     { id: "input", label: t("cost.input"), color: "var(--color-accent)" },
     { id: "output", label: t("cost.output"), color: "var(--color-violet)" },
   ];
+  const eventMarkers = useEventMarkers();
+  const chartMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: spec.unit === "hour" ? hourKey(ev.ts) : dayKey(ev.ts),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers, spec.unit]
+  );
+  const openMarker = (marker: ChartMarker) => {
+    const ev = eventMarkers.find((e) => e.id === marker.eventId);
+    pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
+  };
+
   const chartBuckets: BarBucket[] = (view?.buckets ?? []).map((b) => ({
     key: b.key,
     label: bucketLabel(b.key, spec.unit, undefined, i18n.language, hourCycle),
@@ -504,6 +524,8 @@ export function CostPage() {
               empty={t("cost.emptyChart")}
               totalLabel={t("cost.total")}
               ariaLabel={t("cost.chartAria", { unit: unitWord, model: price.id })}
+              markers={chartMarkers}
+              onMarkerClick={openMarker}
             />
             <ul className="legend tk-legend">
               {series.map((s) => (

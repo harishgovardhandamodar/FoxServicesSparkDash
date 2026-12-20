@@ -141,3 +141,28 @@ describe("StackedBarChart tap-to-pin", () => {
     expect(container.querySelector(".chart__tip")).toBeNull();
   });
 });
+
+describe("StackedBarChart markers", () => {
+  it("draws marker dots with titles and fires clicks", () => {
+    const onMarkerClick = vi.fn();
+    const { container } = render(
+      <StackedBarChart
+        buckets={buckets}
+        series={series}
+        format={String}
+        ariaLabel="energy"
+        markers={[
+          { key: "1", label: "Decode bench finished", kind: "bench", eventId: 7 },
+          { key: "1", label: "GPU is running hot", kind: "alert", eventId: 8 },
+          { key: "missing", label: "Nowhere", kind: "deploy" },
+        ]}
+        onMarkerClick={onMarkerClick}
+      />
+    );
+    const dots = container.querySelectorAll("circle.chart__marker");
+    expect(dots).toHaveLength(2);
+    expect(dots[0].querySelector("title")?.textContent).toBe("Decode bench finished");
+    act(() => dots[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(onMarkerClick).toHaveBeenCalledWith(expect.objectContaining({ eventId: 8, kind: "alert" }));
+  });
+});

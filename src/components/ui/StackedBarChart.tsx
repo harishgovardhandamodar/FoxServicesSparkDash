@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { labelIndexes, niceScale } from "./chartScale";
+import { labelIndexes, MARKER_COLORS, groupMarkersByKey, niceScale, type ChartMarker } from "./chartScale";
+
+export type { ChartMarker };
 import { useElementWidth } from "./useElementWidth";
 import "../../styles/charts.css";
 
@@ -52,6 +54,10 @@ interface StackedBarChartProps {
   line?: BarLine;
   /** Fired when a bucket is clicked or activated with Enter/Space (drill-down). */
   onBucketClick?: (bucket: BarBucket) => void;
+  /** Activity markers keyed by bucket key, drawn as dots at the top of their bucket. */
+  markers?: readonly ChartMarker[];
+  /** Fired when a marker dot is clicked (jump to the event). */
+  onMarkerClick?: (marker: ChartMarker) => void;
 }
 
 const PAD = { l: 44, r: 8, t: 10, b: 24 };
@@ -75,6 +81,8 @@ export function StackedBarChart({
   ariaLabel,
   line,
   onBucketClick,
+  markers,
+  onMarkerClick,
 }: StackedBarChartProps) {
   const [ref, width] = useElementWidth();
   const [hover, setHover] = useState<number | null>(null);
@@ -90,6 +98,7 @@ export function StackedBarChart({
     slotRefs.current[clamped]?.focus();
   };
 
+  const markersByKey = useMemo(() => groupMarkersByKey(markers), [markers]);
   const totals = useMemo(
     () => buckets.map((b) => series.reduce((sum, s) => sum + (b.values[s.id] || 0), 0)),
     [buckets, series]
@@ -196,6 +205,28 @@ export function StackedBarChart({
                 acc += v;
                 return <rect key={s.id} x={cx - barW / 2} y={y1} width={barW} height={Math.max(0.5, y0 - y1)} fill={s.color} pointerEvents="none" />;
               })}
+              {(markersByKey.get(b.key) ?? []).map((m, mi) => (
+                <circle
+                  key={`${m.eventId ?? m.label}-${mi}`}
+                  cx={cx}
+                  cy={PAD.t + 6 + mi * 10}
+                  r={4}
+                  fill={MARKER_COLORS[m.kind]}
+                  stroke="var(--color-surface)"
+                  strokeWidth="1.5"
+                  className={onMarkerClick ? "chart__marker" : undefined}
+                  onClick={
+                    onMarkerClick
+                      ? (e) => {
+                          e.stopPropagation();
+                          onMarkerClick(m);
+                        }
+                      : undefined
+                  }
+                >
+                  <title>{m.label}</title>
+                </circle>
+              ))}
               {labels.has(i) ? (
                 <text x={cx} y={height - 6} textAnchor="middle" className="chart__tick">
                   {b.label}

@@ -50,3 +50,22 @@ export async function copyViewLink(): Promise<boolean> {
     return false;
   }
 }
+
+/**
+ * Push a new path with query params and notify the router (popstate), for
+ * cross-page jumps that carry view state with them (e.g. chart marker →
+ * Activity search). The app router listens for popstate and switches pages.
+ */
+export function pushViewUrl(pathname: string, params: Record<string, string | null | undefined>): void {
+  try {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value != null && value !== "") qs.set(key, value);
+    }
+    const query = qs.toString();
+    window.history.pushState(null, "", `${pathname}${query ? `?${query}` : ""}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  } catch {
+    /* history unavailable: the jump is best-effort */
+  }
+}

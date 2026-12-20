@@ -6,6 +6,9 @@ import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
 import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
+import { pushViewUrl } from "../../shared/urlState";
+import { useEventMarkers } from "../../hooks/useEventMarkers";
+import type { ChartMarker } from "../ui/chartScale";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
@@ -21,6 +24,8 @@ import {
   OTHER_ID,
   RANGES,
   bucketLabel,
+  hourKey,
+  dayKey,
   bucketTitle,
   bucketTotals,
   buildCsv,
@@ -290,6 +295,22 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     title: bucketTitle(b.key, spec.unit, undefined, i18n.language, hourCycle),
     values: b.values,
   }));
+  const eventMarkers = useEventMarkers();
+  const chartMarkers = useMemo(
+    () =>
+      eventMarkers.map((ev) => ({
+        key: spec.unit === "hour" ? hourKey(ev.ts) : dayKey(ev.ts),
+        label: ev.message,
+        kind: ev.kind,
+        eventId: ev.id,
+      })),
+    [eventMarkers, spec.unit]
+  );
+  const openMarker = (marker: ChartMarker) => {
+    const ev = eventMarkers.find((e) => e.id === marker.eventId);
+    pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
+  };
+
   const chartEmpty =
     range === "24h"
       ? t("tokens.emptyHourly")
@@ -442,6 +463,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               totalLabel={t("tokens.table.total")}
                 ariaLabel={t("tokens.chartAria", { unit: unitWord, period, group: groups.find((g) => g.key === groupBy)?.label })}
                 onBucketClick={(b) => setBucketKey((prev) => (prev === b.key ? null : b.key))}
+                markers={chartMarkers}
+                onMarkerClick={openMarker}
               />
               <ul className="legend tk-legend">
                 {series.map((s, i) => (
