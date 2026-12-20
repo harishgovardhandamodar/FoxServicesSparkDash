@@ -13,7 +13,7 @@ import { OPENCODE_USAGE_SOURCE_ID } from "../../shared/tokenSources";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import type { LlmTokenSeriesTotals } from "../../api/llmTokenTypes";
 
-export type RangeKey = "24h" | "7d" | "14d" | "30d" | "all";
+export type RangeKey = "24h" | "7d" | "14d" | "30d" | "all" | "custom";
 export type BucketUnit = "hour" | "day";
 export type GroupBy = "type" | "model" | "spark";
 
@@ -36,6 +36,7 @@ export const RANGES: readonly RangeSpec[] = [
   { key: "14d", label: "14 d", phrase: "the last 14 days", unit: "day", count: 14 },
   { key: "30d", label: "30 d", phrase: "the last 30 days", unit: "day", count: 30 },
   { key: "all", label: "All time", phrase: "all time", unit: "day", count: null },
+  { key: "custom", label: "Custom", phrase: "the selected period", unit: "day", count: null },
 ];
 
 export const OTHER_ID = "__other";
@@ -219,10 +220,22 @@ function firstKeyOf(history: Pick<TokenHistory, "firstDay" | "firstHour" | "day"
 export function windowFor(
   range: RangeKey,
   history: Pick<TokenHistory, "firstDay" | "firstHour" | "day" | "hour" | "retention">,
-  nowMs: number
+  nowMs: number,
+  custom?: { startKey: string; endKey: string } | null
 ): RangeWindow {
   const spec = RANGES.find((r) => r.key === range) ?? RANGES[1];
   const firstKey = firstKeyOf(history, spec.unit);
+  if (range === "custom") {
+    const start = custom ? parseKey(custom.startKey) : null;
+    const end = custom ? parseKey(custom.endKey) : null;
+    if (start == null || end == null || end < start) return { spec: { ...spec, count: 0 }, keys: [], prevKeys: [], firstKey };
+    const keys: string[] = [];
+    for (let t = start; t <= end && keys.length < 366; t += DAY_MS) keys.push(dayKey(t));
+    const prevStart = start - keys.length * DAY_MS;
+    const prevKeys = bucketKeys("day", keys.length, prevStart + DAY_MS - 1);
+    const covered = firstKey != null && prevKeys[0] >= firstKey;
+    return { spec: { ...spec, count: keys.length }, keys, prevKeys: covered ? prevKeys : [], firstKey };
+  }
   if (spec.count == null) {
     // All time: the retained daily buckets, from the first tracked day to today.
     const retained = Math.max(1, history.retention?.days || 35);

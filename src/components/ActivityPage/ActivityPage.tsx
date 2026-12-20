@@ -60,6 +60,7 @@ const SERIES: readonly BarSeries[] = [
 const RANGES: readonly { id: RangeId; label: string }[] = [
   { id: "24h", label: t("range.h24") },
   { id: "7d", label: t("range.d7") },
+  { id: "30d", label: t("range.d30") },
   { id: "all", label: t("range.all") },
 ];
 
@@ -87,7 +88,7 @@ function formatUpdated(ts: number | null, now: number): string {
     query: readViewParam("q") ?? "",
     range: (() => {
       const r = readViewParam("range");
-      return r === "24h" || r === "7d" || r === "all" ? r : "all";
+      return r === "24h" || r === "7d" || r === "30d" || r === "all" ? r : "all";
     })(),
   }));
 
@@ -114,7 +115,7 @@ function formatUpdated(ts: number | null, now: number): string {
           query: readViewParam("q") ?? "",
           range: (() => {
             const r = readViewParam("range");
-            return r === "24h" || r === "7d" || r === "all" ? r : "all";
+            return r === "24h" || r === "7d" || r === "30d" || r === "all" ? r : "all";
           })(),
         });
       }),
@@ -430,7 +431,7 @@ function formatUpdated(ts: number | null, now: number): string {
             category: typeof params.category === "string" ? (params.category as ActivityFilter["category"]) : "all",
             sparkId: typeof params.sparkId === "string" ? params.sparkId : "all",
             query: typeof params.query === "string" ? params.query : "",
-            range: params.range === "24h" || params.range === "7d" || params.range === "all" ? params.range : "all",
+            range: params.range === "24h" || params.range === "7d" || params.range === "30d" || params.range === "all" ? params.range : "all",
           });
         }}
       />

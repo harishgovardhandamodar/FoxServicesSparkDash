@@ -92,6 +92,10 @@
     }
   },
       "views": {
+    "customRange": "Custom date range",
+    "customStart": "Start",
+    "customEnd": "End",
+    "customApply": "Apply",
     "copyLink": "Copy view link",
     "copied": "Copied"
   },

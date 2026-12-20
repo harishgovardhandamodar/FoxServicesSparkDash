@@ -92,6 +92,10 @@
     }
   },
       "views": {
+    "customRange": "自定义日期范围",
+    "customStart": "开始",
+    "customEnd": "结束",
+    "customApply": "应用",
     "copyLink": "复制视图链接",
     "copied": "已复制"
   },

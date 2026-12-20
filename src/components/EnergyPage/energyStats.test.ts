@@ -93,8 +93,19 @@ describe("rangeWindow", () => {
   });
 
   it("falls back to the full range with no rows", () => {
-    const w = rangeWindow("31d", NOW, []);
+    const w = rangeWindow("30d", NOW, []);
     expect(w.windowStartMs).toBe(w.startMs);
+  });
+
+  it("custom range spans the picked hours and clamps to recorded rows", () => {
+    const startMs = floorHour(NOW) - 72 * HOUR_MS;
+    const endMs = floorHour(NOW) + 1;
+    const w = rangeWindow("custom", NOW, hours(24), { startMs, endMs });
+    expect(w.startMs).toBe(startMs);
+    expect(w.endHourMs).toBe(floorHour(NOW));
+    expect(w.hours).toBe(73);
+    expect(w.prevStartMs).toBe(startMs - 73 * HOUR_MS);
+    expect(w.windowStartMs).toBe(floorHour(NOW) - 23 * HOUR_MS);
   });
 });
 

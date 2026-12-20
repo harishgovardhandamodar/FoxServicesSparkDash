@@ -292,3 +292,13 @@ it("restores view state on Back/Forward (popstate)", async () => {
   const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
   expect(pressed?.textContent).toBe("14 d");
 });
+
+it("honors a custom date range from the URL", async () => {
+  window.history.replaceState(null, "", "/tokens?range=custom&customStart=2026-01-01&customEnd=2026-01-03");
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("Custom");
+  const start = container.querySelector<HTMLInputElement>('input[aria-label="Start"]')!;
+  expect(start.value).toBe("2026-01-01");
+});

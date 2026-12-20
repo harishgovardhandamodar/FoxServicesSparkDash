@@ -9,8 +9,8 @@ import {
 
 describe("TEMPS_RANGES", () => {
   it("covers at least a day and a week", () => {
-    expect(TEMPS_RANGES.map((r) => r.id)).toEqual(["24h", "7d"]);
-    expect(TEMPS_RANGES.map((r) => r.ms)).toEqual([24 * 3600_000, 7 * 24 * 3600_000]);
+    expect(TEMPS_RANGES.map((r) => r.id)).toEqual(["24h", "7d", "14d", "30d", "custom"]);
+    expect(TEMPS_RANGES.map((r) => r.ms)).toEqual([24 * 3600_000, 7 * 24 * 3600_000, 14 * 24 * 3600_000, 30 * 24 * 3600_000, 0]);
   });
 });
 

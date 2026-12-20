@@ -10,6 +10,8 @@
     "failed": "无法删除"
   },
   "tokens": {
+    "rangeCustom": "自定义",
+    "periodCustom": "所选时段",
     "reset": {
       "label": "重置…",
       "note": "计数将从零重新开始；不会触及推理引擎本身。此操作无法撤销。"
@@ -157,6 +159,12 @@
     "downloadCsv": "下载 CSV"
   },
   "temps": {
+    "last14": "最近 14 天",
+    "last30": "最近 30 天",
+    "range14dLong": "14 天",
+    "range30dLong": "30 天",
+    "rangeCustomLong": "所选时段",
+    "rangeCustom": "自定义",
     "title": "温度",
     "subtitle": "最近 {{range}} 的集群 GPU 温度。服务器保留一周的分钟级历史，因此刷新后图表仍会保留。",
     "rangeAria": "时间范围",
@@ -232,6 +240,7 @@
     "roleWorker": "工作节点"
   },
   "cost": {
+    "periodCustom": "所选时段",
     "usageLoadFailed": "无法加载使用历史",
     "catalogLoadFailed": "无法加载价格目录",
     "catalogAge": "目录年龄：{{age}}。",
@@ -434,6 +443,9 @@
     "range7d": "7 天",
     "range14d": "14 天",
     "range31d": "31 天",
+    "range30d": "30 天",
+    "range30dLong": "最近 30 天",
+    "rangeCustom": "自定义",
     "range24hLong": "最近 24 小时",
     "range7dLong": "最近 7 天",
     "range14dLong": "最近 14 天",

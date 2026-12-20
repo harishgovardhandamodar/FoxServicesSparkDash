@@ -45,7 +45,8 @@
   "range": {
     "h24": "24 h",
     "d7": "7 d",
-    "all": "All"
+    "all": "All",
+    "d30": "30 d"
   },
   "updated": {
     "connecting": "connecting",
@@ -181,7 +182,11 @@
     "notifySent": "Notification sent",
     "notifyFailed": "Notification failed",
     "shutdown": "Shutdown",
-    "wake": "Wake", "apiMutation": "Dashboard change", "authLogin": "Signed in", "authLoginFailed": "Sign-in rejected", "authLogout": "Signed out",
+    "wake": "Wake",
+    "apiMutation": "Dashboard change",
+    "authLogin": "Signed in",
+    "authLoginFailed": "Sign-in rejected",
+    "authLogout": "Signed out",
     "benchDecode": "Decode bench",
     "benchPrefill": "Prefill bench",
     "benchQuality": "Quality bench",

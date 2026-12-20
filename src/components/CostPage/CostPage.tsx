@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useTokenUsage } from "../../api/sharedQueries";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
@@ -105,6 +106,19 @@ export function CostPage() {
   const [refreshingPrices, setRefreshingPrices] = useState(false);
 
   const [modelIds, setModelIds] = useState<string[]>(readInitialModelIds);
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
+    try {
+      const raw = localStorage.getItem("foxdash.range.custom");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
+    } catch {
+      /* ignore */
+    }
+    return { start: isoDaysAgo(6), end: todayIso() };
+  });
 
   // Usage comes from the shared token-usage query (also polled by Token totals):
   // one fetch/poller, last data kept visible while a refresh fails.
@@ -173,8 +187,13 @@ export function CostPage() {
   }, [refreshingPrices, applyPrices, t]);
 
   useEffect(() => {
-    writeViewParams({ range, models: modelIds.length > 0 ? modelIds.join(",") : null });
-  }, [range, modelIds]);
+    writeViewParams({
+      range,
+      models: modelIds.length > 0 ? modelIds.join(",") : null,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, modelIds, customRange]);
 
   useEffect(
     () =>
@@ -182,6 +201,9 @@ export function CostPage() {
         const r = readViewParam("range");
         if (r && RANGES.some((x) => x.key === r)) setRangeState(r as RangeKey);
         const m = readViewParam("models");
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
         if (m != null) {
           const ids = m.split(",").map((x) => x.trim()).filter(Boolean).slice(0, MAX_MODELS);
           setModelIds([...new Set(ids)]);
@@ -238,7 +260,7 @@ export function CostPage() {
     if (!usage) return null;
     const { history, lifetime } = usage;
     const at = Date.now();
-    const w = windowFor(range, history, at);
+    const w = windowFor(range, history, at, range === "custom" ? { startKey: customRange.start, endKey: customRange.end } : undefined);
     const inRange: TokenHistoryRow[] = rowsIn(w.spec.unit === "hour" ? history.hour : history.day, w.keys);
     const useLifetime = range === "all" && lifetime != null;
     const priced: readonly Entry[] = useLifetime ? lifetime : inRange;
@@ -247,7 +269,7 @@ export function CostPage() {
     const days =
       w.spec.count ?? (useLifetime ? trackedBuckets(w.firstKey, "day", at) ?? w.keys.length : w.keys.length);
     return { w, inRange, days, priced, tally: tallyOf(priced), useLifetime };
-  }, [usage, range]);
+  }, [usage, range, customRange]);
 
   const view = useMemo(() => {
     if (!base || !price) return null;
@@ -454,10 +476,23 @@ export function CostPage() {
                       aria-pressed={r.key === range}
                       onClick={() => setRange(r.key)}
                     >
-                      {r.label}
+                      {r.key === "custom" ? tShell("views.customRange") : r.label}
                     </button>
                   ))}
                 </div>
+                {range === "custom" ? (
+                  <CustomRangePicker
+                    value={customRange}
+                    onApply={(next) => {
+                      setCustomRange(next);
+                      try {
+                        localStorage.setItem("foxdash.range.custom", JSON.stringify(next));
+                      } catch {
+                        /* ignore */
+                      }
+                    }}
+                  />
+                ) : null}
               </div>
             </div>
             <StackedBarChart
@@ -664,6 +699,7 @@ function costRangePhrase(t: ReturnType<typeof useTranslation>["t"], range: Range
   if (range === "7d") return t("cost.period7d");
   if (range === "14d") return t("cost.period14d");
   if (range === "30d") return t("cost.period30d");
+  if (range === "custom") return t("cost.periodCustom");
   return t("cost.periodAll");
 }
 

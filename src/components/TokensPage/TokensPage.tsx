@@ -4,6 +4,7 @@ import { resetTokenTotals } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
@@ -84,6 +85,19 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   });
   const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
   const [query, setQuery] = useState(() => readViewParam("q") ?? "");
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
+    try {
+      const raw = localStorage.getItem("foxdash.range.custom");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
+    } catch {
+      /* ignore */
+    }
+    return { start: isoDaysAgo(6), end: todayIso() };
+  });
   const [bucketKey, setBucketKey] = useState<string | null>(null);
   const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
@@ -91,8 +105,14 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   const { t: tShell } = useTranslation("shell");
 
   useEffect(() => {
-    writeViewParams({ range, group: groupBy, q: query.trim() || null });
-  }, [range, groupBy, query]);
+    writeViewParams({
+      range,
+      group: groupBy,
+      q: query.trim() || null,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, groupBy, query, customRange]);
 
   useEffect(
     () =>
@@ -102,6 +122,9 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
         const g = readViewParam("group");
         if (g === "type" || g === "model" || g === "spark") setGroupBy(g);
         setQuery(readViewParam("q") ?? "");
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
       }),
     []
   );
@@ -146,7 +169,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     const { at } = data;
     const history = filterTokenHistory(data.history, includeOpenCode);
     const lifetime = data.lifetime ? filterTokenSeries(data.lifetime, includeOpenCode) : null;
-    const w = windowFor(range, history, at);
+    const w = windowFor(range, history, at, range === "custom" ? { startKey: customRange.start, endKey: customRange.end } : undefined);
     const unit = w.spec.unit;
     const source = unit === "hour" ? history.hour : history.day;
     const inRange = rowsIn(source, w.keys);
@@ -161,7 +184,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     const endpoints = endpointRows(entries);
     const hasRetainedHistory = history.day.length > 0 || history.hour.length > 0;
     return { w, unit, history, inRange, tally, totals, summary, comparison, models, endpoints, at, hasRetainedHistory, useLifetime };
-  }, [data, range, includeOpenCode]);
+  }, [data, range, includeOpenCode, customRange]);
 
   const grouped = useMemo(
     () => (view ? groupBuckets(view.inRange, view.w.keys, groupBy, { sparkName }) : null),
@@ -244,8 +267,8 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
   };
 
   const spec = RANGES.find((r) => r.key === range) ?? RANGES[1];
-  const rangeLabel = (key: RangeKey) => key === "24h" ? t("tokens.range24h") : key === "7d" ? t("tokens.range7d") : key === "14d" ? t("tokens.range14d") : key === "30d" ? t("tokens.range30d") : t("tokens.rangeAll");
-  const period = range === "24h" ? t("tokens.period24h") : range === "7d" ? t("tokens.period7d") : range === "14d" ? t("tokens.period14d") : range === "30d" ? t("tokens.period30d") : t("tokens.periodAll");
+  const rangeLabel = (key: RangeKey) => key === "24h" ? t("tokens.range24h") : key === "7d" ? t("tokens.range7d") : key === "14d" ? t("tokens.range14d") : key === "30d" ? t("tokens.range30d") : key === "custom" ? t("tokens.rangeCustom") : t("tokens.rangeAll");
+  const period = range === "24h" ? t("tokens.period24h") : range === "7d" ? t("tokens.period7d") : range === "14d" ? t("tokens.period14d") : range === "30d" ? t("tokens.period30d") : range === "custom" ? t("tokens.periodCustom") : t("tokens.periodAll");
   const typeLabels: Record<string, string> = { generated: t("tokens.generated"), cached: t("tokens.cachedPrefill"), computed: t("tokens.computedPrefill"), unreported: t("tokens.unreportedPrompt") };
   const unitWord = spec.unit === "hour" ? t("tokens.hour") : t("tokens.day");
   const chartSubtitle = spec.unit === "hour" ? t("tokens.hourlySubtitle") : range === "all" ? t("tokens.allSubtitle") : t("tokens.dailySubtitle");
@@ -309,6 +332,19 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
               </button>
             ))}
           </div>
+          {range === "custom" ? (
+            <CustomRangePicker
+              value={customRange}
+              onApply={(next) => {
+                setCustomRange(next);
+                try {
+                  localStorage.setItem("foxdash.range.custom", JSON.stringify(next));
+                } catch {
+                  /* ignore */
+                }
+              }}
+            />
+          ) : null}
           <ClearMenu
             label={t("tokens.reset.label")}
             choices={tokenResetChoices}

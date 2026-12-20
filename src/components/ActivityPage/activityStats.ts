@@ -36,7 +36,7 @@ const HOUR_MS = 3_600_000;
 /** Spark filter value for events that belong to no Spark. */
 export const NO_SPARK = "__none__";
 
-export type RangeId = "24h" | "7d" | "all";
+export type RangeId = "24h" | "7d" | "30d" | "all";
 
 export interface ActivityFilter {
   /** Empty = every severity. */
@@ -142,7 +142,7 @@ export function sparkKey(e: ActivityEvent): string {
 }
 
 function rangeCutoff(range: RangeId, now: number): number {
-  return range === "24h" ? now - DAY_MS : range === "7d" ? now - 7 * DAY_MS : -Infinity;
+  return range === "24h" ? now - DAY_MS : range === "7d" ? now - 7 * DAY_MS : range === "30d" ? now - 30 * DAY_MS : -Infinity;
 }
 
 type Dim = keyof ActivityFilter;

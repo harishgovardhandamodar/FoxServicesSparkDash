@@ -10,6 +10,8 @@
     "failed": "Could not delete"
   },
   "tokens": {
+    "rangeCustom": "Custom",
+    "periodCustom": "the selected period",
     "reset": {
       "label": "Reset…",
       "note": "Counting restarts from zero; the engines themselves are not touched. This can't be undone."
@@ -157,6 +159,12 @@
     "downloadCsv": "Download CSV"
   },
   "temps": {
+    "last14": "Last 14 d",
+    "last30": "Last 30 d",
+    "range14dLong": "14 days",
+    "range30dLong": "30 days",
+    "rangeCustomLong": "the selected period",
+    "rangeCustom": "Custom",
     "title": "Temps",
     "subtitle": "GPU temperature across the fleet over the last {{range}}. Minute-resolution history is kept for a week on the server, so the graphs survive a refresh.",
     "rangeAria": "Time range",
@@ -232,6 +240,7 @@
     "roleWorker": "worker"
   },
   "cost": {
+    "periodCustom": "the selected period",
     "usageLoadFailed": "Could not load usage history",
     "catalogLoadFailed": "Could not load the price catalog",
     "catalogAge": "Catalog age: {{age}}.",
@@ -434,6 +443,9 @@
     "range7d": "7 d",
     "range14d": "14 d",
     "range31d": "31 d",
+    "range30d": "30 d",
+    "range30dLong": "the last 30 days",
+    "rangeCustom": "Custom",
     "range24hLong": "24 hours",
     "range7dLong": "7 days",
     "range14dLong": "14 days",

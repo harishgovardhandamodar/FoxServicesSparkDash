@@ -5,7 +5,7 @@
 import type { GpuHistoryResponse } from "../../api/client";
 import type { Pt } from "../SparkPage/chartMath";
 
-export type TempsRange = "24h" | "7d";
+export type TempsRange = "24h" | "7d" | "14d" | "30d" | "custom";
 
 export interface TempsRangeDef {
   id: TempsRange;
@@ -15,6 +15,9 @@ export interface TempsRangeDef {
 export const TEMPS_RANGES: TempsRangeDef[] = [
   { id: "24h", ms: 24 * 3600_000 },
   { id: "7d", ms: 7 * 24 * 3600_000 },
+  { id: "14d", ms: 14 * 24 * 3600_000 },
+  { id: "30d", ms: 30 * 24 * 3600_000 },
+  { id: "custom", ms: 0 },
 ];
 
 /** The selected range id, or the default when the stored preference is unknown. */

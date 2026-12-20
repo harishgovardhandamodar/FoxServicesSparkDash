@@ -4,6 +4,7 @@ import { formatClockTime } from "../../shared/dateFormat";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
 import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -57,14 +58,14 @@ const DAY_MS = 86_400_000;
 const HISTORY_POLL_MS = 60_000;
 const LIVE_POLL_MS = 15_000;
 
-const RANGES: EnergyRange[] = ["24h", "7d", "14d", "31d"];
+const RANGES: EnergyRange[] = ["24h", "7d", "14d", "30d", "custom"];
 
 export function energyRangeLabel(t: ReturnType<typeof useTranslation>["t"], range: EnergyRange) {
-  return range === "24h" ? t("energy.range24h") : range === "7d" ? t("energy.range7d") : range === "14d" ? t("energy.range14d") : t("energy.range31d");
+  return range === "24h" ? t("energy.range24h") : range === "7d" ? t("energy.range7d") : range === "14d" ? t("energy.range14d") : range === "custom" ? t("energy.rangeCustom") : t("energy.range30d");
 }
 
 export function energyRangeLong(t: ReturnType<typeof useTranslation>["t"], range: EnergyRange) {
-  return range === "24h" ? t("energy.range24hLong") : range === "7d" ? t("energy.range7dLong") : range === "14d" ? t("energy.range14dLong") : t("energy.range31dLong");
+  return range === "24h" ? t("energy.range24hLong") : range === "7d" ? t("energy.range7dLong") : range === "14d" ? t("energy.range14dLong") : range === "custom" ? t("energy.rangeCustom") : t("energy.range30dLong");
 }
 
 const pct = (v: number, digits = 0) => `${(v * 100).toFixed(digits)}%`;
@@ -142,9 +143,23 @@ export function EnergyPage({
   const { t: tShellEnergy } = useTranslation("shell");
   const [range, setRangeState] = useState<EnergyRange>(() => {
     const fromUrl = readViewParam("range");
-    return fromUrl === "24h" || fromUrl === "7d" || fromUrl === "14d" || fromUrl === "31d"
+    if (fromUrl === "31d") return "30d";
+    return fromUrl === "24h" || fromUrl === "7d" || fromUrl === "14d" || fromUrl === "30d" || fromUrl === "custom"
       ? fromUrl
-      : readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "31d"] as const, "24h");
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "30d", "custom"] as const, "24h");
+  });
+  const [customRange, setCustomRange] = useState<{ start: string; end: string }>(() => {
+    const urlStart = readViewParam("customStart");
+    const urlEnd = readViewParam("customEnd");
+    if (urlStart && urlEnd) return { start: urlStart, end: urlEnd };
+    try {
+      const raw = localStorage.getItem("foxdash.range.custom.energy");
+      const parsed = raw ? (JSON.parse(raw) as { start?: string; end?: string }) : null;
+      if (parsed?.start && parsed?.end) return { start: parsed.start, end: parsed.end };
+    } catch {
+      /* ignore */
+    }
+    return { start: isoDaysAgo(6), end: todayIso() };
   });
   const setRange = (next: EnergyRange) => {
     setRangeState(next);
@@ -152,14 +167,22 @@ export function EnergyPage({
   };
 
   useEffect(() => {
-    writeViewParams({ range });
-  }, [range]);
+    writeViewParams({
+      range,
+      customStart: range === "custom" ? customRange.start : null,
+      customEnd: range === "custom" ? customRange.end : null,
+    });
+  }, [range, customRange]);
 
   useEffect(
     () =>
       onViewParamsChange(() => {
         const r = readViewParam("range");
-        if (r === "24h" || r === "7d" || r === "14d" || r === "31d") setRangeState(r);
+        if (r === "31d") setRangeState("30d");
+        else if (r === "24h" || r === "7d" || r === "14d" || r === "30d" || r === "custom") setRangeState(r);
+        const cs = readViewParam("customStart");
+        const ce = readViewParam("customEnd");
+        if (cs && ce) setCustomRange({ start: cs, end: ce });
       }),
     []
   );
@@ -215,14 +238,19 @@ export function EnergyPage({
     // With meters configured every figure is wall power (measured, gaps filled from the
     // estimate), with the GPU and CPU parts drawn over it; the raw estimate is not shown.
     const rows = hasWall(history) ? wallRows(history.hourly, nodeIds) : history.hourly;
-    const win = rangeWindow(range, history.generatedAt, rows);
+    const win = rangeWindow(
+      range,
+      history.generatedAt,
+      rows,
+      range === "custom" ? { startMs: Date.parse(`${customRange.start}T00:00:00Z`), endMs: Date.parse(`${customRange.end}T00:00:00Z`) + DAY_MS } : undefined
+    );
     const inRange = rowsInRange(rows, win.startMs, win.endHourMs);
     const rawInRange = rowsInRange(history.hourly, win.startMs, win.endHourMs);
     const wall = hasWall(history)
       ? { lines: hourLines(rawInRange, nodeIds), parts: nodeParts(rawInRange, nodeIds), filled: filledShare(rawInRange) }
       : null;
     const summary = summarize(rows, win, nodeIds, tou ? hourPrice : price);
-    const mode: "hour" | "day" = range === "24h" ? "hour" : "day";
+    const mode: "hour" | "day" = range === "24h" || (range === "custom" && win.hours <= 48) ? "hour" : "day";
     const buckets = buildBuckets(rows, win, mode, tz, hourPrice);
     const hourly = buildBuckets(rows, win, "hour", tz);
     const powerBuckets = range === "24h" ? hourly : hourly.filter((b) => b.startMs >= floorHour(win.windowStartMs));
@@ -231,7 +259,7 @@ export function EnergyPage({
     const insightPrice = tou ? (summary.cost != null && summary.kwh > 0 ? summary.cost / summary.kwh : null) : price;
     const insights = buildInsights({ summary, buckets, rows: inRange, mode, tz, price: insightPrice, currency, nodeName: nameOf, t });
     return { rows, inRange, win, summary, mode, buckets, powerBuckets, delta, insights, nodeIds, wall };
-  }, [history, range, price, tou, hourPrice, currency, nameOf, tz, t]);
+  }, [history, range, customRange, price, tou, hourPrice, currency, nameOf, tz, t]);
 
   const colorOf = useMemo(() => {
     const map = new Map<string, string>();
@@ -329,6 +357,19 @@ export function EnergyPage({
               </button>
             ))}
           </div>
+          {range === "custom" ? (
+            <CustomRangePicker
+              value={customRange}
+              onApply={(next) => {
+                setCustomRange(next);
+                try {
+                  localStorage.setItem("foxdash.range.custom.energy", JSON.stringify(next));
+                } catch {
+                  /* ignore */
+                }
+              }}
+            />
+          ) : null}
           <ClearMenu
             label={t("energy.reset.label")}
             choices={energyClear}
@@ -361,10 +402,10 @@ export function EnergyPage({
       <MeterAlert status={meterStatus} />
       <ViewPresetBar
         kind="energy"
-        builtins={[{ id: "builtin:last31d", label: tShellEnergy("presets.last31d"), params: { range: "31d" } }]}
+        builtins={[{ id: "builtin:last31d", label: tShellEnergy("presets.last30d"), params: { range: "30d" } }]}
         currentParams={{ range }}
         onApply={(params) => {
-          if (params.range === "24h" || params.range === "7d" || params.range === "14d" || params.range === "31d") {
+          if (params.range === "24h" || params.range === "7d" || params.range === "14d" || params.range === "30d" || params.range === "custom") {
             setRange(params.range);
           }
         }}
