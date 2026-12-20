@@ -50,6 +50,18 @@ export function resolveTheme(
   return dark ? "dark" : "light";
 }
 
+/** --color-base per manual theme (src/index.css), for the theme-color meta. */
+export const THEME_BASE_COLORS: Record<ManualTheme, string> = {
+  white: "#f3f4f6",
+  light: "#dce0e7",
+  dark: "#0a0c0f",
+  oled: "#000000",
+};
+
+export function themeColorFor(theme: ManualTheme): string {
+  return THEME_BASE_COLORS[theme];
+}
+
 export function readThemePreference(): ThemePreference {
   if (typeof window === "undefined") return "dark";
   try {

@@ -99,16 +99,19 @@ describe("shared shell i18n", () => {
       const button = container.querySelector<HTMLButtonElement>("button")!;
       // System says light: Auto resolves to light but the stored preference stays "auto".
       expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#dce0e7");
       expect(localStorage.getItem("foxdash-theme")).toBe("auto");
       expect(button.getAttribute("title")).toBe("Theme: Auto (light)");
 
       act(() => onSystemChange?.({ matches: true }));
       expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#0a0c0f");
       expect(button.getAttribute("title")).toBe("Theme: Auto (dark)");
 
       // Cycling past Auto wraps to the first manual theme.
       act(() => button.click());
       expect(document.documentElement.getAttribute("data-theme")).toBe("white");
+      expect(document.querySelector('meta[name="theme-color"]')?.getAttribute("content")).toBe("#f3f4f6");
       expect(localStorage.getItem("foxdash-theme")).toBe("white");
       expect(button.getAttribute("title")).toBe("Theme: white");
     } finally {

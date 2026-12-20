@@ -11,6 +11,7 @@ import {
   resolveTheme,
   storeThemePreference,
   systemPrefersDark,
+  themeColorFor,
   type ManualTheme,
   type ThemePreference,
 } from "../shared/theme";
@@ -42,6 +43,14 @@ export function ThemeSwitch() {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", resolved);
+    // Keep browser/PWA chrome (address bar, installed-app bar) on the theme base colour.
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.setAttribute("name", "theme-color");
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", themeColorFor(resolved));
     storeThemePreference(preference);
     // The switch can be mounted twice (sidebar and phone bar): tell the other copy.
     window.dispatchEvent(new CustomEvent("foxdash:set-theme", { detail: preference }));

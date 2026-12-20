@@ -9,6 +9,7 @@ import {
   scheduledTheme,
   storeThemePreference,
   storeThemeSchedule,
+  themeColorFor,
 } from "./theme";
 
 const at = (hour: number) => new Date(2026, 0, 15, hour, 0, 0);
@@ -33,6 +34,13 @@ describe("resolveTheme", () => {
     // The schedule wins over the system preference.
     expect(resolveTheme("auto", { systemDark: true, schedule: true, now: at(12) })).toBe("light");
     expect(resolveTheme("auto", { systemDark: false, schedule: true, now: at(23) })).toBe("dark");
+  });
+
+  it("maps each manual theme to its base colour for browser chrome", () => {
+    expect(themeColorFor("dark")).toBe("#0a0c0f");
+    expect(themeColorFor("oled")).toBe("#000000");
+    expect(themeColorFor("light")).toBe("#dce0e7");
+    expect(themeColorFor("white")).toBe("#f3f4f6");
   });
 });
 

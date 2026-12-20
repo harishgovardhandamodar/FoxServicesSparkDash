@@ -444,7 +444,7 @@ foxDash is a **PWA**: from a supported browser it installs to the home screen an
 ### Requirements
 
 - **HTTPS** is mandatory for install (or `localhost` for local testing). Use [Tailscale Serve](#tailscale-serve-https) or an authenticated TLS reverse proxy — a plain `http://<lan-ip>:5555` page cannot be installed.
-- The manifest and icons are static files served by the same Express server (`dist/` after `npm run build`); no extra configuration.
+- The manifest and icons are static files served by the same Express server (`dist/` after `npm run build`); no extra configuration. The manifest declares home-screen **shortcuts** (Token totals, Activity, Kiosk), wide/narrow **screenshots**, and a `standalone → minimal-ui → browser` display fallback. The `theme-color` meta follows the active theme (including Auto), so the browser/install chrome matches the dashboard.
 
 ### Installing
 
