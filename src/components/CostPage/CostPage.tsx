@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchTokenHistory } from "../../api/client";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
-import { fetchModelPrices } from "../../api/costClient";
+import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
 import type { TokenHistory, TokenHistoryRow } from "../../api/types";
 import { formatTokensCompact } from "../../shared/tokenFormat";
+import { formatSince } from "../../shared/formatSince";
 import { StackedBarChart, type BarBucket, type BarSeries } from "../ui/StackedBarChart";
 import { DataStatus } from "../ui/DataStatus";
 import { csvFilename, downloadCsv } from "../../shared/download";
@@ -50,6 +51,8 @@ interface Prices {
   models: ModelPrice[];
   at: number | null;
   stale: boolean;
+  source: string | null;
+  refreshEnabled: boolean;
 }
 
 export function CostPage() {
@@ -58,6 +61,7 @@ export function CostPage() {
   const [usage, setUsage] = useState<Usage | null>(null);
   const [prices, setPrices] = useState<Prices | null>(null);
   const [pricesError, setPricesError] = useState<string | null>(null);
+  const [refreshingPrices, setRefreshingPrices] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [modelId, setModelId] = useState<string>(() => {
@@ -103,13 +107,22 @@ export function CostPage() {
     };
   }, [tick, t]);
 
+  const applyPrices = useCallback((res: Awaited<ReturnType<typeof fetchModelPrices>>) => {
+    setPrices({
+      models: res.models ?? [],
+      at: res.fetchedAt ?? null,
+      stale: res.stale ?? false,
+      source: res.source ?? null,
+      refreshEnabled: res.refreshEnabled !== false,
+    });
+    setPricesError(null);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     fetchModelPrices()
       .then((res) => {
-        if (cancelled) return;
-        setPrices({ models: res.models ?? [], at: res.fetchedAt ?? null, stale: res.stale ?? false });
-        setPricesError(null);
+        if (!cancelled) applyPrices(res);
       })
       .catch((e: unknown) => {
         if (!cancelled) setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
@@ -117,7 +130,20 @@ export function CostPage() {
     return () => {
       cancelled = true;
     };
-  }, [tick, t]);
+  }, [tick, t, applyPrices]);
+
+  const refreshPrices = useCallback(() => {
+    if (refreshingPrices) return;
+    setRefreshingPrices(true);
+    setPricesError(null);
+    fetchModelPricesRefresh()
+      .then((res) => applyPrices(res))
+      .catch((e: unknown) => {
+        // Keep the last loaded catalog visible; only report that the refresh failed.
+        setPricesError(e instanceof Error ? e.message : t("cost.catalogLoadFailed"));
+      })
+      .finally(() => setRefreshingPrices(false));
+  }, [refreshingPrices, applyPrices, t]);
 
   const selectModel = useCallback((id: string) => {
     setModelId(id);
@@ -183,6 +209,15 @@ export function CostPage() {
           <button
             type="button"
             className="btn btn--sm"
+            disabled={refreshingPrices || prices?.refreshEnabled === false}
+            title={prices?.refreshEnabled === false ? t("cost.catalogRefreshDisabled") : undefined}
+            onClick={() => void refreshPrices()}
+          >
+            {refreshingPrices ? t("cost.refreshingPrices") : t("cost.refreshPrices")}
+          </button>
+          <button
+            type="button"
+            className="btn btn--sm"
             disabled={!view || !price || view.inRange.length === 0}
             onClick={() => {
               if (!view || !price) return;
@@ -202,6 +237,20 @@ export function CostPage() {
               : t("cost.loadError", { error })}
           </span>
           <button type="button" className="btn btn--sm" onClick={() => setTick((t) => t + 1)}>
+            {t("cost.retry")}
+          </button>
+        </div>
+      ) : null}
+
+      {pricesError && prices ? (
+        <div className="panel tk-note tk-note--err" role="alert">
+          <span>{t("cost.catalogRefreshFailed", { error: pricesError })}</span>
+          <button
+            type="button"
+            className="btn btn--sm"
+            disabled={refreshingPrices || prices.refreshEnabled === false}
+            onClick={() => void refreshPrices()}
+          >
             {t("cost.retry")}
           </button>
         </div>
@@ -293,7 +342,18 @@ export function CostPage() {
                   {t("cost.catalogLink")}
                 </a>
                 {t("cost.catalogSuffix", { fetched: prices?.at ? t("cost.catalogFetched", { date: new Date(prices.at).toLocaleString() }) : "", stale: prices?.stale ? t("cost.catalogStale") : "" })}
+                {prices?.at ? ` ${t("cost.catalogAge", { age: formatSince(prices.at) ?? "" })}` : ""}
               </li>
+              {prices && prices.models.length > 0 ? (
+                <li>
+                  {t("cost.catalogCoverage", {
+                    count: prices.models.length,
+                    providers: catalogProviderSummary(prices.models, t),
+                  })}
+                </li>
+              ) : null}
+              {prices?.refreshEnabled === false ? <li>{t("cost.catalogRefreshDisabled")}</li> : null}
+              <li>{t("cost.catalogCoverageHint")}</li>
               <li>{t("cost.tokenCounters")}</li>
             </ul>
           </section>
@@ -405,6 +465,31 @@ function CostTiles({
       />
     </section>
   );
+}
+
+function catalogProviderSummary(
+  models: ModelPrice[],
+  t: ReturnType<typeof useTranslation>["t"]
+): string {
+  const names = new Set<string>();
+  for (const model of models) {
+    if (!model.provider) continue;
+    const id = model.provider.toLowerCase();
+    names.add(
+      id === "deepseek" ? t("cost.providerDeepSeek")
+        : id === "dashscope" || id === "qwen" ? t("cost.providerQwen")
+          : id === "anthropic" ? t("cost.providerAnthropic")
+            : id === "openai" ? t("cost.providerOpenAI")
+              : id === "opencode_go" || id === "opencode" ? t("cost.providerOpenCode")
+                : model.provider
+    );
+  }
+  const sorted = [...names].sort((a, b) => a.localeCompare(b));
+  const visible = sorted.slice(0, 8);
+  if (sorted.length > visible.length) {
+    visible.push(t("cost.catalogMoreProviders", { count: sorted.length - visible.length }));
+  }
+  return visible.join(", ");
 }
 
 function costRangePhrase(t: ReturnType<typeof useTranslation>["t"], range: RangeKey) {

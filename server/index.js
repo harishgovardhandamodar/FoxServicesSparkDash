@@ -771,7 +771,10 @@ function clientKey(req) {
 registerFleetEnergyRoute(app, fleetEnergyTracker);
 powerMeters.register(app);
 registerLlmTokenTotalsRoute(app, llmTokenLedger);
-app.get("/api/model-prices", createModelPricesHandler());
+const modelPricesHandler = createModelPricesHandler();
+app.get("/api/model-prices", modelPricesHandler);
+// Manual refresh from the Cost compare page; same handler bypasses the TTL.
+app.post("/api/model-prices/refresh", modelPricesHandler);
 registerAlertRoutes(app, alertsRuntime);
 
 // Never return SSH passwords in any response

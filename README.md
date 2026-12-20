@@ -1225,6 +1225,7 @@ foxDash/
 | DELETE | `/api/llm-token-totals` | Reset Token totals (all Sparks, or one with `?sparkId=`) |
 | GET | `/api/health` · `/api/auth/status` | Bind / auth mode, the running server's version; whether a token is required and accepted |
 | POST | `/api/auth/login` · `/api/auth/logout` | Exchange a token (`{ token }`) for an HttpOnly session cookie, or clear that cookie |
+| GET · POST | `/api/model-prices` · `/api/model-prices/refresh` | Hosted-model price catalog for Cost compare; `POST` forces an upstream refresh when `MODEL_PRICES_FETCH=1` |
 | GET | `/api/update-status` | Running version vs upstream `main`'s `package.json` (cached for 6 h after a successful check): `enabled`, `currentVersion`, `latestVersion`, `updateAvailable` (`null` when unknown), `notes` (applicable changelog excerpt, markdown, `null` when unavailable), `checkedAt` (last success, ms epoch) |
 | GET · PUT · DELETE | `/api/sparks/:id/gpu-clock` | GPU clock cap on a Spark unit: status, apply (`maxMHz`, `persist`), remove (see [GPU clock cap](#gpu-clock-cap)) |
 | POST | `/api/sparks/gpu-clock-all` | GPU clock cap on every Spark at once: `{ maxMHz, persist? }`, or `{ reset: true }`; one result per unit (see [GPU clock cap](#gpu-clock-cap)) |
@@ -1408,7 +1409,7 @@ Copy `.env.example` to `.env` if needed:
 | `GPU_HISTORY_LONG_JSON_PATH` | `config/gpu-history-long.json` | 7-day minute-resolution GPU history (Temps page) |
 | `METRICS_HISTORY_JSON_PATH` | `config/metrics-history.json` | 48 h / 30 d unit history (only with `metricsHistory` on) |
 | `ALERTS_JSON_PATH` | `config/alerts.json` | Alert rule switches, channel settings (no URLs) and the firing set |
-| `MODEL_PRICES_FETCH` | `0` | **Cost compare**: when `1`, the server refreshes the hosted-model price catalog once a day from `raw.githubusercontent.com` (the community litellm list). Opt-in so an install never phones out unasked; while off, the Cost compare page serves the last catalog on disk and makes no requests. Docker compose passes it through; set it in `.env` |
+| `MODEL_PRICES_FETCH` | `0` | **Cost compare**: when `1`, the server refreshes the hosted-model price catalog once a day from `raw.githubusercontent.com` (the community litellm list), and the page's **Refresh prices** button can fetch on demand. Opt-in so an install never phones out unasked; while off, the Cost compare page serves the last catalog on disk, disables the refresh button, and makes no requests. Docker compose passes it through; set it in `.env` |
 | `MODEL_PRICES_JSON_PATH` | `config/model-prices.json` | **Cost compare**: where the last good price catalog is persisted (the offline / opt-out fallback). Pre-seed it to use the page with `MODEL_PRICES_FETCH` off. Docker compose passes it through; set it in `.env` |
 
 For compatibility, `SSH_CONTROL_PERSIST` is accepted as a seconds-based fallback when `SSH_CONTROL_PERSIST_SECONDS` is unset. The existing `SSH_MULTIPLEX=0` switch also disables reuse. SSH tunnels always use an independent connection.
@@ -1757,7 +1758,7 @@ Built for the **NVIDIA DGX Spark (GB10)** on ARM64.
 
 ### Cost compare without a price catalog
 
-On a fresh install, Cost compare shows **No price data yet** until a catalog is supplied. Catalog fetching is off by default: set `MODEL_PRICES_FETCH=1` and restart the server to opt in, or pre-seed `MODEL_PRICES_JSON_PATH` for offline use, then click **Retry**. A failed enabled fetch remains an error unless a cached catalog is available. Choose a hosted model explicitly to compare costs; the page does not infer a provider from local model names.
+On a fresh install, Cost compare shows **No price data yet** until a catalog is supplied. Catalog fetching is off by default: set `MODEL_PRICES_FETCH=1` and restart the server to opt in, or pre-seed `MODEL_PRICES_JSON_PATH` for offline use, then click **Retry**. A failed enabled fetch remains an error unless a cached catalog is available. The page shows the catalog source, fetch age, stale state and which providers are covered, and **Refresh prices** asks `POST /api/model-prices/refresh` to refresh on demand without reloading the page (a failed refresh keeps the last loaded catalog visible). Choose a hosted model explicitly to compare costs; the page does not infer a provider from local model names.
 
 The catalog includes chat, completion and Responses-mode models, so the picker's provider filters cover **DeepSeek**, **Qwen** (DashScope / Model Studio / Qwen Cloud), **Anthropic**, **OpenAI** and **OpenCode** hosted serving (`opencode_go`). The selected provider chip composes with the text search. Lifetime "All time" calculations use the Token totals lifetime series (including imported Fox-services and OpenCode usage); shorter ranges use the same retained history buckets as the Token totals page.
 

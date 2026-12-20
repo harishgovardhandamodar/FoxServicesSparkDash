@@ -25,4 +25,6 @@ export interface ModelPricesResponse {
   source: string;
   /** True when served from cache because the upstream refresh failed. */
   stale?: boolean;
+  /** False when the server has no outbound price refresh configured (MODEL_PRICES_FETCH off). */
+  refreshEnabled?: boolean;
 }
