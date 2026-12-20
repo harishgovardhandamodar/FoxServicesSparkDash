@@ -78,6 +78,8 @@ export function StackedBarChart({
 }: StackedBarChartProps) {
   const [ref, width] = useElementWidth();
   const [hover, setHover] = useState<number | null>(null);
+  // Tap/click pins a bucket's tooltip (touch devices have no hover); a second click unpins.
+  const [pinned, setPinned] = useState<number | null>(null);
   // Roving tabindex: one bucket is tabbable; arrows/Home/End move within the chart.
   const [focusIdx, setFocusIdx] = useState(0);
   const slotRefs = useRef<Array<SVGRectElement | null>>([]);
@@ -119,10 +121,11 @@ export function StackedBarChart({
     if (run.length) runs.push(run);
     return runs;
   }, [line?.values]);
-  const lineValue = hover != null ? line?.values[hover] ?? null : null;
+  const activeIdx = hover ?? pinned;
+  const lineValue = activeIdx != null ? line?.values[activeIdx] ?? null : null;
   const labels = useMemo(() => new Set(labelIndexes(n, iw)), [n, iw]);
   const hasData = max > 0;
-  const hovered = hover != null ? buckets[hover] : null;
+  const hovered = activeIdx != null ? buckets[activeIdx] : null;
 
   return (
     <div className="chart" ref={ref}>
@@ -159,7 +162,7 @@ export function StackedBarChart({
                   setFocusIdx(i);
                 }}
                 onBlur={() => setHover(null)}
-                onClick={onBucketClick ? () => onBucketClick(b) : undefined}
+                onClick={() => (onBucketClick ? onBucketClick(b) : setPinned((prev) => (prev === i ? null : i)))}
                 onKeyDown={(e) => {
                   if (e.key === "ArrowRight") {
                     e.preventDefault();
@@ -175,14 +178,16 @@ export function StackedBarChart({
                     focusBucket(buckets.length - 1);
                   } else if (e.key === "Escape") {
                     setHover(null);
+                    setPinned(null);
                     slotRefs.current[i]?.blur();
-                  } else if (onBucketClick && (e.key === "Enter" || e.key === " ")) {
+                  } else if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    onBucketClick(b);
+                    if (onBucketClick) onBucketClick(b);
+                    else setPinned((prev) => (prev === i ? null : i));
                   }
                 }}
               />
-              {hover === i ? <rect x={PAD.l + slot * i} y={PAD.t} width={slot} height={ih} className="chart__hover" pointerEvents="none" /> : null}
+              {activeIdx === i ? <rect x={PAD.l + slot * i} y={PAD.t} width={slot} height={ih} className="chart__hover" pointerEvents="none" /> : null}
               {series.map((s) => {
                 const v = b.values[s.id] || 0;
                 if (v <= 0) return null;
@@ -220,8 +225,8 @@ export function StackedBarChart({
                 <circle key={k} cx={cxOf(run[0].i)} cy={y2(run[0].v)} r="2.5" fill={line.color} />
               )
             )}
-            {lineValue != null && hover != null ? (
-              <circle cx={cxOf(hover)} cy={y2(lineValue)} r="4" fill={line.color} stroke="var(--color-surface)" strokeWidth="2" />
+            {lineValue != null && activeIdx != null ? (
+              <circle cx={cxOf(activeIdx)} cy={y2(lineValue)} r="4" fill={line.color} stroke="var(--color-surface)" strokeWidth="2" />
             ) : null}
           </g>
         ) : null}
@@ -257,11 +262,11 @@ export function StackedBarChart({
         </table>
       ) : null}
       {!hasData ? <p className="chart__empty">{empty}</p> : null}
-      {hovered && hover != null ? (
+      {hovered && activeIdx != null ? (
         <div
           className="chart__tip"
           role="status"
-          style={{ left: Math.min(Math.max(PAD.l + slot * hover + slot / 2, 90), width - 90) }}
+          style={{ left: Math.min(Math.max(PAD.l + slot * activeIdx + slot / 2, 90), width - 90) }}
         >
           <b>{hovered.title}</b>
           {series
@@ -274,7 +279,7 @@ export function StackedBarChart({
               </span>
             ))}
           <span className="chart__tip-total">
-            {totalLabel} <em>{format(totals[hover])}{unit ? ` ${unit}` : ""}</em>
+            {totalLabel} <em>{format(totals[activeIdx])}{unit ? ` ${unit}` : ""}</em>
           </span>
           {line && lineValue != null ? (
             <span className="chart__tip-row">
@@ -283,7 +288,7 @@ export function StackedBarChart({
               <em>{line.format(lineValue)}</em>
             </span>
           ) : null}
-          {line?.detail ? <span className="chart__tip-foot">{line.detail(hover)}</span> : null}
+          {line?.detail ? <span className="chart__tip-foot">{line.detail(activeIdx)}</span> : null}
           {footer ? <span className="chart__tip-foot">{footer(hovered)}</span> : null}
         </div>
       ) : null}

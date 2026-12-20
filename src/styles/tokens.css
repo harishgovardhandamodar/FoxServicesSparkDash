@@ -270,6 +270,21 @@
   text-transform: uppercase;
   color: var(--color-muted);
 }
+/* Sticky first column keeps row identity visible while scrolling wide tables sideways. */
+.tk-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-surface);
+  box-shadow: 1px 0 0 var(--color-border);
+}
+.tk-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--color-surface-elevated);
+  box-shadow: 1px 0 0 var(--color-border);
+}
 .tk-table th button {
   display: inline-flex;
   align-items: center;

@@ -105,3 +105,39 @@ describe("StackedBarChart keyboard navigation", () => {
     expect(heads).toEqual(["", "A", "B", "Total"]);
   });
 });
+
+describe("StackedBarChart tap-to-pin", () => {
+  const slots = (container: HTMLElement) => [...container.querySelectorAll<SVGRectElement>("rect[tabindex]")];
+
+  it("pins a bucket tooltip on click until tapped again", () => {
+    const { container } = render(<StackedBarChart buckets={buckets} series={series} format={String} ariaLabel="energy" />);
+    const all = slots(container);
+
+    act(() => all[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(container.querySelector(".chart__tip")?.textContent).toContain("Hour 1");
+
+    // Hovering elsewhere takes over temporarily...
+    act(() => all[2].dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
+    expect(container.querySelector(".chart__tip")?.textContent).toContain("Hour 2");
+    // ...and leaving the chart falls back to the pinned one.
+    act(() => container.querySelector("svg")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })));
+    expect(container.querySelector(".chart__tip")?.textContent).toContain("Hour 1");
+
+    act(() => all[1].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(container.querySelector(".chart__tip")).toBeNull();
+  });
+
+  it("toggles the pin withEnter and clears it with Escape", () => {
+    const { container } = render(<StackedBarChart buckets={buckets} series={series} format={String} ariaLabel="energy" />);
+    const all = slots(container);
+    act(() => all[1].focus());
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(container.querySelector(".chart__tip")?.textContent).toContain("Hour 1");
+    act(() => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(container.querySelector(".chart__tip")).toBeNull();
+  });
+});

@@ -46,7 +46,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 
 - [x] **26. Chart keyboard navigation and data fallback** `[P1·M]` — Add roving focus with arrow/Home/End keys and Escape on stacked bars, plus a screen-reader-friendly data table for charts.
 - [ ] **27. Accessibility audit + automated checks** `[P1·M]` — Add axe checks, verify contrast/focus across all four themes, add skip-to-content, and restore focus correctly after dialogs.
-- [ ] **28. Touch-friendly charts and tables** `[P1·M]` — Tap-to-pin chart tooltips, sticky first columns in scrollable tables, and larger mobile hit targets.
+- [x] **28. Touch-friendly charts and tables** `[P1·M]` — Tap-to-pin chart tooltips, sticky first columns in scrollable tables, and larger mobile hit targets.
 - [x] **29. PWA manifest upgrades** `[P2·S]` — Shortcuts to Tokens/Activity/Kiosk, screenshots, `display_override`, and iOS standalone polish.
 - [x] **30. Follow-system/scheduled theme** `[P2·S]` — Add an "Auto" theme using `prefers-color-scheme` and optionally time-of-day, while keeping the four manual themes.
 - [x] **31. 12/24-hour and date-format preference** `[P2·S]` — Local formatting preference for Activity, chart ticks, tooltips, and Kiosk, independent of the configured time zone.
