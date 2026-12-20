@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { getGpuHistory, type GpuHistoryResponse } from "../../api/client";
 import type { SparkSnapshot } from "../../api/types";
 import { seriesSegments, type Pt } from "../SparkPage/chartMath";
@@ -44,7 +46,10 @@ function writePref(value: TempsRange) {
 
 export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t } = useTranslation("statistics");
-  const [range, setRange] = useState<TempsRange>(() => parseTempsRange(readPref()));
+  const [range, setRange] = useState<TempsRange>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl ? parseTempsRange(fromUrl) : parseTempsRange(readPref());
+  });
   const [data, setData] = useState<Record<string, GpuHistoryResponse>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -90,6 +95,19 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
     writePref(id);
   };
 
+  useEffect(() => {
+    writeViewParams({ range });
+  }, [range]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r) setRange(parseTempsRange(r));
+      }),
+    []
+  );
+
   const withData = sparks.filter((s) => data[s.id]?.t.length);
 
   return (
@@ -109,6 +127,7 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
               </button>
             ))}
           </div>
+          <CopyViewLinkButton />
         </div>
       </div>
       {error && !loaded ? (

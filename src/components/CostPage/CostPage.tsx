@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTokenUsage } from "../../api/sharedQueries";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { fetchModelPrices, fetchModelPricesRefresh } from "../../api/costClient";
 import type { ModelPrice } from "../../api/costTypes";
@@ -49,6 +51,11 @@ const MAX_MODELS = 4;
 
 function readInitialModelIds(): string[] {
   try {
+    const fromUrl = readViewParam("models");
+    if (fromUrl) {
+      const ids = fromUrl.split(",").map((x) => x.trim()).filter(Boolean).slice(0, MAX_MODELS);
+      if (ids.length > 0) return [...new Set(ids)];
+    }
     const raw = localStorage.getItem(MODELS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
@@ -82,9 +89,12 @@ export function CostPage() {
   const { t, i18n } = useTranslation("statistics");
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
   const { t: tShell } = useTranslation("shell");
-  const [range, setRangeState] = useState<RangeKey>(() =>
-    readStoredRange(RANGE_STORAGE_KEYS.rangeCost, RANGES.map((r) => r.key), "7d")
-  );
+  const [range, setRangeState] = useState<RangeKey>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl && RANGES.some((r) => r.key === fromUrl)
+      ? (fromUrl as RangeKey)
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeCost, RANGES.map((r) => r.key), "7d");
+  });
   const setRange = (next: RangeKey) => {
     setRangeState(next);
     storeRange(RANGE_STORAGE_KEYS.rangeCost, next);
@@ -161,6 +171,24 @@ export function CostPage() {
       })
       .finally(() => setRefreshingPrices(false));
   }, [refreshingPrices, applyPrices, t]);
+
+  useEffect(() => {
+    writeViewParams({ range, models: modelIds.length > 0 ? modelIds.join(",") : null });
+  }, [range, modelIds]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r && RANGES.some((x) => x.key === r)) setRangeState(r as RangeKey);
+        const m = readViewParam("models");
+        if (m != null) {
+          const ids = m.split(",").map((x) => x.trim()).filter(Boolean).slice(0, MAX_MODELS);
+          setModelIds([...new Set(ids)]);
+        }
+      }),
+    []
+  );
 
   const persistModelIds = useCallback((ids: string[]) => {
     try {
@@ -286,6 +314,7 @@ export function CostPage() {
           >
             {t("cost.downloadCsv")}
           </button>
+          <CopyViewLinkButton />
         </div>
       </header>
 

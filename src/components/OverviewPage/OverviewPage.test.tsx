@@ -1,5 +1,10 @@
 import { act } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+
+beforeEach(() => {
+  window.history.replaceState(null, "", window.location.pathname);
+  localStorage.removeItem("foxdash.visit.baseline.v1");
+});
 import { OverviewPage } from "./OverviewPage";
 import { render } from "../../testing/render";
 import type { SparkSnapshot } from "../../api/types";

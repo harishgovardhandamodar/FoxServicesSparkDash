@@ -91,7 +91,11 @@
       "blurb": "对单元上通过 Podman 运行的 vLLM 服务进行基准测试。"
     }
   },
-    "presets": {
+      "views": {
+    "copyLink": "复制视图链接",
+    "copied": "已复制"
+  },
+"presets": {
     "views": "视图",
     "save": "保存视图",
     "namePlaceholder": "预设名称",

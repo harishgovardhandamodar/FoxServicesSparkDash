@@ -20,6 +20,7 @@ const button = (container: HTMLElement, text: string) => [...container.querySele
 const chart = (container: HTMLElement) => [...container.querySelectorAll(".chart svg rect")].map(n => ["x", "y", "width", "height"].map(a => n.getAttribute(a)));
 
 beforeEach(async () => {
+  window.history.replaceState(null, "", window.location.pathname);
   vi.spyOn(Date, "now").mockReturnValue(now);
   clear.mockReset().mockResolvedValue(2);
   refresh.mockReset();

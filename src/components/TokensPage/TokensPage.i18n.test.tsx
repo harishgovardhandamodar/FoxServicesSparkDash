@@ -20,6 +20,7 @@ const button = (container: HTMLElement, text: string) => [...container.querySele
 const geometry = (container: HTMLElement) => [...container.querySelectorAll(".chart svg rect")].map((n) => ["x", "y", "width", "height"].map((a) => n.getAttribute(a)));
 
 beforeEach(async () => {
+  window.history.replaceState(null, "", window.location.pathname);
   localStorage.removeItem("foxdash.range.tokens");
   resetTokenUsageForTests();
   const now = Date.now();
@@ -263,4 +264,31 @@ it("filters models and endpoints by search and drills into a chart bucket", asyn
   act(() => clear.click());
   await flush();
   expect(container.textContent).not.toContain("Matching");
+});
+
+it("initializes range and grouping from the URL and keeps them synced", async () => {
+  window.history.replaceState(null, "", "/tokens?range=30d&group=spark");
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("30 d");
+  const groupPressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Chart grouping"] button, div[role="group"][aria-label="Group chart by"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(groupPressed?.textContent).toBe("Spark");
+  // Changing the range rewrites the shareable URL.
+  act(() => [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.textContent?.trim() === "Last 24 h")!.click());
+  await flush();
+  expect(window.location.search).toContain("range=24h");
+  expect(window.location.search).toContain("group=spark");
+});
+
+it("restores view state on Back/Forward (popstate)", async () => {
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  window.history.replaceState(null, "", "/tokens?range=14d");
+  act(() => {
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await flush();
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>('div[aria-label="Time range"] button')].find((b) => b.getAttribute("aria-pressed") === "true");
+  expect(pressed?.textContent).toBe("14 d");
 });

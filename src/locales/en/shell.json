@@ -91,7 +91,11 @@
       "blurb": "Benchmark vLLM servers running in Podman containers on a unit."
     }
   },
-    "presets": {
+      "views": {
+    "copyLink": "Copy view link",
+    "copied": "Copied"
+  },
+"presets": {
     "views": "Views",
     "save": "Save view",
     "namePlaceholder": "Preset name",

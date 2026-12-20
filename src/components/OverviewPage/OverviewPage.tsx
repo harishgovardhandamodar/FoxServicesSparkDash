@@ -10,6 +10,8 @@ import { FleetAlertStrip } from "./FleetAlertStrip";
 import { FleetReportDialog } from "./FleetReportDialog";
 import { VisitDigestBanner } from "./VisitDigestBanner";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { useVisitDigest } from "./visitDigest";
 import { FleetTokenTotals } from "./FleetTokenTotals";
 import { InferenceTrafficCard } from "./InferenceTrafficCard";
@@ -101,9 +103,26 @@ export function OverviewPage({
   const { t } = useTranslation("overview");
   const { t: tShell } = useTranslation("shell");
   const { digest: visitDigest, dismiss: dismissVisitDigest } = useVisitDigest(sparks, serverAlerts);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => readViewParam("q") ?? "");
   const [reportOpen, setReportOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "online" | "offline" | "issues">(() => {
+    const f = readViewParam("filter");
+    return f === "online" || f === "offline" || f === "issues" ? f : "all";
+  });
+
+  useEffect(() => {
+    writeViewParams({ q: query.trim() || null, filter: statusFilter === "all" ? null : statusFilter });
+  }, [query, statusFilter]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        setQuery(readViewParam("q") ?? "");
+        const f = readViewParam("filter");
+        setStatusFilter(f === "online" || f === "offline" || f === "issues" ? f : "all");
+      }),
+    []
+  );
   const withoutWorkers = useMemo(
     () => (hideWorkers ? sparks.filter((s) => !isWorkerSpark(s)) : sparks),
     [sparks, hideWorkers]
@@ -351,6 +370,7 @@ export function OverviewPage({
                 <FileIcon className="h-3.5 w-3.5" />
                 {t("report.button")}
               </button>
+              <CopyViewLinkButton />
               <ShutdownAll sparks={sparks} className="ov-shutdown" />
             </>
           )}

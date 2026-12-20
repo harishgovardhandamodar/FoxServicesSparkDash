@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { resetTokenTotals } from "../../api/client";
 import { useTokenUsage } from "../../api/sharedQueries";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ClearMenu, type ClearChoice } from "../ui/ClearMenu";
 import { DataStatus } from "../ui/DataStatus";
@@ -66,21 +68,43 @@ const GROUP_COLORS = ["var(--color-accent)", "var(--color-info)", "var(--color-v
 
 export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; onSelectSpark?: (id: string) => void }) {
   const { t, i18n } = useTranslation("statistics");
-  const [range, setRangeState] = useState<RangeKey>(() =>
-    readStoredRange(RANGE_STORAGE_KEYS.rangeTokens, RANGES.map((r) => r.key), "7d")
-  );
+  const [range, setRangeState] = useState<RangeKey>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl && RANGES.some((r) => r.key === fromUrl)
+      ? (fromUrl as RangeKey)
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeTokens, RANGES.map((r) => r.key), "7d");
+  });
   const setRange = (next: RangeKey) => {
     setRangeState(next);
     storeRange(RANGE_STORAGE_KEYS.rangeTokens, next);
   };
-  const [groupBy, setGroupBy] = useState<GroupBy>("type");
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => {
+    const g = readViewParam("group");
+    return g === "type" || g === "model" || g === "spark" ? g : "type";
+  });
   const [includeOpenCode, setIncludeOpenCode] = useState(loadIncludeOpenCode);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => readViewParam("q") ?? "");
   const [bucketKey, setBucketKey] = useState<string | null>(null);
   const { data, error, refresh } = useTokenUsage();
   const [copyMsg, setCopyMsg] = useState<{ ok: boolean; count: number } | null>(null);
   const hourCycle = resolveHourCycle(useHourCyclePreference(), i18n.language);
   const { t: tShell } = useTranslation("shell");
+
+  useEffect(() => {
+    writeViewParams({ range, group: groupBy, q: query.trim() || null });
+  }, [range, groupBy, query]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r && RANGES.some((x) => x.key === r)) setRangeState(r as RangeKey);
+        const g = readViewParam("group");
+        if (g === "type" || g === "model" || g === "spark") setGroupBy(g);
+        setQuery(readViewParam("q") ?? "");
+      }),
+    []
+  );
 
   const toggleIncludeOpenCode = useCallback((checked: boolean) => {
     setIncludeOpenCode(checked);
@@ -310,6 +334,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           <button type="button" className="btn btn--ghost btn--sm" onClick={copyCsv} disabled={!view || view.inRange.length === 0}>
             {t("tokens.copyCsv")}
           </button>
+          <CopyViewLinkButton />
           <span className={`tk-copymsg${copyMsg && !copyMsg.ok ? " is-err" : ""}`} role="status" aria-live="polite">
             {copyMsg ? copyMsg.ok ? t("tokens.copySuccess", { count: copyMsg.count }) : t("tokens.copyFailed") : null}
           </span>

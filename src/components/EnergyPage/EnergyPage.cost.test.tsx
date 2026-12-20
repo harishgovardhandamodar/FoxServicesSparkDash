@@ -77,6 +77,7 @@ const pick = (c: HTMLElement, label: string) =>
   act(() => [...c.querySelectorAll('.seg[aria-label="Time range"] button')].find((b) => b.textContent === label)!.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 
 beforeEach(() => {
+  window.history.replaceState(null, "", window.location.pathname);
   localStorage.removeItem("foxdash.range.energy");
   resetPowerMeterStatusCache();
   vi.mocked(fetchPowerMeterStatus).mockResolvedValue({ enabled: false, state: "absent" });

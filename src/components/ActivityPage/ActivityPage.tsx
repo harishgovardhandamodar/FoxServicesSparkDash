@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { useTranslation } from "react-i18next";
 import { useActivityLabels } from "./useActivityLabels";
 import type { SparkSnapshot } from "../../api/types";
@@ -75,7 +77,49 @@ function formatUpdated(ts: number | null, now: number): string {
 }
 
 
-  const [filter, setFilter] = useState<ActivityFilter>(EMPTY_FILTER);
+  const [filter, setFilter] = useState<ActivityFilter>(() => ({
+    severities: (readViewParam("sev") ?? "").split(",").filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info"),
+    category: (() => {
+      const c = readViewParam("cat");
+      return c && (c === "all" || CATEGORIES.some((x) => x.id === c)) ? (c as ActivityFilter["category"]) : "all";
+    })(),
+    sparkId: readViewParam("spark") ?? "all",
+    query: readViewParam("q") ?? "",
+    range: (() => {
+      const r = readViewParam("range");
+      return r === "24h" || r === "7d" || r === "all" ? r : "all";
+    })(),
+  }));
+
+  useEffect(() => {
+    writeViewParams({
+      sev: filter.severities.length > 0 ? filter.severities.join(",") : null,
+      cat: filter.category === "all" ? null : filter.category,
+      spark: filter.sparkId === "all" ? null : filter.sparkId,
+      q: filter.query.trim() || null,
+      range: filter.range === "all" ? null : filter.range,
+    });
+  }, [filter]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        setFilter({
+          severities: (readViewParam("sev") ?? "").split(",").filter((x): x is Severity => x === "error" || x === "warn" || x === "success" || x === "info"),
+          category: (() => {
+            const c = readViewParam("cat");
+            return c && (c === "all" || CATEGORIES.some((x) => x.id === c)) ? (c as ActivityFilter["category"]) : "all";
+          })(),
+          sparkId: readViewParam("spark") ?? "all",
+          query: readViewParam("q") ?? "",
+          range: (() => {
+            const r = readViewParam("range");
+            return r === "24h" || r === "7d" || r === "all" ? r : "all";
+          })(),
+        });
+      }),
+    []
+  );
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
   const [now, setNow] = useState(() => Date.now());
   const [away, setAway] = useState(false);
@@ -390,6 +434,10 @@ function formatUpdated(ts: number | null, now: number): string {
           });
         }}
       />
+
+      <div className="preset-bar">
+        <CopyViewLinkButton />
+      </div>
 
       <section className="panel ac-filters" aria-label={t("filters.aria")}>
         <div className="ac-filters__row">

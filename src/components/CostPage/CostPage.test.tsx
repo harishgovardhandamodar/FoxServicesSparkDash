@@ -39,6 +39,7 @@ vi.mock("../../api/costClient", () => ({
 }));
 
 beforeEach(() => {
+  window.history.replaceState(null, "", window.location.pathname);
   resetTokenUsageForTests();
   void setLocale("en");
   localStorage.clear();
@@ -255,4 +256,14 @@ it("compares up to four selected models side by side with cheapest delta and mon
   await flush();
   expect(container.textContent).not.toContain("Side-by-side comparison");
   expect(JSON.parse(localStorage.getItem("foxdash.cost.models")!)).toEqual(["cheap-model"]);
+});
+
+it("initializes range and selected models from the URL", async () => {
+  window.history.replaceState(null, "", "/cost?range=30d&models=claude-sonnet-5,gpt-6-luna");
+  const { container } = render(<CostPage />);
+  await flush();
+  expect(container.textContent).toContain("Side-by-side comparison");
+  expect(container.textContent).toContain("claude-sonnet-5");
+  expect(container.textContent).toContain("gpt-6-luna");
+  expect(window.location.search).toContain("range=30d");
 });

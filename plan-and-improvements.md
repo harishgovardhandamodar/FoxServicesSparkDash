@@ -13,7 +13,7 @@ This plan starts from `66ff8ac` on the `plan/dashboard-improvements` branch. Ite
 - [x] **1. "Changed since last visit" digest** `[P1·M]` — Overview banner/modal showing new/resolved alerts, online/offline changes, and token/energy deltas since the last visit.
 - [x] **2. Maintenance mode and alert snooze** `[P1·M]` — Per-unit maintenance windows and 1h/24h snoozes; suppress notifications while still collecting metrics and recording Activity.
 - [x] **3. Per-unit alert thresholds** `[P1·M]` — Override global temperature, disk, memory, and link-speed thresholds per Spark/NAS/host, inheriting defaults unless overridden.
-- [ ] **4. URL-synced views and "Copy view link"** `[P1·M]` — Put ranges, filters, grouping, and selected cost model in the URL for Tokens, Cost, Energy, Activity, Temps, and Overview, so Back/Forward and shared links work.
+- [x] **4. URL-synced views and "Copy view link"** `[P1·M]` — Put ranges, filters, grouping, and selected cost model in the URL for Tokens, Cost, Energy, Activity, Temps, and Overview, so Back/Forward and shared links work.
 - [x] **5. Fix Overview "Issues" filter** `[P1·S]` — Use the shared `fleetExceptions` plus health findings instead of checking only disk ≥90%; also let search match model, IP, role, and kind.
 - [x] **6. Saved views/presets** `[P2·M]` — Named filter presets such as "prod Sparks", "errors 24h", or a Tokens grouping/source view.
 - [ ] **7. Consistent range selector + custom date range** `[P1·M]` — Align ranges across Tokens, Cost, Energy, and Temps and support a custom start/end date backed by server queries.

@@ -3,6 +3,8 @@ import { activeTimeZone } from "../../shared/timeZone";
 import { formatClockTime } from "../../shared/dateFormat";
 import { RANGE_STORAGE_KEYS, readStoredRange, storeRange } from "../../api/preferencesSync";
 import { ViewPresetBar } from "../shell/ViewPresetBar";
+import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
+import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared/urlState";
 import { energySparks } from "../../shared/deviceKind";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -138,13 +140,29 @@ export function EnergyPage({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [live, setLive] = useState<FleetEnergy | null>(null);
   const { t: tShellEnergy } = useTranslation("shell");
-  const [range, setRangeState] = useState<EnergyRange>(() =>
-    readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "31d"] as const, "24h")
-  );
+  const [range, setRangeState] = useState<EnergyRange>(() => {
+    const fromUrl = readViewParam("range");
+    return fromUrl === "24h" || fromUrl === "7d" || fromUrl === "14d" || fromUrl === "31d"
+      ? fromUrl
+      : readStoredRange(RANGE_STORAGE_KEYS.rangeEnergy, ["24h", "7d", "14d", "31d"] as const, "24h");
+  });
   const setRange = (next: EnergyRange) => {
     setRangeState(next);
     storeRange(RANGE_STORAGE_KEYS.rangeEnergy, next);
   };
+
+  useEffect(() => {
+    writeViewParams({ range });
+  }, [range]);
+
+  useEffect(
+    () =>
+      onViewParamsChange(() => {
+        const r = readViewParam("range");
+        if (r === "24h" || r === "7d" || r === "14d" || r === "31d") setRangeState(r);
+      }),
+    []
+  );
   const [monthlyReload, setMonthlyReload] = useState(0);
   const [sort, setSort] = useState<{ key: NodeSortKey; dir: "asc" | "desc" }>({ key: "kwh", dir: "desc" });
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
@@ -337,6 +355,7 @@ export function EnergyPage({
             {copied === "ok" ? t("energy.copied") : copied === "fail" ? t("energy.copyFailed") : t("energy.copyCsv")}
           </button>
           <span className="sr-only" role="status" aria-live="polite">{copied === "ok" ? t("energy.copiedStatus") : ""}</span>
+          <CopyViewLinkButton />
         </div>
       </div>
       <MeterAlert status={meterStatus} />
