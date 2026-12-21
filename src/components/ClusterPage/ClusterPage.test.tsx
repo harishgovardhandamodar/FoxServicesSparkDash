@@ -12,6 +12,12 @@ vi.mock("../../api/clusterClient", () => ({
   listClusterBenchHistory: vi.fn(),
   cancelClusterBench: vi.fn(),
   clearClusterBenchHistory: vi.fn(),
+  listClusterRecipes: vi.fn(),
+  getClusterRecipe: vi.fn(),
+  deployClusterRecipe: vi.fn(),
+  getHfToken: vi.fn(),
+  setHfToken: vi.fn(),
+  clearHfToken: vi.fn(),
 }));
 vi.mock("../../api/client", () => ({
   startShowcase: vi.fn(),
@@ -22,9 +28,14 @@ vi.mock("../../api/client", () => ({
 }));
 
 import {
+  deployClusterRecipe,
   getActiveClusterBench,
   getClusterBench,
+  getClusterRecipe,
+  getHfToken,
   listClusterBenchHistory,
+  listClusterRecipes,
+  setHfToken,
   startClusterBench,
 } from "../../api/clusterClient";
 import { listPodmanVllm } from "../../api/client";
@@ -35,6 +46,11 @@ const mockedStart = vi.mocked(startClusterBench);
 const mockedActive = vi.mocked(getActiveClusterBench);
 const mockedGet = vi.mocked(getClusterBench);
 const mockedList = vi.mocked(listClusterBenchHistory);
+const mockedListRecipes = vi.mocked(listClusterRecipes);
+const mockedGetRecipe = vi.mocked(getClusterRecipe);
+const mockedDeploy = vi.mocked(deployClusterRecipe);
+const mockedGetHf = vi.mocked(getHfToken);
+const mockedSetHf = vi.mocked(setHfToken);
 
 function completedJob(): ClusterBenchJob {
   return {
@@ -133,6 +149,60 @@ beforeEach(() => {
   });
   mockedActive.mockResolvedValue({ job: null });
   mockedList.mockResolvedValue({ runs: [] });
+  mockedListRecipes.mockResolvedValue({
+    owner: "MiaAI-Lab",
+    fetchedAt: "2026-12-21T00:00:00.000Z",
+    cached: false,
+    recipes: [
+      {
+        name: "DeepSeekV4-Flash-2x-DGX-Sparks",
+        description: "DeepSeek V4 Flash on 2x DGX Sparks",
+        htmlUrl: "https://github.com/MiaAI-Lab/DeepSeekV4-Flash-2x-DGX-Sparks",
+        stars: 1529,
+        pushedAt: "2026-10-04T00:00:00Z",
+        language: "Python",
+        topics: [],
+        defaultBranch: "main",
+        archived: false,
+        isRecipe: true,
+        isDeepSeek: true,
+      },
+    ],
+  });
+  mockedGetRecipe.mockResolvedValue({
+    repo: {
+      name: "DeepSeekV4-Flash-2x-DGX-Sparks",
+      description: "DeepSeek V4 Flash on 2x DGX Sparks",
+      htmlUrl: "https://github.com/MiaAI-Lab/DeepSeekV4-Flash-2x-DGX-Sparks",
+      stars: 1529,
+      pushedAt: "2026-10-04T00:00:00Z",
+      language: "Python",
+      topics: [],
+      defaultBranch: "main",
+      archived: false,
+      isRecipe: true,
+      isDeepSeek: true,
+    },
+    branch: "main",
+    truncated: false,
+    readme: "# DeepSeek recipe",
+    readmePath: "README.md",
+    composeFiles: [{ path: "docker-compose.yml", content: "services:\n  serve: {}\n" }],
+    dockerfiles: [],
+    envExample: null,
+    scripts: ["start.sh"],
+  });
+  mockedGetHf.mockResolvedValue({ configured: false, hint: null });
+  mockedSetHf.mockResolvedValue({ configured: true, hint: "…1234" });
+  mockedDeploy.mockResolvedValue({
+    repo: "DeepSeekV4-Flash-2x-DGX-Sparks",
+    composePath: "docker-compose.yml",
+    dir: "~/foxdash-recipes/DeepSeekV4-Flash-2x-DGX-Sparks",
+    runtime: "docker",
+    hfTokenWritten: true,
+    durationMs: 4200,
+    outputTail: "Container started",
+  });
   mockedGet.mockResolvedValue(completedJob());
   mockedStart.mockResolvedValue({
     ...completedJob(),
@@ -231,4 +301,40 @@ it("detects a DeepSeek container recipe and runs the test against it", async () 
   expect(arg.port).toBe(18000);
   expect(arg.modelId).toBe("DeepSeek-V4-Flash");
   expect(arg.container?.image).toBe("vllm/vllm-openai:deepseek-v4-flash");
+});
+
+it("lists MiaAI-Lab recipes, saves the HF token, and deploys behind a confirm", async () => {
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+  await flush();
+
+  expect(container.textContent).toContain("DeepSeekV4-Flash-2x-DGX-Sparks");
+  expect(container.textContent).toContain("DeepSeek");
+  expect(container.textContent).toContain("services:");
+
+  const hfInput = container.querySelector<HTMLInputElement>('input[type="password"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(hfInput, "hf_secret9999");
+    hfInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await flush();
+  const saveBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Save token")!;
+  act(() => saveBtn.click());
+  await flush();
+  expect(mockedSetHf).toHaveBeenCalledWith("hf_secret9999");
+
+  const byText = (text: string) =>
+    [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text)!;
+  act(() => byText("Deploy").click());
+  await flush();
+  expect(mockedDeploy).not.toHaveBeenCalled();
+  act(() => byText("Confirm deploy").click());
+  await flush();
+  await flush();
+  expect(mockedDeploy).toHaveBeenCalledWith("DeepSeekV4-Flash-2x-DGX-Sparks", {
+    sparkId: "spark-a",
+    composePath: "docker-compose.yml",
+  });
+  expect(container.textContent).toContain("foxdash-recipes");
 });

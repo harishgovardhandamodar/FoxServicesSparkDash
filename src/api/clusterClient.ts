@@ -199,3 +199,78 @@ export function listClusterBenchHistory(): Promise<{ runs: ClusterBenchHistoryIt
 export function clearClusterBenchHistory(): Promise<{ success: boolean }> {
   return apiFetch("/api/cluster-bench/history", { method: "DELETE" });
 }
+
+// ─── MiaAI-Lab recipes + HuggingFace token ──────────────────────────────────
+
+export interface ClusterRecipeSummary {
+  name: string;
+  description: string;
+  htmlUrl: string;
+  stars: number;
+  pushedAt: string | null;
+  language: string | null;
+  topics: string[];
+  defaultBranch: string;
+  archived: boolean;
+  isRecipe: boolean;
+  isDeepSeek: boolean;
+}
+
+export interface ClusterRecipeDetail {
+  repo: ClusterRecipeSummary;
+  branch: string;
+  truncated: boolean;
+  readme: string | null;
+  readmePath: string | null;
+  composeFiles: { path: string; content: string }[];
+  dockerfiles: { path: string; content: string }[];
+  envExample: { path: string; content: string } | null;
+  scripts: string[];
+}
+
+export interface ClusterRecipeDeployResult {
+  repo: string;
+  composePath: string;
+  dir: string;
+  runtime: string;
+  hfTokenWritten: boolean;
+  durationMs: number;
+  outputTail: string;
+}
+
+export interface HfTokenView {
+  configured: boolean;
+  hint: string | null;
+}
+
+export function listClusterRecipes(): Promise<{
+  owner: string;
+  recipes: ClusterRecipeSummary[];
+  fetchedAt: string;
+  cached: boolean;
+}> {
+  return apiFetch("/api/cluster/recipes");
+}
+
+export function getClusterRecipe(repo: string): Promise<ClusterRecipeDetail> {
+  return apiFetch(`/api/cluster/recipes/${enc(repo)}`);
+}
+
+export function deployClusterRecipe(
+  repo: string,
+  body: { sparkId: string; composePath?: string | null }
+): Promise<ClusterRecipeDeployResult> {
+  return apiFetch(`/api/cluster/recipes/${enc(repo)}/deploy`, { method: "POST", body: JSON.stringify(body) });
+}
+
+export function getHfToken(): Promise<HfTokenView> {
+  return apiFetch("/api/cluster/hf-token");
+}
+
+export function setHfToken(token: string): Promise<HfTokenView> {
+  return apiFetch("/api/cluster/hf-token", { method: "PUT", body: JSON.stringify({ token }) });
+}
+
+export function clearHfToken(): Promise<HfTokenView> {
+  return apiFetch("/api/cluster/hf-token", { method: "DELETE" });
+}

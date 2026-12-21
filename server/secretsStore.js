@@ -13,6 +13,7 @@
  *     llmApiKeys: { [sparkId]: "<encrypted JSON { \"8000\": \"sk-…\" }>" },
  *     alertChannels: { [channelId]: "<encrypted alert channel URL>" },   (optional)
  *     helperTokens: { [helperId]: "<encrypted helper bearer>" }          (optional)
+ *     hfToken: "<encrypted HuggingFace token>"                           (optional)
  *   }
  *
  * Alert channel URLs (an ntfy topic, a Discord or Slack webhook) are the
@@ -284,6 +285,7 @@ export function loadSecrets() {
 export function saveSecrets(passwords, llmApiKeys = new Map()) {
   const alertChannels = readRawSection("alertChannels");
   const helperTokens = readRawSection("helperTokens");
+  const hfToken = readRawString("hfToken");
   const hasPasswords = passwords && passwords.size > 0;
   let hasKeys = false;
   if (llmApiKeys) {
@@ -299,7 +301,8 @@ export function saveSecrets(passwords, llmApiKeys = new Map()) {
     !hasPasswords &&
     !hasKeys &&
     Object.keys(alertChannels).length === 0 &&
-    Object.keys(helperTokens).length === 0
+    Object.keys(helperTokens).length === 0 &&
+    !hfToken
   ) {
     clearSecretsFile();
     return;
@@ -327,7 +330,7 @@ export function saveSecrets(passwords, llmApiKeys = new Map()) {
     }
   }
 
-  writeSecretsFile({ secrets, llmApiKeys: llmOut, alertChannels, helperTokens });
+  writeSecretsFile({ secrets, llmApiKeys: llmOut, alertChannels, helperTokens, hfToken });
   const keyCount = Object.keys(llmOut).length;
   console.log(
     `[secretsStore] Saved ${Object.keys(secrets).length} SSH password(s)` +
@@ -350,10 +353,12 @@ export function saveHelperTokens(helperTokens) {
   let secrets;
   let llmApiKeys;
   let alertChannels;
+  let hfToken;
   try {
     secrets = readRawSection("secrets");
     llmApiKeys = readRawSection("llmApiKeys");
     alertChannels = readRawSection("alertChannels");
+    hfToken = readRawString("hfToken");
   } catch (err) {
     throw new Error(`secrets file is corrupt: ${err.message}`);
   }
@@ -366,12 +371,55 @@ export function saveHelperTokens(helperTokens) {
     Object.keys(secrets).length === 0 &&
     Object.keys(llmApiKeys).length === 0 &&
     Object.keys(alertChannels).length === 0 &&
-    Object.keys(helpers).length === 0
+    Object.keys(helpers).length === 0 &&
+    !hfToken
   ) {
     clearSecretsFile();
     return;
   }
-  writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens: helpers });
+  writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens: helpers, hfToken });
+}
+
+// ─── HuggingFace token ───────────────────────────────────
+
+/**
+ * The stored HuggingFace token (decrypted), or null when none is configured
+ * or it cannot be decrypted. Used server-side only (recipe deploys write it
+ * into the node's env file); never returned by an API beyond a masked hint.
+ */
+export function loadHfToken() {
+  try {
+    const blob = readRawString("hfToken");
+    if (!blob) return null;
+    return decrypt(blob, resolveKey()) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replace only the HuggingFace token; every other section stays as stored.
+ * Pass null/empty to clear it. Throws when the file exists but cannot be read.
+ * @param {string | null} token
+ */
+export function saveHfToken(token) {
+  const secrets = readRawSection("secrets");
+  const llmApiKeys = readRawSection("llmApiKeys");
+  const alertChannels = readRawSection("alertChannels");
+  const helperTokens = readRawSection("helperTokens");
+  const cleaned = typeof token === "string" ? token.trim() : "";
+  const hfToken = cleaned ? encrypt(cleaned, resolveKey()) : null;
+  if (
+    Object.keys(secrets).length === 0 &&
+    Object.keys(llmApiKeys).length === 0 &&
+    Object.keys(alertChannels).length === 0 &&
+    Object.keys(helperTokens).length === 0 &&
+    !hfToken
+  ) {
+    clearSecretsFile();
+    return;
+  }
+  writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens, hfToken });
 }
 
 // ─── File sections ───────────────────────────────────────
@@ -413,11 +461,30 @@ function clearSecretsFile() {
   }
 }
 
+/** One string section of the file as stored (still encrypted); null when absent. Throws on a corrupt file like readRawSection. */
+function readRawString(name) {
+  if (!fs.existsSync(SPARKS_SECRETS_PATH)) return null;
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(SPARKS_SECRETS_PATH, "utf8"));
+  } catch (err) {
+    throw new Error(
+      `${SPARKS_SECRETS_PATH} exists but cannot be read (${err.message}); not overwriting it. ` +
+        "Fix or move the file aside to continue."
+    );
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error(`${SPARKS_SECRETS_PATH} is not a JSON object; not overwriting it. Fix or move the file aside to continue.`);
+  }
+  return typeof data[name] === "string" && data[name] ? data[name] : null;
+}
+
 /** Write every section. Empty alertChannels and helperTokens sections are left out of the file. */
-function writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens }) {
+function writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens, hfToken }) {
   const body = { version: 2, secrets, llmApiKeys };
   if (alertChannels && Object.keys(alertChannels).length > 0) body.alertChannels = alertChannels;
   if (helperTokens && Object.keys(helperTokens).length > 0) body.helperTokens = helperTokens;
+  if (hfToken) body.hfToken = hfToken;
   // Owner-only, like the key file beside it: with a passphrase key the
   // ciphertext alone is enough for an offline guess.
   atomicWrite(SPARKS_SECRETS_PATH, JSON.stringify(body, null, 2) + "\n", 0o600);
@@ -474,6 +541,7 @@ export function saveAlertChannelUrls(urls, opts = {}) {
   const secrets = readRawSection("secrets");
   const llmApiKeys = readRawSection("llmApiKeys");
   const helperTokens = readRawSection("helperTokens");
+  const hfToken = readRawString("hfToken");
   const existing = readRawSection("alertChannels");
   /** @type {Record<string, string>} */
   const alertChannels = {};
@@ -494,10 +562,11 @@ export function saveAlertChannelUrls(urls, opts = {}) {
     Object.keys(secrets).length === 0 &&
     Object.keys(llmApiKeys).length === 0 &&
     Object.keys(alertChannels).length === 0 &&
-    Object.keys(helperTokens).length === 0
+    Object.keys(helperTokens).length === 0 &&
+    !hfToken
   ) {
     clearSecretsFile();
     return;
   }
-  writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens });
+  writeSecretsFile({ secrets, llmApiKeys, alertChannels, helperTokens, hfToken });
 }

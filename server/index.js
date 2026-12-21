@@ -62,7 +62,7 @@ import { registerGpuClockFleetRoute, registerGpuClockRoutes } from "./gpuclock/r
 import { StorageManager } from "./storage/StorageManager.js";
 import { SudoVault } from "./storage/sudoVault.js";
 import { ElevatedDeleteAcks } from "./storage/ackStore.js";
-import { decryptSecret, encryptSecret } from "./secretsStore.js";
+import { decryptSecret, encryptSecret, loadHfToken, saveHfToken } from "./secretsStore.js";
 import { registerStorageRoutes } from "./storage/routes.js";
 import {
   backendForPort,
@@ -107,6 +107,11 @@ import { registerHallucinationRoutes } from "./hallucinationRoutes.js";
 import { registerTerminalWebSocketServer, TERMINAL_PATH } from "./terminal/terminalSessions.js";
 import { hallucinationBenchManager } from "./collectors/HallucinationBench.js";
 import { ClusterBenchManager } from "./collectors/ClusterBench.js";
+import {
+  deployClusterRecipe,
+  getClusterRecipeDetail,
+  listClusterRecipes,
+} from "./collectors/ClusterRecipes.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
@@ -2313,6 +2318,77 @@ app.post("/api/cluster-bench/:benchId/cancel", (req, res) => {
   const ok = clusterBenchManager.cancel(req.params.benchId);
   if (!ok) return res.status(404).json({ error: "Cluster benchmark not found" });
   res.json({ success: true });
+});
+
+// ─── MiaAI-Lab recipes + HuggingFace token (Spark-Cluster tab) ──────────────
+app.get("/api/cluster/recipes", async (req, res) => {
+  try {
+    res.json(await listClusterRecipes());
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.message });
+  }
+});
+
+app.get("/api/cluster/recipes/:repo", async (req, res) => {
+  try {
+    res.json(await getClusterRecipeDetail(req.params.repo));
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.message });
+  }
+});
+
+app.post("/api/cluster/recipes/:repo/deploy", async (req, res) => {
+  const spark = registry.getSpark(String(req.body?.sparkId || ""));
+  if (!spark) return res.status(404).json({ error: "Spark not found" });
+  try {
+    const out = await deployClusterRecipe({
+      spark,
+      repo: req.params.repo,
+      composePath: typeof req.body?.composePath === "string" ? req.body.composePath : null,
+      hfToken: loadHfToken(),
+    });
+    recordEvent({
+      type: "cluster.recipe.deployed",
+      severity: "info",
+      message: `Recipe ${req.params.repo} deployed on ${spark.name || spark.id} (${out.composePath})`,
+      sparkId: spark.id,
+      sparkName: spark.name || spark.id,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 502).json({ error: err.message });
+  }
+});
+
+const hfTokenView = () => {
+  const tok = loadHfToken();
+  return { configured: Boolean(tok), hint: tok ? `…${tok.slice(-4)}` : null };
+};
+
+app.get("/api/cluster/hf-token", (req, res) => {
+  res.json(hfTokenView());
+});
+
+app.put("/api/cluster/hf-token", (req, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+  if (token && (token.length > 512 || /\s/.test(token))) {
+    return res.status(400).json({ error: "HuggingFace token must be a single token without whitespace" });
+  }
+  try {
+    saveHfToken(token || null);
+    res.json(hfTokenView());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete("/api/cluster/hf-token", (req, res) => {
+  try {
+    saveHfToken(null);
+    res.json({ configured: false, hint: null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 /**

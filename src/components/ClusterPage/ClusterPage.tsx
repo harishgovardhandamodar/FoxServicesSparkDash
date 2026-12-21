@@ -4,12 +4,22 @@ import type { PodmanVllmContainer, SparkSnapshot } from "../../api/types";
 import {
   cancelClusterBench,
   clearClusterBenchHistory,
+  clearHfToken,
+  deployClusterRecipe,
   getActiveClusterBench,
   getClusterBench,
+  getClusterRecipe,
+  getHfToken,
   listClusterBenchHistory,
+  listClusterRecipes,
+  setHfToken,
   startClusterBench,
   type ClusterBenchJob,
   type ClusterBenchHistoryItem,
+  type ClusterRecipeDeployResult,
+  type ClusterRecipeDetail,
+  type ClusterRecipeSummary,
+  type HfTokenView,
 } from "../../api/clusterClient";
 import { cancelShowcase, cancelShowcaseBeacon, getShowcase, listPodmanVllm, startShowcase } from "../../api/client";
 import { LiveTerminal } from "../ui/LiveTerminal";
@@ -546,6 +556,8 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
         </section>
       ) : null}
 
+      <RecipesPanel sparks={clusterSparks} defaultNodeId={endpointId} />
+
       <LiveShowcasePanel
         endpointId={endpointId}
         endpointName={endpointSpark?.name ?? "—"}
@@ -960,6 +972,329 @@ function LiveShowcasePanel({
       ) : (
         <p className="cl-hint">{t("liveIdle")}</p>
       )}
+    </section>
+  );
+}
+
+/** MiaAI-Lab recipe browser: list, inspect, deploy compose recipes; HF token. */
+function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defaultNodeId: string }) {
+  const { t } = useTranslation("cluster");
+  const [recipes, setRecipes] = useState<ClusterRecipeSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [recipesOnly, setRecipesOnly] = useState(true);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ClusterRecipeDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [hf, setHf] = useState<HfTokenView>({ configured: false, hint: null });
+  const [hfInput, setHfInput] = useState("");
+  const [deployNodeId, setDeployNodeId] = useState("");
+  const [deployCompose, setDeployCompose] = useState("");
+  const [deploying, setDeploying] = useState(false);
+  const [deployArmed, setDeployArmed] = useState(false);
+  const [deployResult, setDeployResult] = useState<ClusterRecipeDeployResult | null>(null);
+  const [deployError, setDeployError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await listClusterRecipes();
+      setRecipes(res.recipes);
+      setSelected((cur) => cur ?? res.recipes.find((r) => r.isDeepSeek && r.isRecipe)?.name ?? res.recipes[0]?.name ?? null);
+    } catch (err) {
+      setError(errMsg(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    getHfToken()
+      .then(setHf)
+      .catch(() => {});
+  }, [load]);
+
+  useEffect(() => {
+    if (defaultNodeId) setDeployNodeId(defaultNodeId);
+  }, [defaultNodeId]);
+
+  useEffect(() => {
+    if (!selected) {
+      setDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    getClusterRecipe(selected)
+      .then((d) => {
+        if (cancelled) return;
+        setDetail(d);
+        setDeployCompose(d.composeFiles[0]?.path ?? "");
+        setDeployResult(null);
+        setDeployError(null);
+        setDeployArmed(false);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errMsg(err));
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected]);
+
+  useEffect(() => {
+    if (!deployArmed) return;
+    const timer = window.setTimeout(() => setDeployArmed(false), 5000);
+    return () => window.clearTimeout(timer);
+  }, [deployArmed]);
+
+  const saveHf = async () => {
+    setHfInput("");
+    try {
+      setHf(await setHfToken(hfInput.trim()));
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  };
+
+  const doDeploy = async () => {
+    if (!selected || !deployNodeId) return;
+    setDeploying(true);
+    setDeployError(null);
+    setDeployResult(null);
+    setDeployArmed(false);
+    try {
+      const out = await deployClusterRecipe(selected, {
+        sparkId: deployNodeId,
+        composePath: deployCompose || null,
+      });
+      setDeployResult(out);
+    } catch (err) {
+      setDeployError(errMsg(err));
+    } finally {
+      setDeploying(false);
+    }
+  };
+
+  const needle = query.trim().toLowerCase();
+  const visible = recipes.filter(
+    (r) =>
+      (!recipesOnly || r.isRecipe) &&
+      (!needle || `${r.name} ${r.description}`.toLowerCase().includes(needle))
+  );
+
+  return (
+    <section className="panel cl-recipes">
+      <div className="cl-recipes__head">
+        <h2>{t("recipesTitle")}</h2>
+        <div className="cl-hf">
+          <span className="eyebrow">{t("hfTitle")}</span>
+          {hf.configured ? (
+            <>
+              <span className="cl-badge cl-badge--deepseek">
+                {t("hfConfigured")} {hf.hint}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() =>
+                  void clearHfToken()
+                    .then(setHf)
+                    .catch((err) => setError(errMsg(err)))
+                }
+              >
+                {t("hfClear")}
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                type="password"
+                value={hfInput}
+                placeholder={t("hfPlaceholder")}
+                aria-label={t("hfTitle")}
+                onChange={(e) => setHfInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && hfInput.trim()) void saveHf();
+                }}
+              />
+              <button type="button" className="btn btn--primary btn--sm" disabled={!hfInput.trim()} onClick={() => void saveHf()}>
+                {t("hfSave")}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <p className="cl-hint">{t("hfHint")}</p>
+
+      {error ? (
+        <div className="cl-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="cl-recipes__bar">
+        <input
+          type="search"
+          value={query}
+          placeholder={t("recipesSearch")}
+          aria-label={t("recipesSearch")}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <label className="cl-check">
+          <input type="checkbox" checked={recipesOnly} onChange={(e) => setRecipesOnly(e.target.checked)} />
+          <span>{t("recipesOnly")}</span>
+        </label>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={loading} onClick={() => void load()}>
+          {t("refreshRecipes")}
+        </button>
+      </div>
+
+      <div className="cl-recipes__grid">
+        <div className="cl-recipe-list" role="listbox" aria-label={t("recipesTitle")}>
+          {loading && recipes.length === 0 ? <p className="cl-hint">…</p> : null}
+          {!loading && visible.length === 0 ? <p className="cl-hint">{t("noRecipes")}</p> : null}
+          {visible.map((r) => (
+            <button
+              key={r.name}
+              type="button"
+              role="option"
+              aria-selected={selected === r.name}
+              className={`cl-recipe-row${selected === r.name ? " is-on" : ""}`}
+              onClick={() => setSelected(r.name)}
+            >
+              <span className="cl-recipe-row__top">
+                <span className="cl-recipe-row__name mono">{r.name}</span>
+                {r.isRecipe ? <span className="cl-badge">{t("recipeBadge")}</span> : null}
+                {r.isDeepSeek ? <span className="cl-badge cl-badge--deepseek">{t("deepseekTag")}</span> : null}
+              </span>
+              <span className="cl-recipe-row__desc">{r.description || "—"}</span>
+              <span className="cl-muted mono">
+                ★ {fmtInt(r.stars)}
+                {r.pushedAt ? ` · ${fmtDay(Date.parse(r.pushedAt))}` : ""}
+                {r.language ? ` · ${r.language}` : ""}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        <div className="cl-recipe-detail">
+          {detailLoading ? (
+            <p className="cl-hint">…</p>
+          ) : detail ? (
+            <>
+              <div className="cl-recipe-detail__head">
+                <h3 className="mono">{detail.repo.name}</h3>
+                <a href={detail.repo.htmlUrl} target="_blank" rel="noreferrer">
+                  GitHub ↗
+                </a>
+              </div>
+              {detail.repo.description ? <p className="cl-hint">{detail.repo.description}</p> : null}
+
+              {detail.composeFiles.length > 0 ? (
+                <div className="cl-deploy">
+                  <label className="cl-field">
+                    <span className="eyebrow">{t("deployOnNode")}</span>
+                    <select value={deployNodeId} onChange={(e) => setDeployNodeId(e.target.value)} aria-label={t("deployOnNode")}>
+                      {sparks.map((s) => (
+                        <option key={s.id} value={s.id} disabled={!s.online}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {detail.composeFiles.length > 1 ? (
+                    <label className="cl-field">
+                      <span className="eyebrow">{t("recipeCompose")}</span>
+                      <select value={deployCompose} onChange={(e) => setDeployCompose(e.target.value)} aria-label={t("recipeCompose")}>
+                        {detail.composeFiles.map((f) => (
+                          <option key={f.path} value={f.path}>
+                            {f.path}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="btn btn--danger btn--sm"
+                    disabled={deploying || !deployNodeId}
+                    onClick={() => (deployArmed ? void doDeploy() : setDeployArmed(true))}
+                  >
+                    {deploying ? t("deploying") : deployArmed ? t("deployConfirm") : t("deploy")}
+                  </button>
+                  <span className="cl-hint">{t("deployHint")}</span>
+                  {deployError ? (
+                    <div className="cl-error" role="alert">
+                      {deployError}
+                    </div>
+                  ) : null}
+                  {deployResult ? (
+                    <div className="cl-deploy__result">
+                      <span className="cl-muted mono">
+                        {deployResult.dir} · {deployResult.runtime} · {deployResult.composePath}
+                        {deployResult.hfTokenWritten ? " · HF_TOKEN written" : ""}
+                      </span>
+                      {deployResult.outputTail ? <pre className="cl-recipe-pre">{deployResult.outputTail}</pre> : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {detail.composeFiles.map((f) => (
+                <div key={f.path}>
+                  <div className="cl-sample__label">
+                    {t("recipeCompose")} · <span className="mono">{f.path}</span>
+                  </div>
+                  <pre className="cl-recipe-pre">{f.content}</pre>
+                </div>
+              ))}
+              {detail.dockerfiles.map((f) => (
+                <div key={f.path}>
+                  <div className="cl-sample__label">
+                    {t("recipeDockerfile")} · <span className="mono">{f.path}</span>
+                  </div>
+                  <pre className="cl-recipe-pre">{f.content}</pre>
+                </div>
+              ))}
+              {detail.envExample ? (
+                <div>
+                  <div className="cl-sample__label">
+                    {t("recipeEnvExample")} · <span className="mono">{detail.envExample.path}</span>
+                  </div>
+                  <pre className="cl-recipe-pre">{detail.envExample.content}</pre>
+                </div>
+              ) : null}
+              {detail.scripts.length > 0 ? (
+                <div>
+                  <div className="cl-sample__label">{t("recipeScripts")}</div>
+                  <div className="cl-chips">
+                    {detail.scripts.map((s) => (
+                      <span key={s} className="cl-badge mono">
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+              {detail.readme ? (
+                <div>
+                  <div className="cl-sample__label">{t("recipeReadme")}</div>
+                  <pre className="cl-recipe-pre cl-recipe-pre--readme">{detail.readme}</pre>
+                </div>
+              ) : null}
+            </>
+          ) : visible.length > 0 ? (
+            <p className="cl-hint">{t("noRecipes")}</p>
+          ) : null}
+        </div>
+      </div>
     </section>
   );
 }
