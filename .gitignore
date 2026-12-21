@@ -20,6 +20,8 @@ config/quality-bench-history.json
 config/quality-bench-references.json
 config/quality-fidelity/
 config/quality-bench-active.json
+config/cluster-bench-history.json
+config/cluster-bench-active.json
 config/hallucination-history.json
 config/showcase-history.json
 config/llm-daily.json
