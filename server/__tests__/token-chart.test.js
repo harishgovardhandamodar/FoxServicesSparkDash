@@ -73,6 +73,52 @@ test("chartData model grouping folds the tail into __other and spark grouping la
   assert.equal(fox.total, 550);
 });
 
+function seedOpenCode(ledger) {
+  ledger.creditExternal("opencode-usage", 0, {
+    label: "OpenCode usage (usage.csv)",
+    models: [{ modelId: "oc-model", promptTokens: 1200, completionTokens: 110, cachedTokens: 400, cacheReported: true }],
+    buckets: [
+      { dayKey: "2026-10-10", hourKey: "2026-10-10T09", modelId: "oc-model", promptTokens: 1000, completionTokens: 100, cachedTokens: 400, cacheReported: true },
+      // An OpenCode-only day inside the window: excluded "all" charts must drop it.
+      { dayKey: "2026-10-08", hourKey: "2026-10-08T09", modelId: "oc-model", promptTokens: 200, completionTokens: 10, cachedTokens: 0, cacheReported: true },
+    ],
+    now: NOW,
+  });
+}
+
+test("chartData excludes the opencode-usage series when includeOpenCode is false", (t) => {
+  const ledger = seededLedger(t);
+  seedOpenCode(ledger);
+
+  const included = ledger.chartData({ range: "7d", groupBy: "type", nowMs: NOW });
+  assert.equal(included.includeOpenCode, true);
+  const includedLast = included.buckets.at(-1);
+  assert.equal(includedLast.values.generated, 220); // 70 + 50 + 100
+  assert.equal(includedLast.values.cached, 600); // 200 + 400
+  assert.equal(includedLast.total, 2420); // seeded 1320 + OpenCode 1100
+
+  const excluded = ledger.chartData({ range: "7d", groupBy: "type", nowMs: NOW, includeOpenCode: false });
+  assert.equal(excluded.includeOpenCode, false);
+  const excludedLast = excluded.buckets.at(-1);
+  assert.equal(excludedLast.values.generated, 120);
+  assert.equal(excludedLast.values.cached, 200);
+  assert.equal(excludedLast.values.computed, 500);
+  assert.equal(excludedLast.values.unreported, 500);
+  assert.equal(excludedLast.total, 1320);
+
+  // Model/spark grouping drops the series entirely; other external sources stay.
+  const byModel = ledger.chartData({ range: "7d", groupBy: "model", nowMs: NOW, includeOpenCode: false });
+  assert.ok(!byModel.series.some((s) => s.id === "oc-model"));
+  const bySpark = ledger.chartData({ range: "7d", groupBy: "spark", nowMs: NOW, includeOpenCode: false });
+  assert.ok(!bySpark.series.some((s) => s.id === "opencode-usage"));
+  assert.ok(bySpark.series.some((s) => s.id === "fox-services@gw"));
+
+  const allIncluded = ledger.chartData({ range: "all", groupBy: "type", nowMs: NOW });
+  assert.ok(allIncluded.buckets.some((b) => b.key === "2026-10-08"));
+  const allExcluded = ledger.chartData({ range: "all", groupBy: "type", nowMs: NOW, includeOpenCode: false });
+  assert.ok(!allExcluded.buckets.some((b) => b.key === "2026-10-08"));
+});
+
 test("chartData custom range returns the inclusive window; all-time uses present keys", (t) => {
   const ledger = seededLedger(t);
   const custom = ledger.chartData({ range: "custom", groupBy: "type", startKey: "2026-10-09", endKey: "2026-10-10", nowMs: NOW });
@@ -92,6 +138,7 @@ async function freePort() {
 
 test("GET /api/llm-token-totals/chart serves the aggregation", async (t) => {
   const ledger = seededLedger(t);
+  seedOpenCode(ledger);
   const app = express();
   registerLlmTokenTotalsRoute(app, ledger, { now: () => NOW });
   const port = await freePort();
@@ -108,4 +155,13 @@ test("GET /api/llm-token-totals/chart serves the aggregation", async (t) => {
 
   const bad = await (await fetch(`http://127.0.0.1:${port}/api/llm-token-totals/chart?range=7d&groupBy=bogus`)).json();
   assert.equal(bad.groupBy, "type");
+
+  const withOc = await (await fetch(`http://127.0.0.1:${port}/api/llm-token-totals/chart?range=7d&groupBy=model&includeOpenCode=1`)).json();
+  assert.equal(withOc.includeOpenCode, true);
+  assert.ok(withOc.series.some((s) => s.id === "oc-model"));
+
+  const withoutOc = await (await fetch(`http://127.0.0.1:${port}/api/llm-token-totals/chart?range=7d&groupBy=model&includeOpenCode=0`)).json();
+  assert.equal(withoutOc.includeOpenCode, false);
+  assert.ok(!withoutOc.series.some((s) => s.id === "oc-model"));
+  assert.ok(withoutOc.series.some((s) => s.id === "model-1"));
 });

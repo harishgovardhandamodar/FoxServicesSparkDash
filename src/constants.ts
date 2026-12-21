@@ -2,6 +2,8 @@
 export const OVERVIEW_ID = "__overview__";
 /** Reserved ids for the dedicated fleet pages. */
 export const TOKENS_ID = "__tokens__";
+/** Hallucination checks page: live probes + paste-in past-response scoring. */
+export const HALLUCINATION_ID = "__hallucination__";
 export const ENERGY_ID = "__energy__";
 export const TEMPS_ID = "__temps__";
 export const ACTIVITY_ID = "__activity__";
@@ -37,6 +39,7 @@ export function llmServerIdOf(id: string | null | undefined): string | null {
 const FIXED_PATHS: Record<string, string> = {
   [OVERVIEW_ID]: "/",
   [TOKENS_ID]: "/tokens",
+  [HALLUCINATION_ID]: "/hallucinations",
   [ENERGY_ID]: "/energy",
   [TEMPS_ID]: "/temps",
   [ACTIVITY_ID]: "/activity",

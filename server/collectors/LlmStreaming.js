@@ -69,7 +69,12 @@ export function describeStreamFetchError(err) {
   if (err.name === "AbortError" || err.name === "TimeoutError") {
     return "Request aborted or timed out";
   }
-  return err.message || String(err);
+  const message = err.message || String(err);
+  // Undici collapses refused/reset connections to a bare "fetch failed"; the
+  // cause code (never the cause message, which can carry URLs/credentials)
+  // is what tells a dead port from a network problem.
+  const causeCode = typeof err.cause?.code === "string" ? err.cause.code : "";
+  return causeCode && causeCode !== message ? `${message} (${causeCode})` : message;
 }
 
 export function round2(n) {

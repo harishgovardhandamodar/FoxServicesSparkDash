@@ -307,6 +307,8 @@ export interface TokenChartData {
   range: string;
   groupBy: string;
   unit: "hour" | "day";
+  /** Absent on pre-toggle servers: those charts always include OpenCode usage. */
+  includeOpenCode?: boolean;
   buckets: TokenChartBucket[];
   series: Array<{ id: string; label: string; total: number }>;
 }
@@ -317,10 +319,12 @@ export function fetchTokenChart(params: {
   groupBy: string;
   start?: string;
   end?: string;
+  includeOpenCode?: boolean;
 }): Promise<TokenChartData> {
   const q = new URLSearchParams({ range: params.range, groupBy: params.groupBy });
   if (params.start) q.set("start", params.start);
   if (params.end) q.set("end", params.end);
+  if (params.includeOpenCode !== undefined) q.set("includeOpenCode", params.includeOpenCode ? "1" : "0");
   return apiFetchConditional(`/api/llm-token-totals/chart?${q.toString()}`);
 }
 

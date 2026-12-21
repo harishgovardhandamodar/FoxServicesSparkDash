@@ -21,9 +21,9 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { AuthMode, SparkSnapshot } from "../../api/types";
 import { isWorkerSpark } from "../../api/sparkRole";
-import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
+import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, HALLUCINATION_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
 import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
-import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
+import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, ShieldIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { OpenAccessChip } from "../OpenAccessChip";
 import { ThemeSwitch } from "../ThemeSwitch";
 import { PrivacyToggle } from "./PrivacyToggle";
@@ -388,6 +388,15 @@ export function AppSidebar({
           >
             <TokensIcon className="h-4 w-4" />
             <span className="rail-item__name">{t("nav.tokens")}</span>
+          </a>
+          <a
+            href={idToPath(HALLUCINATION_ID)}
+            className={`rail-item ${activeId === HALLUCINATION_ID ? "is-active" : ""}`}
+            onClick={inApp(() => onSelect(HALLUCINATION_ID))}
+            aria-current={activeId === HALLUCINATION_ID ? "page" : undefined}
+          >
+            <ShieldIcon className="h-4 w-4" />
+            <span className="rail-item__name">{t("nav.hallucination")}</span>
           </a>
           <a
             href={idToPath(LLM_SERVERS_ID)}

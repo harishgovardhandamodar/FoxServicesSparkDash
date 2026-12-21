@@ -44,6 +44,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { atomicWrite, quarantineCorrupt } from "../util/atomicWrite.js";
 import { addTokens, addTokensTo } from "../../src/shared/tokenFormat.js";
+import { OPENCODE_USAGE_SOURCE_ID } from "../../src/shared/tokenSources.js";
 import { LLM_TOKEN_JSON_PATH } from "../config.js";
 
 const FLUSH_MS = 30_000;
@@ -833,9 +834,11 @@ export class LlmTokenLedger {
  * frontend: type splits (generated/cached/computed/unreported), or total
  * tokens per model/spark with the tail folded into "__other".
  */
-LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy = "type", startKey = null, endKey = null, nowMs = Date.now() } = {}) {
+LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy = "type", startKey = null, endKey = null, nowMs = Date.now(), includeOpenCode = true } = {}) {
   const DAY_MS = 86_400_000;
   const HOUR_MS = 3_600_000;
+  const includeOc = includeOpenCode !== false;
+  const isExcludedSeries = (sparkId) => !includeOc && sparkId === OPENCODE_USAGE_SOURCE_ID;
   const isCustom = range === "custom";
   const unit = !isCustom && range === "24h" ? "hour" : "day";
   let keys = [];
@@ -847,7 +850,9 @@ LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy 
     }
   } else if (range === "all") {
     const present = new Set();
-    for (const s of Object.values(this._data.series)) {
+    for (const [key, s] of Object.entries(this._data.series)) {
+      const sep = key.lastIndexOf(":");
+      if (sep > 0 && isExcludedSeries(key.slice(0, sep))) continue;
       for (const k of Object.keys(s.daily || {})) present.add(k);
     }
     keys = [...present].sort().slice(-MAX_DAILY_DAYS);
@@ -868,6 +873,7 @@ LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy 
     const sep = key.lastIndexOf(":");
     if (sep <= 0) continue;
     const sparkId = key.slice(0, sep);
+    if (isExcludedSeries(sparkId)) continue;
     if (s.label && !sparkLabels.has(sparkId)) sparkLabels.set(sparkId, s.label);
     const buckets = unit === "hour" ? s.hourly || {} : s.daily || {};
     for (const [bucketKey, models] of Object.entries(buckets)) {
@@ -922,7 +928,7 @@ LlmTokenLedger.prototype.chartData = function chartData({ range = "7d", groupBy 
     const otherTotal = ranked.slice(MAX_SERIES_CHART).reduce((sum, [, v]) => sum + v, 0);
     if (otherTotal > 0) series.push({ id: "__other", label: "__other", total: otherTotal });
   }
-  return { generatedAt: nowMs, range, groupBy, unit, buckets, series };
+  return { generatedAt: nowMs, range, groupBy, unit, includeOpenCode: includeOc, buckets, series };
 };
 
 LlmTokenLedger.prototype.history = function history(nowMs = Date.now()) {

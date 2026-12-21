@@ -280,4 +280,14 @@ test("describeStreamFetchError maps undici 5-minute idle timeouts", () => {
     "Request aborted or timed out"
   );
   assert.equal(describeStreamFetchError({ message: "ECONNRESET" }), "ECONNRESET");
+  // A refused connection keeps its cause code, so a dead port reads
+  // differently from a network failure — without leaking the cause message.
+  assert.equal(
+    describeStreamFetchError({
+      name: "TypeError",
+      message: "fetch failed",
+      cause: { code: "ECONNREFUSED", message: "connect ECONNREFUSED http://user:secret@127.0.0.1:8888" },
+    }),
+    "fetch failed (ECONNREFUSED)"
+  );
 });

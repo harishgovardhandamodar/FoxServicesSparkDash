@@ -206,6 +206,7 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
           groupBy,
           start: range === "custom" ? customRange.start : undefined,
           end: range === "custom" ? customRange.end : undefined,
+          includeOpenCode,
         });
         if (!cancelled) setServerChart(chart);
       } catch {
@@ -215,15 +216,20 @@ export function TokensPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[];
     return () => {
       cancelled = true;
     };
-  }, [data, range, groupBy, customRange]);
+  }, [data, range, groupBy, customRange, includeOpenCode]);
 
   const grouped = useMemo(() => {
     if (!view) return null;
-    if (serverChart && serverChart.range === range && serverChart.groupBy === groupBy) {
+    if (
+      serverChart &&
+      serverChart.range === range &&
+      serverChart.groupBy === groupBy &&
+      (serverChart.includeOpenCode ?? true) === includeOpenCode
+    ) {
       return { buckets: serverChart.buckets, series: serverChart.series };
     }
     return groupBuckets(view.inRange, view.w.keys, groupBy, { sparkName });
-  }, [view, groupBy, sparkName, serverChart, range]);
+  }, [view, groupBy, sparkName, serverChart, range, includeOpenCode]);
 
   // Drill-down rows: an optional chart-bucket focus scopes the tables to that
   // bucket's retained rows, then the search text filters models/endpoints.

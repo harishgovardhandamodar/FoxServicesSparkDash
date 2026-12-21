@@ -51,6 +51,7 @@ import {
   CoinsIcon,
   ExpandIcon,
   KeyIcon,
+  ShieldIcon,
   DiskIcon,
   WrenchIcon,
   AlertTriangleIcon,
@@ -66,6 +67,7 @@ import {
   OVERVIEW_ID,
   TEMPS_ID,
   TOKENS_ID,
+  HALLUCINATION_ID,
   COST_ID,
   DIAGNOSTICS_ID,
   KIOSK_ID,
@@ -81,6 +83,7 @@ import {
   isStaleSparkId,
 } from "./constants";
 import { TokensPage } from "./components/TokensPage/TokensPage";
+import { HallucinationPage } from "./components/HallucinationPage/HallucinationPage";
 import { CostPage } from "./components/CostPage/CostPage";
 import { DiagnosticsPage } from "./components/DiagnosticsPage/DiagnosticsPage";
 import { ApiKeysPage } from "./components/ApiKeysPage/ApiKeysPage";
@@ -599,6 +602,7 @@ function DashboardApp({ demo = false }: { demo?: boolean }) {
     ];
     cmds.push(
       { id: "nav:tokens", group: t("commands.goTo"), label: t("nav.tokens"), hint: t("commands.page"), icon: <TokensIcon className="h-4 w-4" />, keywords: "Token totals llm tokens generated prompt cached usage", run: () => navigate(TOKENS_ID) },
+      { id: "nav:hallucination", group: t("commands.goTo"), label: t("nav.hallucination"), hint: t("commands.page"), icon: <ShieldIcon className="h-4 w-4" />, keywords: "Hallucination fabricated groundedness judge unverifiable probes truthfulness fake invented facts", run: () => navigate(HALLUCINATION_ID) },
       { id: "nav:llm", group: t("commands.goTo"), label: t("nav.llmServers"), hint: t("commands.page"), icon: <BotIcon className="h-4 w-4" />, keywords: "LLM servers queue prefill decode cache KV tok/s engine models", run: () => navigate(LLM_SERVERS_ID) },
       { id: "nav:cost", group: t("commands.goTo"), label: t("nav.cost"), hint: t("commands.page"), icon: <CoinsIcon className="h-4 w-4" />, keywords: "Cost compare cost price money usd dollars api hosted opus sonnet gpt gemini compare", run: () => navigate(COST_ID) },
       { id: "nav:energy", group: t("commands.goTo"), label: t("nav.energy"), hint: t("commands.page"), icon: <BoltIcon className="h-4 w-4" />, keywords: "Fleet energy power kwh watts cost electricity", run: () => navigate(ENERGY_ID) },
@@ -793,6 +797,8 @@ function DashboardApp({ demo = false }: { demo?: boolean }) {
               <Suspense fallback={<PageLoading />}>
               {activeId === TOKENS_ID ? (
                 <TokensPage sparks={displaySparks} onSelectSpark={navigate} />
+              ) : activeId === HALLUCINATION_ID ? (
+                <HallucinationPage sparks={displaySparks} />
               ) : activeId === LLM_SERVERS_ID ? (
                 <LlmServersPage
                   sparks={displaySparks}

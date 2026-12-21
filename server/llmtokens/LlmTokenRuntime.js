@@ -50,6 +50,7 @@ export function registerLlmTokenTotalsRoute(app, ledger, foxServicesSourceOrOpti
         startKey: typeof req.query.start === "string" ? req.query.start : null,
         endKey: typeof req.query.end === "string" ? req.query.end : null,
         nowMs: now(),
+        includeOpenCode: !(req.query.includeOpenCode === "0" || req.query.includeOpenCode === "false"),
       })
     );
   });

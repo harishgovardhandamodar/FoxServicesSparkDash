@@ -8,8 +8,8 @@ import { bucketKeys } from "./tokenStats";
 import { TokensPage } from "./TokensPage";
 import { resetTokenUsageForTests } from "../../api/sharedQueries";
 
-const { fetchHistory, fetchTotals, fetchRequests } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn(), fetchRequests: vi.fn() }));
-vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn(), fetchTokenChart: vi.fn(async () => { throw new Error("no chart endpoint in test"); }) }));
+const { fetchHistory, fetchTotals, fetchRequests, fetchChart } = vi.hoisted(() => ({ fetchHistory: vi.fn(), fetchTotals: vi.fn(), fetchRequests: vi.fn(), fetchChart: vi.fn() }));
+vi.mock("../../api/client", () => ({ fetchTokenHistory: fetchHistory, resetTokenTotals: vi.fn(), fetchTokenChart: fetchChart }));
 vi.mock("../../api/llmTokenClient", () => ({ fetchLlmTokenTotals: fetchTotals, fetchLlmRequests: fetchRequests }));
 
 const row = (t: string): TokenHistoryRow => ({
@@ -31,6 +31,7 @@ beforeEach(async () => {
   fetchHistory.mockReset().mockResolvedValue(history);
   fetchTotals.mockReset().mockResolvedValue({ range: "all", series: [] });
   fetchRequests.mockReset().mockResolvedValue({ enabled: false, gateways: [], requests: [] });
+  fetchChart.mockReset().mockRejectedValue(new Error("no chart endpoint in test"));
   await act(() => setLocale("en"));
 });
 afterEach(async () => { await act(() => setLocale("en")); });
@@ -228,6 +229,59 @@ it("includes OpenCode usage by default and can exclude it from history and lifet
 
   await act(() => setLocale("zh-CN"));
   expect(container.textContent).toContain("包含 OpenCode");
+  localStorage.clear();
+});
+
+it("passes the Include OpenCode toggle to the server chart", async () => {
+  localStorage.clear();
+  const now = Date.now();
+  const day = bucketKeys("day", 1, now)[0];
+  fetchHistory.mockResolvedValue({
+    generatedAt: now,
+    retention: { days: 35, hours: 72 },
+    firstDay: day,
+    firstHour: null,
+    day: [
+      { ...row(day), modelId: "local-model" },
+      { ...row(day), sparkId: "opencode-usage", port: 0, modelId: "opencode-model", promptTokens: 5_000, completionTokens: 50 },
+    ],
+    hour: [],
+  });
+  // A server chart that honours the flag, the way the real endpoint now does.
+  fetchChart.mockImplementation(async (params: { range: string; groupBy: string; includeOpenCode?: boolean }) => {
+    const include = params.includeOpenCode !== false;
+    const series = include
+      ? [
+          { id: "opencode-model", label: "opencode-model", total: 5_050 },
+          { id: "local-model", label: "local-model", total: 1_100 },
+        ]
+      : [{ id: "local-model", label: "local-model", total: 1_100 }];
+    return {
+      generatedAt: now,
+      range: params.range,
+      groupBy: params.groupBy,
+      unit: "day",
+      includeOpenCode: include,
+      buckets: [{ key: day, total: include ? 6_150 : 1_100, values: Object.fromEntries(series.map((s) => [s.id, s.total])) }],
+      series,
+    };
+  });
+
+  const { container } = render(<TokensPage sparks={[makeSpark()]} />);
+  await flush();
+  act(() => button(container, "Model").click());
+  await flush();
+  const legend = () => container.querySelector(".tk-legend")?.textContent ?? "";
+  expect(legend()).toContain("opencode-model");
+
+  const toggle = container.querySelector<HTMLInputElement>('input[role="switch"]')!;
+  act(() => toggle.click());
+  // The still-loaded included chart must not be reused for the excluded view.
+  expect(legend()).not.toContain("opencode-model");
+  await flush();
+  expect(fetchChart).toHaveBeenCalledWith(expect.objectContaining({ includeOpenCode: false }));
+  expect(legend()).not.toContain("opencode-model");
+  expect(legend()).toContain("local-model");
   localStorage.clear();
 });
 

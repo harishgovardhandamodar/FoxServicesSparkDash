@@ -103,6 +103,8 @@ import { createOpenCodeUsageTokenRuntime } from "./llmtokens/OpenCodeUsageTokens
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
+import { registerHallucinationRoutes } from "./hallucinationRoutes.js";
+import { hallucinationBenchManager } from "./collectors/HallucinationBench.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
@@ -358,12 +360,13 @@ const allowGlobalDestructive = createRateLimiter(30, 60_000);
 /** Anti double-submit only; per-Spark mutex + MAX_ACTIVE_BENCH_JOBS cap load. */
 const benchCooldown = createRateLimiter(1, 3_000);
 
-/** Running decode + prefill + quality jobs across all Sparks. */
+/** Running decode + prefill + quality + hallucination jobs across all Sparks. */
 function activeBenchJobCount() {
   return (
     decodeBenchManager.activeCount() +
     prefillBenchManager.activeCount() +
-    qualityBenchManager.activeCount()
+    qualityBenchManager.activeCount() +
+    hallucinationBenchManager.activeCount()
   );
 }
 
@@ -2348,6 +2351,10 @@ function qualityBenchAllowed(spark, res, body = null) {
     res.status(409).json({ error: "A prefill benchmark is already running for this Spark" });
     return false;
   }
+  if (hallucinationBenchManager.getActive(spark.id)) {
+    res.status(409).json({ error: "A hallucination check is already running for this Spark" });
+    return false;
+  }
 
   return true;
 }
@@ -2665,6 +2672,25 @@ app.post("/api/sparks/:id/llm/quality-bench/:benchId/resume", async (req, res) =
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
+});
+
+/**
+ * Hallucination tab — live probes against a serving model, and a judge score
+ * for a pasted past response. Target resolution reuses the quality bench's;
+ * quotas reuse the bench-start limiters.
+ */
+registerHallucinationRoutes(app, {
+  getSpark: (id) => registry.getSpark(id),
+  resolveContext: (spark, body) => qualityRunContext(spark, body),
+  consumeBenchQuota: (req, res) => consumeBenchStartQuota(req, res),
+  consumeJudgeQuota: (req, res) => {
+    if (!allowBench(principalKey(req), true)) {
+      rejectLimited(res, "Too many hallucination judge requests; try again shortly");
+      return false;
+    }
+    allowBench(principalKey(req));
+    return true;
+  },
 });
 
 /**
