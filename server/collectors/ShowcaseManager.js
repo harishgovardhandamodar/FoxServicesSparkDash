@@ -724,21 +724,23 @@ export class ShowcaseManager {
 
       const timeout = setTimeout(() => ctrl.abort(), PER_REQUEST_TIMEOUT_MS);
 
+      const onDelta = (info) => {
+        if (session.status !== "running") return;
+        this._appendParts(session, stream, {
+          answer: info?.answer,
+          reasoning: info?.reasoning,
+        });
+        this._updateLiveMetrics(stream, info);
+        live.note(streamIndex, stream.tokenCount);
+        this._bumpRev(session);
+      };
+
       return runStreamingRequest(url, body, ctrl.signal, {
         collectContent: true,
         retryOnThinking400: true,
         thinking: session.thinking,
         apiKey: session._apiKey,
-        onDelta: (info) => {
-          if (session.status !== "running") return;
-          this._appendParts(session, stream, {
-            answer: info?.answer,
-            reasoning: info?.reasoning,
-          });
-          this._updateLiveMetrics(stream, info);
-          live.note(streamIndex, stream.tokenCount);
-          this._bumpRev(session);
-        },
+        onDelta,
       })
         .then(async (result) => {
           // Non-vLLM OpenAI-compat servers may 400 on min_tokens / ignore_eos.
@@ -748,27 +750,42 @@ export class ShowcaseManager {
             /^HTTP 400\b/.test(result.error) &&
             (body.min_tokens != null || body.ignore_eos != null)
           ) {
-            result = await runStreamingRequest(
-              url,
-              stripFillForceFields(body),
-              ctrl.signal,
-              {
-                collectContent: true,
-                retryOnThinking400: true,
-                thinking: session.thinking,
-                apiKey: session._apiKey,
-                onDelta: (info) => {
-                  if (session.status !== "running") return;
-                  this._appendParts(session, stream, {
-                    answer: info?.answer,
-                    reasoning: info?.reasoning,
-                  });
-                  this._updateLiveMetrics(stream, info);
-                  live.note(streamIndex, stream.tokenCount);
-                  this._bumpRev(session);
-                },
-              }
-            );
+            result = await runStreamingRequest(url, stripFillForceFields(body), ctrl.signal, {
+              collectContent: true,
+              retryOnThinking400: true,
+              thinking: session.thinking,
+              apiKey: session._apiKey,
+              onDelta,
+            });
+          }
+
+          // Some backends (vLLM serving reasoning GGUFs) swallow streamed text
+          // when the fill-to-max prompt runs to the token cap: usage reports
+          // hundreds of tokens but every delta is empty, leaving a blank
+          // "completed" card. Retry once with the plain prompt and without
+          // the force fields so the answer is actually captured.
+          const generatedSilently =
+            !result.error &&
+            (result.completionTokens ?? 0) > 0 &&
+            !stream.content &&
+            !stream.reasoning &&
+            !(result.answer || "").trim() &&
+            !(result.reasoning || "").trim();
+          if (generatedSilently && !session._abort.signal.aborted) {
+            const plainBody = stripFillForceFields({
+              ...body,
+              messages: [{ role: "user", content: stream.prompt }],
+            });
+            const retry = await runStreamingRequest(url, plainBody, ctrl.signal, {
+              collectContent: true,
+              retryOnThinking400: true,
+              thinking: session.thinking,
+              apiKey: session._apiKey,
+              onDelta,
+            });
+            if (!retry.error && ((retry.answer || "").trim() || (retry.reasoning || "").trim())) {
+              result = retry;
+            }
           }
 
           if (session._abort.signal.aborted && stream.status === "streaming") {

@@ -223,6 +223,9 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
 
   const revRef = useRef<number | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  // True once the user picks a port by hand; the metrics auto-correct below
+  // must not second-guess an explicit choice.
+  const portChosenRef = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = sessionStatus === "running";
@@ -361,11 +364,22 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
       .then((snap) => {
         if (cancelled) return;
         const llmList = Array.isArray(snap?.metrics?.llm) ? snap.metrics.llm : [];
-        const portIndex = ports.indexOf(port);
-        const llm =
-          (portIndex >= 0 ? llmList[portIndex] : null) ||
-          llmList.find((m) => m?.available && m?.modelId) ||
-          llmList[0];
+        const entryFor = (p: number) =>
+          llmList.find((m) => m?.port === p) ?? llmList[ports.indexOf(p)];
+        let llm = entryFor(port);
+        // The default port is just the first configured one, which may be
+        // dead while another endpoint serves a model (e.g. Ollama on 11434
+        // behind a dead 8888): switch to an available endpoint with a model
+        // unless the user picked this port themselves.
+        if (!portChosenRef.current && !llm?.available) {
+          const better =
+            ports.map((p) => ({ p, llm: entryFor(p) })).find((e) => e.llm?.available && e.llm?.modelId) ??
+            ports.map((p) => ({ p, llm: entryFor(p) })).find((e) => e.llm?.available);
+          if (better) {
+            setPort(better.p);
+            llm = better.llm;
+          }
+        }
         const id = llm?.modelId?.trim() || null;
         if (id) setModelId(id);
       })
@@ -876,7 +890,10 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
                 <select
                   value={port}
                   disabled={controlsLocked}
-                  onChange={(e) => setPort(Number(e.target.value))}
+                  onChange={(e) => {
+                    portChosenRef.current = true;
+                    setPort(Number(e.target.value));
+                  }}
                 >
                   {llmPorts.map((p) => (
                     <option key={p} value={p}>
