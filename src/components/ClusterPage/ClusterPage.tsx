@@ -86,6 +86,13 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
   const [containersError, setContainersError] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [containerName, setContainerName] = useState("");
+  const [autoDetected, setAutoDetected] = useState<{
+    sparkId: string;
+    container: PodmanVllmContainer;
+    containers: PodmanVllmContainer[];
+  } | null>(null);
+  const endpointTouchedRef = useRef(false);
+  const autoDetectRanRef = useRef(false);
 
   const [job, setJob] = useState<ClusterBenchJob | null>(null);
   const [report, setReport] = useState<ClusterBenchJob | null>(null);
@@ -161,6 +168,42 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
       void detectContainers(endpointId);
     }
   }, [sourceMode, endpointId, containersFor, detecting, detectContainers]);
+
+  const applyDetected = useCallback(
+    (sparkId: string, list: PodmanVllmContainer[], c: PodmanVllmContainer) => {
+      setSelectedIds((cur) => (cur.includes(sparkId) ? cur : [...cur, sparkId]));
+      setEndpointId(sparkId);
+      setSourceMode("container");
+      setContainers(
+        [...list].sort((a, b) => Number(isDeepSeek(b)) - Number(isDeepSeek(a)) || Number(b.running) - Number(a.running))
+      );
+      setContainersFor(sparkId);
+      selectContainer(c);
+    },
+    [selectContainer]
+  );
+
+  // On load, look for a running DeepSeek container on any online node; when
+  // found, offer it (and pre-select it unless the user already picked settings).
+  useEffect(() => {
+    if (autoDetectRanRef.current || clusterSparks.length === 0) return;
+    autoDetectRanRef.current = true;
+    void (async () => {
+      for (const spark of clusterSparks.filter((s) => s.online)) {
+        try {
+          const res = await listPodmanVllm(spark.id, true);
+          const hit = res.containers.find((c) => c.running && isDeepSeek(c));
+          if (hit) {
+            setAutoDetected({ sparkId: spark.id, container: hit, containers: res.containers });
+            if (!endpointTouchedRef.current) applyDetected(spark.id, res.containers, hit);
+            return;
+          }
+        } catch {
+          /* try the next node */
+        }
+      }
+    })();
+  }, [clusterSparks, applyDetected]);
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -326,6 +369,25 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
       ) : null}
 
       <section className="panel cl-controls" aria-label={t("run")}>
+        {autoDetected && !(sourceMode === "container" && containerName === autoDetected.container.name) ? (
+          <div className="cl-detected" role="status">
+            <span className="cl-badge cl-badge--deepseek">{t("deepseekBadge")}</span>
+            <span className="mono">{autoDetected.container.name}</span>
+            <span className="cl-muted">
+              {nameOf(autoDetected.sparkId)} · {autoDetected.container.servedModel || autoDetected.container.model || ""}
+            </span>
+            <button
+              type="button"
+              className="btn btn--primary btn--sm"
+              onClick={() => {
+                endpointTouchedRef.current = true;
+                applyDetected(autoDetected.sparkId, autoDetected.containers, autoDetected.container);
+              }}
+            >
+              {t("useDetected")}
+            </button>
+          </div>
+        ) : null}
         <div className="cl-field cl-field--wide">
           <span className="eyebrow">{t("nodes")}</span>
           <div className="cl-chips" role="group" aria-label={t("nodes")}>
@@ -352,10 +414,10 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
         <div className="cl-field">
           <span className="eyebrow">{t("endpointSource")}</span>
           <div className="seg" role="group" aria-label={t("endpointSource")}>
-            <button type="button" aria-pressed={sourceMode === "node"} className={sourceMode === "node" ? "is-on" : ""} disabled={running} onClick={() => setSourceMode("node")}>
+            <button type="button" aria-pressed={sourceMode === "node"} className={sourceMode === "node" ? "is-on" : ""} disabled={running} onClick={() => { endpointTouchedRef.current = true; setSourceMode("node"); }}>
               {t("sourceNode")}
             </button>
-            <button type="button" aria-pressed={sourceMode === "container"} className={sourceMode === "container" ? "is-on" : ""} disabled={running} onClick={() => setSourceMode("container")}>
+            <button type="button" aria-pressed={sourceMode === "container"} className={sourceMode === "container" ? "is-on" : ""} disabled={running} onClick={() => { endpointTouchedRef.current = true; setSourceMode("container"); }}>
               {t("sourceContainer")}
             </button>
           </div>
@@ -363,7 +425,7 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
 
         <label className="cl-field">
           <span className="eyebrow">{t("endpoint")}</span>
-          <select value={endpointId} disabled={running} onChange={(e) => { setEndpointId(e.target.value); setModelId(""); }} aria-label={t("endpoint")}>
+          <select value={endpointId} disabled={running} onChange={(e) => { endpointTouchedRef.current = true; setEndpointId(e.target.value); setModelId(""); }} aria-label={t("endpoint")}>
             {selectedIds.map((id) => (
               <option key={id} value={id}>
                 {nameOf(id)}
@@ -428,7 +490,7 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
                     aria-checked={containerName === c.name}
                     className={`cl-container-row${containerName === c.name ? " is-on" : ""}`}
                     disabled={running || !c.running}
-                    onClick={() => selectContainer(c)}
+                    onClick={() => { endpointTouchedRef.current = true; selectContainer(c); }}
                   >
                     <span className="cl-container-row__name">{c.name}</span>
                     <span className="cl-badge">{c.runtime}</span>

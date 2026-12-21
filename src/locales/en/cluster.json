@@ -75,6 +75,7 @@
   "recipeRunning": "Running",
   "recipeStopped": "Stopped",
   "selectContainer": "Select a running container to serve the test.",
+  "useDetected": "Use for benchmark",
   "recipesTitle": "Recipes (MiaAI-Lab)",
   "recipesOnly": "Recipes only",
   "recipesSearch": "Search recipes",

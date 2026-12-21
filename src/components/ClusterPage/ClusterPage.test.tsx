@@ -274,6 +274,20 @@ it("loads the latest history run as a report with charts, fabric and samples", a
   expect(container.textContent).toContain("ConnectX-7 fabric probe");
 });
 
+it("auto-detects the running DeepSeek container on load and pre-selects it for the benchmark", async () => {
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+  await flush();
+
+  const segBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent?.trim() === "Container (Podman/Docker)"
+  )!;
+  expect(segBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(container.textContent).toContain("vllm/vllm-openai:deepseek-v4-flash");
+  expect(runButton(container).disabled).toBe(false);
+});
+
 it("detects a DeepSeek container recipe and runs the test against it", async () => {
   const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
   await flush();

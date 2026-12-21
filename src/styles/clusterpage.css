@@ -12,6 +12,19 @@
   gap: 14px 18px;
   padding: 16px 18px;
 }
+.cl-detected {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--color-success);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-success) 8%, transparent);
+  color: var(--color-text-strong);
+  font-size: 0.85rem;
+}
 .cl-field {
   display: flex;
   flex-direction: column;
