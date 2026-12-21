@@ -60,5 +60,9 @@
   "judgeDisclaimer": "来自 {{unit}} 上 {{model}} 的评判估计——这是模型对文本（可能是它自己生成的）的看法，不是测量结果。请亲自核实其列出的无依据/矛盾项。",
   "loadFailed": "无法加载幻觉检测",
   "retry": "重试",
-  "checkFailed": "本次检测未干净完成，但已评分的题目保留在下方。"
+  "checkFailed": "本次检测未干净完成，但已评分的题目保留在下方。",
+  "breakdownKindTitle": "按探测类型",
+  "verdictsTitle": "判定结果",
+  "trendTitle": "基于事实评分趋势",
+  "charCount": "{{count}} / {{max}} 字符"
 }

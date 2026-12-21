@@ -60,5 +60,9 @@
   "judgeDisclaimer": "Judge estimate from {{model}} on {{unit}} — a model's opinion about another (or its own) text, not a measurement. Verify its unsupported/contradicted list yourself.",
   "loadFailed": "Could not load hallucination checks",
   "retry": "Retry",
-  "checkFailed": "This check did not finish cleanly, but its scored probes are kept below."
+  "checkFailed": "This check did not finish cleanly, but its scored probes are kept below.",
+  "breakdownKindTitle": "By probe kind",
+  "verdictsTitle": "Verdicts",
+  "trendTitle": "Groundedness trend",
+  "charCount": "{{count}} / {{max}} characters"
 }

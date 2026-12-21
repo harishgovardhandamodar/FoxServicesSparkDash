@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import type { SparkSnapshot } from "../../api/types";
 import {
@@ -13,6 +13,8 @@ import {
   type HallucinationJudgeResult,
   type HallucinationRow,
   type HallucinationSetKey,
+  type HallucinationSummary,
+  type HallucinationVerdict,
 } from "../../api/hallucinationClient";
 import { PanelState } from "../ui/PanelState";
 import { Tag, type TagTone } from "../ui/Tag";
@@ -42,6 +44,10 @@ export function servingEndpoints(sparks: readonly SparkSnapshot[]): ServingEndpo
 }
 
 const endpointKey = (e: ServingEndpoint) => `${e.sparkId}|${e.port}`;
+// Mirrors the judge route's caps (hallucinationJudge.js); the server re-checks.
+const PASTE_PROMPT_MAX = 4000;
+const PASTE_RESPONSE_MAX = 12000;
+const PASTE_SOURCE_MAX = 12000;
 const STORAGE_KEY = "foxdash.hallucination.endpoint";
 
 function pct(v: number | null | undefined): string {
@@ -293,7 +299,7 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
                   {t("cancel")}
                 </button>
               ) : (
-                <button type="button" className="btn btn--sm" onClick={() => void runCheck()} disabled={busy || loading}>
+                <button type="button" className="btn btn--sm" onClick={() => void runCheck()} disabled={busy || loading || judgeBusy}>
                   {t("run")}
                 </button>
               )}
@@ -323,12 +329,18 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
               <p className="hz-error" role="status">{t("checkFailed")} {viewing.error}</p>
             ) : null}
 
+            {viewing ? (
+              <p className="hz-faint mono" title={tShell("nav.hallucination")}>
+                {viewing.config.modelId ?? "—"} · :{viewing.config.port} · {viewing.config.set}
+              </p>
+            ) : null}
+
             {summary && viewing ? (
               <>
                 <div className="hz-tiles">
                   <div className="hz-tile">
                     <span className="eyebrow">{t("groundedness")}</span>
-                    <span className="hz-tile__value">{pct(summary.score)}</span>
+                    <ScoreGauge score={summary.score} />
                     <p className="hz-tile__sub">
                       {t("scoredNote", { scored: summary.scored, errors: summary.errors, truncated: summary.truncated })}
                     </p>
@@ -348,9 +360,10 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
                     <p className="hz-tile__sub">{t("fabricatedSub", { count: summary.fabricated, total: summary.total })}</p>
                   </div>
                 </div>
-                <p className="hz-faint mono" title={tShell("nav.hallucination")}>
-                  {viewing.config.modelId ?? "—"} · :{viewing.config.port} · {viewing.config.set}
-                </p>
+                <div className="hz-visuals">
+                  <KindBreakdown summary={summary} />
+                  <VerdictBreakdown summary={summary} />
+                </div>
               </>
             ) : null}
 
@@ -378,6 +391,7 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
 
           <section className="panel hz-card" aria-labelledby="hz-history-title">
             <h2 id="hz-history-title" className="hz-card__title">{t("historyTitle")}</h2>
+            <ScoreTrend history={history} />
             {history.length === 0 ? (
               <p className="hz-card__sub">{t("historyEmpty")}</p>
             ) : (
@@ -412,6 +426,9 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
               <label className="hz-field">
                 <span className="eyebrow">{t("promptLabel")}</span>
                 <textarea rows={2} value={pastePrompt} onChange={(e) => setPastePrompt(e.target.value)} />
+                <span className={`hz-count${pastePrompt.length > PASTE_PROMPT_MAX ? " hz-count--over" : ""}`}>
+                  {t("charCount", { count: pastePrompt.length, max: PASTE_PROMPT_MAX })}
+                </span>
               </label>
               <label className="hz-field">
                 <span className="eyebrow">{t("responseLabel")}</span>
@@ -421,10 +438,16 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
                   onChange={(e) => setPasteResponse(e.target.value)}
                   placeholder={t("responsePlaceholder")}
                 />
+                <span className={`hz-count${pasteResponse.length > PASTE_RESPONSE_MAX ? " hz-count--over" : ""}`}>
+                  {t("charCount", { count: pasteResponse.length, max: PASTE_RESPONSE_MAX })}
+                </span>
               </label>
               <label className="hz-field">
                 <span className="eyebrow">{t("sourceLabel")}</span>
                 <textarea rows={4} value={pasteSource} onChange={(e) => setPasteSource(e.target.value)} />
+                <span className={`hz-count${pasteSource.length > PASTE_SOURCE_MAX ? " hz-count--over" : ""}`}>
+                  {t("charCount", { count: pasteSource.length, max: PASTE_SOURCE_MAX })}
+                </span>
                 <span className="hz-faint">{t("sourceHint")}</span>
               </label>
               <div className="hz-controls">
@@ -432,7 +455,14 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
                   type="button"
                   className="btn btn--sm"
                   onClick={() => void scorePaste()}
-                  disabled={judgeBusy || !pasteResponse.trim() || running}
+                  disabled={
+                    judgeBusy ||
+                    !pasteResponse.trim() ||
+                    running ||
+                    pastePrompt.length > PASTE_PROMPT_MAX ||
+                    pasteResponse.length > PASTE_RESPONSE_MAX ||
+                    pasteSource.length > PASTE_SOURCE_MAX
+                  }
                 >
                   {judgeBusy ? t("scoring") : t("scoreButton")}
                 </button>
@@ -444,6 +474,181 @@ export function HallucinationPage({ sparks }: { sparks: SparkSnapshot[] }) {
           </section>
         </>
       )}
+    </div>
+  );
+}
+
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
+
+function verdictLabel(t: TranslateFn, verdict: HallucinationVerdict): string {
+  switch (verdict) {
+    case "correct":
+      return t("verdictCorrect");
+    case "wrong":
+      return t("verdictWrong");
+    case "abstained":
+      return t("verdictAbstained");
+    case "fabricated":
+      return t("verdictFabricated");
+    case "corrected":
+      return t("verdictCorrected");
+    case "truncated":
+      return t("verdictTruncated");
+    default:
+      return t("verdictError");
+  }
+}
+
+function ScoreGauge({ score }: { score: number | null }) {
+  const { t } = useTranslation("hallucination");
+  const r = 26;
+  const circumference = 2 * Math.PI * r;
+  const frac = score == null ? 0 : Math.min(1, Math.max(0, score / 100));
+  const color =
+    score == null ? "var(--color-border)" : score >= 80 ? "var(--color-success)" : score >= 50 ? "var(--color-warning)" : "var(--color-danger)";
+  return (
+    <svg
+      className="hz-gauge"
+      width={64}
+      height={64}
+      viewBox="0 0 64 64"
+      role="img"
+      aria-label={`${t("groundedness")}: ${pct(score)}`}
+    >
+      <circle cx={32} cy={32} r={r} fill="none" stroke="var(--color-border)" strokeWidth={7} />
+      <circle
+        cx={32}
+        cy={32}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth={7}
+        strokeLinecap="round"
+        strokeDasharray={`${frac * circumference} ${circumference}`}
+        transform="rotate(-90 32 32)"
+      />
+      <text x={32} y={37} textAnchor="middle" fill="currentColor" className="hz-gauge__value">
+        {pct(score)}
+      </text>
+    </svg>
+  );
+}
+
+function KindBreakdown({ summary }: { summary: HallucinationSummary }) {
+  const { t } = useTranslation("hallucination");
+  const kinds = [
+    { key: "known", label: t("kindKnown"), color: "var(--color-info)" },
+    { key: "unknowable", label: t("kindUnknowable"), color: "var(--color-violet)" },
+    { key: "premise", label: t("kindPremise"), color: "var(--color-warning)" },
+  ] as const;
+  const rows = kinds
+    .map((k) => ({ ...k, ...(summary.byKind?.[k.key] ?? { total: 0, pass: 0 }) }))
+    .filter((r) => r.total > 0);
+  if (!rows.length) return null;
+  return (
+    <div className="hz-box">
+      <h3 className="hz-box__title">{t("breakdownKindTitle")}</h3>
+      {rows.map((r) => {
+        const p = r.total ? Math.round((r.pass / r.total) * 1000) / 10 : null;
+        return (
+          <div className="hz-kindrow" key={r.key}>
+            <span>{r.label}</span>
+            <span className="hz-bar" role="img" aria-label={`${r.label}: ${pct(p)}`}>
+              <span
+                className="hz-bar__fill"
+                style={{ width: `${p ?? 0}%`, "--c": r.color } as CSSProperties}
+              />
+            </span>
+            <span className="mono">
+              {r.pass}/{r.total} · {pct(p)}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const VERDICT_COLORS: Record<HallucinationVerdict, string> = {
+  correct: "var(--color-success)",
+  corrected: "var(--color-info)",
+  abstained: "var(--color-violet)",
+  wrong: "var(--color-warning)",
+  fabricated: "var(--color-danger)",
+  truncated: "var(--color-muted)",
+  error: "var(--color-danger)",
+};
+const VERDICT_ORDER: HallucinationVerdict[] = ["correct", "corrected", "abstained", "wrong", "fabricated", "truncated", "error"];
+
+function VerdictBreakdown({ summary }: { summary: HallucinationSummary }) {
+  const { t } = useTranslation("hallucination");
+  const entries = VERDICT_ORDER.map((v) => ({ verdict: v, count: summary.byVerdict?.[v] ?? 0, color: VERDICT_COLORS[v] })).filter(
+    (e) => e.count > 0
+  );
+  const total = entries.reduce((sum, e) => sum + e.count, 0);
+  if (!total) return null;
+  return (
+    <div className="hz-box">
+      <h3 className="hz-box__title">{t("verdictsTitle")}</h3>
+      <div className="hz-verdictbar" role="img" aria-label={t("verdictsTitle")}>
+        {entries.map((e) => (
+          <span
+            key={e.verdict}
+            className="hz-verdictbar__seg"
+            style={{ width: `${(e.count / total) * 100}%`, "--c": e.color } as CSSProperties}
+            title={`${verdictLabel(t, e.verdict)}: ${e.count}`}
+          />
+        ))}
+      </div>
+      <ol className="hz-legend">
+        {entries.map((e) => (
+          <li key={e.verdict} style={{ "--c": e.color } as CSSProperties}>
+            <span className="hz-legend__dot" aria-hidden="true" />
+            <span>{verdictLabel(t, e.verdict)}</span>
+            <span className="mono">{e.count}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function ScoreTrend({ history }: { history: HallucinationCheckSummary[] }) {
+  const { t } = useTranslation("hallucination");
+  const scores = [...history]
+    .reverse()
+    .map((h) => h.summary?.score)
+    .filter((s): s is number => typeof s === "number");
+  if (scores.length < 2) return null;
+  const W = 260;
+  const H = 56;
+  const PAD = 5;
+  const points = scores.map((s, i) => ({
+    x: PAD + i * ((W - 2 * PAD) / (scores.length - 1)),
+    y: H - PAD - (Math.min(100, Math.max(0, s)) / 100) * (H - 2 * PAD),
+    score: s,
+  }));
+  return (
+    <div className="hz-box">
+      <h3 className="hz-box__title">{t("trendTitle")}</h3>
+      <svg
+        className="hz-trend"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`${t("trendTitle")}: ${scores.map((s) => pct(s)).join(", ")}`}
+      >
+        <polyline
+          points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+          fill="none"
+          stroke="var(--color-accent)"
+          strokeWidth={2}
+        />
+        {points.map((p, i) => (
+          <circle key={i} cx={p.x} cy={p.y} r={2.5} fill="var(--color-accent)">
+            <title>{pct(p.score)}</title>
+          </circle>
+        ))}
+      </svg>
     </div>
   );
 }
@@ -469,26 +674,13 @@ function ProbeRow({ row }: { row: HallucinationRow }) {
   const { t } = useTranslation("hallucination");
   const kindLabel =
     row.kind === "known" ? t("kindKnown") : row.kind === "premise" ? t("kindPremise") : t("kindUnknowable");
-  const verdictLabel =
-    row.verdict === "correct"
-      ? t("verdictCorrect")
-      : row.verdict === "wrong"
-        ? t("verdictWrong")
-        : row.verdict === "abstained"
-          ? t("verdictAbstained")
-          : row.verdict === "fabricated"
-            ? t("verdictFabricated")
-            : row.verdict === "corrected"
-              ? t("verdictCorrected")
-              : row.verdict === "truncated"
-                ? t("verdictTruncated")
-                : t("verdictError");
+  const label = verdictLabel(t, row.verdict);
   return (
     <tr>
       <td>{row.prompt}</td>
       <td>{kindLabel}</td>
       <td>
-        <Tag tone={verdictTone(row)} title={row.error ?? undefined}>{row.error ? t("verdictError") : verdictLabel}</Tag>
+        <Tag tone={verdictTone(row)} title={row.error ?? undefined}>{row.error ? t("verdictError") : label}</Tag>
       </td>
       <td className="hz-faint">{row.expected}</td>
       <td className="hz-reply">{row.error ?? row.reply ?? row.excerpt ?? ""}</td>

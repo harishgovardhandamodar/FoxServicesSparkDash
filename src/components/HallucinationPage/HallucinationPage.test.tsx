@@ -42,8 +42,8 @@ const completedCheck = (): HallucinationCheck => ({
     knownAccuracy: 100,
     hallucinationRate: 50,
     fabricated: 1,
-    byKind: {},
-    byVerdict: {},
+    byKind: { known: { total: 1, pass: 1 }, unknowable: { total: 2, pass: 1 }, premise: { total: 0, pass: 0 } },
+    byVerdict: { correct: 1, fabricated: 1, abstained: 1 },
   },
   rows: [
     {
@@ -94,6 +94,11 @@ it("shows the last check's scores and per-probe verdicts, then runs a new check"
   expect(container.textContent).toContain("Hallucination rate");
   expect(container.textContent).toContain("Krell City");
   expect(container.textContent).toContain("Fabricated");
+  // Visuals: gauge, per-kind breakdown, verdict distribution.
+  expect(container.querySelector('svg[aria-label*="Groundedness"]')).not.toBeNull();
+  expect(container.textContent).toContain("By probe kind");
+  expect(container.textContent).toContain("1/2 · 50%");
+  expect(container.textContent).toContain("Verdicts");
 
   const run = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Run live check")!;
   act(() => run.click());
@@ -173,6 +178,8 @@ it("polls a running check until it completes instead of blanking", async () => {
     await flush();
     expect(container.textContent).toContain("Cancel");
     expect(container.textContent).toContain("1 of 3 probes");
+    // The run's target line is visible while it is still running.
+    expect([...container.querySelectorAll("p.hz-faint.mono")].some((p) => p.textContent?.includes(":8888"))).toBe(true);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500);
@@ -226,4 +233,35 @@ it("shows which endpoint a model-less run targeted", async () => {
   const { container } = render(<HallucinationPage sparks={[multiPortSpark()]} />);
   await flush();
   expect(container.textContent).toContain(":8888");
+});
+
+it("draws a groundedness trend from past checks", async () => {
+  const summaryFor = (score: number) => ({ ...completedCheck().summary!, score });
+  api.list.mockResolvedValue({
+    active: null,
+    last: completedCheck(),
+    history: [
+      { ...completedCheck(), checkId: "h2", summary: summaryFor(80) },
+      { ...completedCheck(), checkId: "h1", summary: summaryFor(50) },
+    ],
+  });
+  const { container } = render(<HallucinationPage sparks={[makeSpark()]} />);
+  await flush();
+  expect(container.textContent).toContain("Groundedness trend");
+  expect(container.querySelector(".hz-trend polyline")).not.toBeNull();
+});
+
+it("flags pasted text over the judge limits and disables scoring", async () => {
+  const { container } = render(<HallucinationPage sparks={[makeSpark()]} />);
+  await flush();
+  const response = container.querySelector<HTMLTextAreaElement>('textarea[placeholder="Paste the model\'s past response…"]')!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(response, "x".repeat(12_001));
+    response.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(container.textContent).toContain("12001 / 12000 characters");
+  expect(container.querySelector(".hz-count--over")).not.toBeNull();
+  const scoreButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Score with judge model")!;
+  expect(scoreButton.disabled).toBe(true);
+  expect(api.judge).not.toHaveBeenCalled();
 });
