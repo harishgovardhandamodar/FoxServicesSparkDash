@@ -681,6 +681,12 @@
   .skip-link {
     display: none !important;
   }
+  /* Overview's print sheet hides the whole app except .fleet-report;
+     rescue the cluster report the same way. */
+  .cl-report,
+  .cl-report * {
+    visibility: visible !important;
+  }
   .app-shell {
     display: block !important;
   }
