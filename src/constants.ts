@@ -8,6 +8,8 @@ export const HALLUCINATION_ID = "__hallucination__";
 export const TERMINAL_ID = "__terminal__";
 /** Design & architecture page: how the app works, trust boundaries, diagrams. */
 export const DESIGN_ID = "__design__";
+/** Spark-Cluster page: ConnectX-7 fabric + large-model serving cluster tests. */
+export const CLUSTER_ID = "__cluster__";
 export const ENERGY_ID = "__energy__";
 export const TEMPS_ID = "__temps__";
 export const ACTIVITY_ID = "__activity__";
@@ -46,6 +48,7 @@ const FIXED_PATHS: Record<string, string> = {
   [HALLUCINATION_ID]: "/hallucinations",
   [TERMINAL_ID]: "/terminal",
   [DESIGN_ID]: "/design",
+  [CLUSTER_ID]: "/spark-cluster",
   [ENERGY_ID]: "/energy",
   [TEMPS_ID]: "/temps",
   [ACTIVITY_ID]: "/activity",

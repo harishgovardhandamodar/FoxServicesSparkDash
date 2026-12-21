@@ -71,6 +71,7 @@ import {
   HALLUCINATION_ID,
   TERMINAL_ID,
   DESIGN_ID,
+  CLUSTER_ID,
   COST_ID,
   DIAGNOSTICS_ID,
   KIOSK_ID,
@@ -89,6 +90,7 @@ import { TokensPage } from "./components/TokensPage/TokensPage";
 import { HallucinationPage } from "./components/HallucinationPage/HallucinationPage";
 import { TerminalPage } from "./components/TerminalPage/TerminalPage";
 import { DesignPage } from "./components/DesignPage/DesignPage";
+import { ClusterPage } from "./components/ClusterPage/ClusterPage";
 import { CostPage } from "./components/CostPage/CostPage";
 import { DiagnosticsPage } from "./components/DiagnosticsPage/DiagnosticsPage";
 import { ApiKeysPage } from "./components/ApiKeysPage/ApiKeysPage";
@@ -610,6 +612,7 @@ function DashboardApp({ demo = false }: { demo?: boolean }) {
       { id: "nav:hallucination", group: t("commands.goTo"), label: t("nav.hallucination"), hint: t("commands.page"), icon: <ShieldIcon className="h-4 w-4" />, keywords: "Hallucination fabricated groundedness judge unverifiable probes truthfulness fake invented facts", run: () => navigate(HALLUCINATION_ID) },
       { id: "nav:terminal", group: t("commands.goTo"), label: t("nav.terminal"), hint: t("commands.page"), icon: <TerminalIcon className="h-4 w-4" />, keywords: "Terminal shell ssh console command line nodes", run: () => navigate(TERMINAL_ID) },
       { id: "nav:design", group: t("commands.goTo"), label: t("nav.design"), hint: t("commands.page"), icon: <NetworkIcon className="h-4 w-4" />, keywords: "Design architecture trust boundaries security gateway diagrams mermaid how it works", run: () => navigate(DESIGN_ID) },
+      { id: "nav:cluster", group: t("commands.goTo"), label: t("nav.cluster"), hint: t("commands.page"), icon: <GridIcon className="h-4 w-4" />, keywords: "Spark cluster ConnectX-7 fabric RoCE benchmark DeepSeek prefill decode energy throughput VRAM report", run: () => navigate(CLUSTER_ID) },
       { id: "nav:llm", group: t("commands.goTo"), label: t("nav.llmServers"), hint: t("commands.page"), icon: <BotIcon className="h-4 w-4" />, keywords: "LLM servers queue prefill decode cache KV tok/s engine models", run: () => navigate(LLM_SERVERS_ID) },
       { id: "nav:cost", group: t("commands.goTo"), label: t("nav.cost"), hint: t("commands.page"), icon: <CoinsIcon className="h-4 w-4" />, keywords: "Cost compare cost price money usd dollars api hosted opus sonnet gpt gemini compare", run: () => navigate(COST_ID) },
       { id: "nav:energy", group: t("commands.goTo"), label: t("nav.energy"), hint: t("commands.page"), icon: <BoltIcon className="h-4 w-4" />, keywords: "Fleet energy power kwh watts cost electricity", run: () => navigate(ENERGY_ID) },
@@ -810,6 +813,8 @@ function DashboardApp({ demo = false }: { demo?: boolean }) {
                 <TerminalPage sparks={displaySparks} />
               ) : activeId === DESIGN_ID ? (
                 <DesignPage />
+              ) : activeId === CLUSTER_ID ? (
+                <ClusterPage sparks={displaySparks} />
               ) : activeId === LLM_SERVERS_ID ? (
                 <LlmServersPage
                   sparks={displaySparks}

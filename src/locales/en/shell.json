@@ -5,6 +5,7 @@
     "hallucination": "Hallucination checks",
     "terminal": "Terminal",
     "design": "Design & architecture",
+    "cluster": "Spark-Cluster",
     "cost": "Cost compare",
     "energy": "Fleet energy",
     "temps": "Temps",

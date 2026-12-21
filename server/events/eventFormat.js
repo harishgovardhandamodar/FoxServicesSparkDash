@@ -1,6 +1,6 @@
 /** Human-readable event builders shared by index.js, monitors and benches. */
 
-const BENCH_LABEL = { decode: "Decode bench", prefill: "Prefill bench", quality: "Quality bench" };
+const BENCH_LABEL = { decode: "Decode bench", prefill: "Prefill bench", quality: "Quality bench", cluster: "Cluster bench" };
 
 /**
  * Build an event input for a finished bench job.

@@ -1,0 +1,167 @@
+import { act } from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { makeSpark } from "../../testing/fixtures";
+import { flush, render } from "../../testing/render";
+import { ClusterPage } from "./ClusterPage";
+import type { ClusterBenchJob } from "../../api/clusterClient";
+
+vi.mock("../../api/clusterClient", () => ({
+  startClusterBench: vi.fn(),
+  getActiveClusterBench: vi.fn(),
+  getClusterBench: vi.fn(),
+  listClusterBenchHistory: vi.fn(),
+  cancelClusterBench: vi.fn(),
+  clearClusterBenchHistory: vi.fn(),
+}));
+vi.mock("../../api/client", () => ({
+  startShowcase: vi.fn(),
+  getShowcase: vi.fn(),
+  cancelShowcase: vi.fn(),
+  cancelShowcaseBeacon: vi.fn(),
+}));
+
+import {
+  getActiveClusterBench,
+  getClusterBench,
+  listClusterBenchHistory,
+  startClusterBench,
+} from "../../api/clusterClient";
+
+const mockedStart = vi.mocked(startClusterBench);
+const mockedActive = vi.mocked(getActiveClusterBench);
+const mockedGet = vi.mocked(getClusterBench);
+const mockedList = vi.mocked(listClusterBenchHistory);
+
+function completedJob(): ClusterBenchJob {
+  return {
+    benchId: "run-1",
+    status: "completed",
+    sparkId: "spark-a",
+    createdAt: 1700000000000,
+    startedAt: 1700000000000,
+    finishedAt: 1700000060000,
+    config: {
+      nodeIds: ["spark-a", "spark-b"],
+      endpointSparkId: "spark-a",
+      port: 8000,
+      modelId: "deepseek-v4-flash",
+      promptTokens: 16384,
+      maxTokens: 400,
+      concurrencies: [1, 2],
+      temperature: 0.7,
+      fabric: true,
+      fabricBytes: 536870912,
+    },
+    progress: { phase: "done", message: "Completed", elapsedMs: 60000, currentConcurrency: null, live: null },
+    results: {
+      endpointSparkId: "spark-a",
+      endpointName: "Spark spark-a",
+      nodeIds: ["spark-a", "spark-b"],
+      modelId: "deepseek-v4-flash",
+      port: 8000,
+      durationMs: 60000,
+      prefill: { promptTokens: 16000, prefillTps: 800, ttftMs: 20000, totalMs: 20100, completionTokens: 100, error: null },
+      waves: [
+        { concurrency: 1, streamsOk: 1, streamsFailed: 0, meanDecodeTps: 40, medianDecodeTps: 40, meanTtftMs: 300, aggregateDecodeTps: 40, totalCompletionTokens: 400, durationMs: 10000, error: null },
+        { concurrency: 2, streamsOk: 2, streamsFailed: 0, meanDecodeTps: 38, medianDecodeTps: 38, meanTtftMs: 320, aggregateDecodeTps: 76, totalCompletionTokens: 800, durationMs: 10500, error: null },
+      ],
+      peakDecodeTps: 76,
+      totalCompletionTokens: 1300,
+      energy: {
+        totalWh: 2.5,
+        byNode: {
+          "spark-a": { wh: 1.5, coveredMs: 60000, peakMemBytes: 40e9, memTotalBytes: 128e9 },
+          "spark-b": { wh: 1.0, coveredMs: 60000, peakMemBytes: 30e9, memTotalBytes: 128e9 },
+        },
+        whPer1kTokens: 1.9,
+      },
+      fabric: [
+        { from: "spark-a", to: "spark-b", fromIp: "10.100.48.2", toIp: "10.100.48.3", netdev: "enp1s0f1np1", linkRateGbps: 200, bytes: 536870912, seconds: 2.5, gbps: 171.8, method: "python3 socket bulk transfer" },
+      ],
+      samples: [
+        { kind: "decode x1", prompt: "Say the word ok", output: "cluster answer", promptTokens: 120, completionTokens: 400, ttftMs: 300, decodeTps: 40, error: null },
+      ],
+      series: [
+        { t: 1700000000000, watts: 150, fabricBps: 1e9, memUsed: 70e9, nodes: { "spark-a": { watts: 100, memUsed: 40e9, memTotal: 128e9, roceBps: 1e9 }, "spark-b": { watts: 50, memUsed: 30e9, memTotal: 128e9, roceBps: 0 } } },
+        { t: 1700000030000, watts: 160, fabricBps: 2e9, memUsed: 72e9, nodes: { "spark-a": { watts: 110, memUsed: 41e9, memTotal: 128e9, roceBps: 2e9 }, "spark-b": { watts: 50, memUsed: 31e9, memTotal: 128e9, roceBps: 0 } } },
+        { t: 1700000060000, watts: 155, fabricBps: 1.5e9, memUsed: 71e9, nodes: { "spark-a": { watts: 105, memUsed: 40e9, memTotal: 128e9, roceBps: 1.5e9 }, "spark-b": { watts: 50, memUsed: 30e9, memTotal: 128e9, roceBps: 0 } } },
+      ],
+    },
+    error: null,
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks();
+  mockedActive.mockResolvedValue({ job: null });
+  mockedList.mockResolvedValue({ runs: [] });
+  mockedGet.mockResolvedValue(completedJob());
+  mockedStart.mockResolvedValue({
+    ...completedJob(),
+    benchId: "run-live",
+    status: "running",
+    results: null,
+    progress: { phase: "decode", message: "Decode wave ×2…", elapsedMs: 5000, currentConcurrency: 2, live: { fleetWatts: 180, fabricBps: 3e9, memUsedTotal: 70e9 } },
+  });
+});
+
+const runButton = (c: HTMLElement) =>
+  [...c.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Run cluster test")!;
+
+it("preselects two online nodes and starts a run with them", async () => {
+  const runningJob = {
+    ...completedJob(),
+    benchId: "run-live",
+    status: "running",
+    results: null,
+    progress: { phase: "decode", message: "Decode wave ×2…", elapsedMs: 5000, currentConcurrency: 2, live: { fleetWatts: 180, fabricBps: 3e9, memUsedTotal: 70e9 } },
+  };
+  mockedStart.mockResolvedValue(runningJob);
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+
+  const pressed = [...container.querySelectorAll<HTMLButtonElement>(".cl-chip[aria-pressed='true']")];
+  expect(pressed.length).toBeGreaterThanOrEqual(2);
+  expect(runButton(container).disabled).toBe(false);
+  mockedActive.mockResolvedValue({ job: runningJob });
+
+  act(() => runButton(container).click());
+  await flush();
+  await flush();
+
+  expect(mockedStart).toHaveBeenCalledTimes(1);
+  const arg = mockedStart.mock.calls[0][0];
+  expect(arg.nodeIds).toEqual(["spark-a", "spark-b"]);
+  expect(arg.endpointSparkId).toBe("spark-a");
+  expect(container.textContent).toContain("Decode wave ×2…");
+  expect(container.textContent).toContain("180 W");
+});
+
+it("loads the latest history run as a report with charts, fabric and samples", async () => {
+  const done = completedJob();
+  mockedList.mockResolvedValue({
+    runs: [
+      {
+        benchId: done.benchId,
+        status: "completed",
+        createdAt: done.createdAt,
+        finishedAt: done.finishedAt,
+        config: done.config,
+        error: null,
+        headline: { prefillTps: 800, peakDecodeTps: 76, totalCompletionTokens: 1300, energyWh: 2.5, fabricGbps: 171.8 },
+      },
+    ],
+  });
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+  await flush();
+
+  expect(container.textContent).toContain("Prefill throughput");
+  expect(container.textContent).toContain("800 tok/s");
+  expect(container.textContent).toContain("171.8 Gbps");
+  expect(container.textContent).toContain("cluster answer");
+  expect(container.textContent).toContain("ConnectX-7 fabric probe");
+});

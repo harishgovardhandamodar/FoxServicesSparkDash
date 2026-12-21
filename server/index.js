@@ -106,6 +106,7 @@ import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerHallucinationRoutes } from "./hallucinationRoutes.js";
 import { registerTerminalWebSocketServer, TERMINAL_PATH } from "./terminal/terminalSessions.js";
 import { hallucinationBenchManager } from "./collectors/HallucinationBench.js";
+import { ClusterBenchManager } from "./collectors/ClusterBench.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
 import { createAuditMiddleware } from "./audit.js";
@@ -367,7 +368,8 @@ function activeBenchJobCount() {
     decodeBenchManager.activeCount() +
     prefillBenchManager.activeCount() +
     qualityBenchManager.activeCount() +
-    hallucinationBenchManager.activeCount()
+    hallucinationBenchManager.activeCount() +
+    clusterBenchManager.activeCount()
   );
 }
 
@@ -513,12 +515,26 @@ const allowToolEval = createRateLimiter(30, 60_000);
 // ─── Monitor map ─────────────────────────────────────────
 const monitors = new Map();
 
+// Spark-Cluster bench: ConnectX-7 fabric probe + large-model serving test
+// across the selected nodes, with per-node energy/memory sampling.
+const clusterBenchManager = new ClusterBenchManager({
+  getSpark: (id) => registry.getSpark(id),
+  getSnapshot: (id) => monitors.get(id)?.snapshot() ?? null,
+});
+clusterBenchManager.setEventSink((kind, job) => {
+  const sparkId = job.config?.endpointSparkId || null;
+  const name = sparkId ? registry.getSpark(sparkId)?.name || sparkId : null;
+  const ev = benchEvent(kind, job, name);
+  if (ev) recordEvent({ ...ev, sparkId, sparkName: name });
+});
+
 /** True while a bench, showcase or model launch owns the unit: stream-samples pause. */
 function llmStreamSampleBlocked(sparkId) {
   return Boolean(
     decodeBenchManager.getActive(sparkId) ||
     prefillBenchManager.getActive(sparkId) ||
     qualityBenchManager.getActive(sparkId) ||
+    clusterBenchManager.getActiveForSpark(sparkId) ||
     showcaseManager.getActive(sparkId) ||
     launcherManager.activeJob(sparkId)
   );
@@ -2174,6 +2190,120 @@ app.delete("/api/sparks/:id/llm/bench/:benchId", (req, res) => {
 });
 
 /**
+ * Spark-Cluster test: ConnectX-7 fabric probe + large-model serving bench
+ * (prefill probe, decode waves) with per-node energy/memory sampling.
+ *
+ * POST body: { nodeIds: string[], endpointSparkId, port?, modelId?,
+ *              promptTokens?, maxTokens?, concurrencies?, temperature?, fabric? }
+ * Returns 202 job; poll GET /api/cluster-bench/active or /:benchId.
+ */
+app.post("/api/cluster-bench", async (req, res) => {
+  const body = req.body || {};
+  const nodeIds = [...new Set((Array.isArray(body.nodeIds) ? body.nodeIds : []).map(String))];
+  const nodes = nodeIds.map((id) => registry.getSpark(id));
+  if (nodes.some((s) => !s)) return res.status(404).json({ error: "Spark not found" });
+  const endpointSparkId = String(body.endpointSparkId || nodeIds[0] || "");
+  const endpoint = registry.getSpark(endpointSparkId);
+  if (!endpoint) return res.status(404).json({ error: "Spark not found" });
+  if (!nodeIds.includes(endpointSparkId)) {
+    return res.status(400).json({ error: "The serving endpoint must be one of the selected nodes" });
+  }
+  if (endpoint.workerNode) {
+    return res.status(400).json({ error: "Worker nodes do not expose a local LLM API" });
+  }
+  if (endpoint.llmMonitoring === false) {
+    return res.status(400).json({ error: "LLM monitoring is disabled for this Spark" });
+  }
+  if (showcaseManager.getActive(endpoint.id)) {
+    return res.status(409).json({ error: "A prompt showcase is already running for this Spark" });
+  }
+  if (decodeBenchManager.getActive(endpoint.id)) {
+    return res.status(409).json({ error: "A decode benchmark is already running for this Spark" });
+  }
+  if (prefillBenchManager.getActive(endpoint.id)) {
+    return res.status(409).json({ error: "A prefill benchmark is already running for this Spark" });
+  }
+  if (qualityBenchManager.getActive(endpoint.id)) {
+    return res.status(409).json({ error: "A quality benchmark is already running for this Spark" });
+  }
+  if (activeBenchJobCount() >= MAX_ACTIVE_BENCH_JOBS) {
+    return res.status(429).json({ error: `Global active benchmark cap (${MAX_ACTIVE_BENCH_JOBS}) reached; wait for a job to finish` });
+  }
+  const monitor = monitors.get(endpoint.id);
+  const ports =
+    Array.isArray(endpoint.llmPorts) && endpoint.llmPorts.length ? endpoint.llmPorts : [resolveLlmPort(endpoint)];
+  let target;
+  try {
+    target = await benchHttpTarget(endpoint, ports, body);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+  if (target.custom) {
+    return res.status(400).json({ error: "Cluster tests run against node-local endpoints only (no Podman container targets)" });
+  }
+  let modelId = body.modelId || null;
+  if (monitor) {
+    const snap = monitor.snapshot();
+    const llmList = Array.isArray(snap?.metrics?.llm) ? snap.metrics.llm : [];
+    const portIndex = ports.indexOf(target.port);
+    const llm =
+      (portIndex >= 0 ? llmList[portIndex] : null) || llmList.find((m) => m?.available) || llmList[0];
+    if (!modelId) modelId = llm?.modelId || null;
+  }
+  if (!consumeBenchStartQuota(req, res)) return;
+  try {
+    const job = clusterBenchManager.start({
+      nodeIds,
+      endpointSparkId,
+      port: target.port,
+      modelId,
+      host: target.host,
+      tls: target.tls,
+      apiKey: target.apiKey,
+      resolveTarget: target.resolveTarget,
+      promptTokens: body.promptTokens,
+      maxTokens: body.maxTokens,
+      concurrencies: body.concurrencies,
+      temperature: body.temperature,
+      fabric: body.fabric,
+      fabricBytes: body.fabricBytes,
+    });
+    res.status(202).json(job);
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+app.get("/api/cluster-bench/active", (req, res) => {
+  const job = clusterBenchManager.activeJob;
+  res.json({ job: job ? clusterBenchManager.publicJob(job) : null });
+});
+
+app.get("/api/cluster-bench/history", (req, res) => {
+  res.json({ runs: clusterBenchManager.listHistory() });
+});
+
+app.delete("/api/cluster-bench/history", (req, res) => {
+  if (clusterBenchManager.activeJob) {
+    return res.status(409).json({ error: "Cannot clear history while a cluster test is running" });
+  }
+  res.json(clusterBenchManager.clearHistory());
+});
+
+app.get("/api/cluster-bench/:benchId", (req, res) => {
+  const job = clusterBenchManager.get(req.params.benchId);
+  if (!job) return res.status(404).json({ error: "Cluster benchmark not found" });
+  res.json(job);
+});
+
+/** Cancel a running cluster test (POST so read-only tokens cannot cancel). */
+app.post("/api/cluster-bench/:benchId/cancel", (req, res) => {
+  const ok = clusterBenchManager.cancel(req.params.benchId);
+  if (!ok) return res.status(404).json({ error: "Cluster benchmark not found" });
+  res.json({ success: true });
+});
+
+/**
  * Prefill throughput + TTFT at selected context sizes (up to 300k).
  *
  * POST body: { port?, contextSizes: number[] }
@@ -3493,6 +3623,7 @@ async function shutdown(signal) {
     qualityBenchManager.interruptAll(
       "Interrupted — server restarted while the benchmark was running"
     );
+    clusterBenchManager.stop();
   } catch (err) {
     console.error("[Fox-Dash] failed to finalize benchmarks:", err.message);
   }
