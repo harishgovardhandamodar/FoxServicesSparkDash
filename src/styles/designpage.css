@@ -1,0 +1,59 @@
+/* Design & architecture page: prose sections with Mermaid diagrams. */
+.dp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.dp-section {
+  padding: 18px 20px;
+  min-width: 0;
+}
+.dp-section h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.dp-section h3 {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.dp-section p {
+  margin: 0 0 12px;
+  max-width: 82ch;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+.dp-section p:last-child {
+  margin-bottom: 0;
+}
+.dp-diagram {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 14px;
+  overflow-x: auto;
+  background: var(--color-surface);
+}
+.dp-diagram svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.dp-diagram__note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--color-warning);
+}
+.dp-diagram__source {
+  margin: 0;
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-muted);
+  white-space: pre;
+}

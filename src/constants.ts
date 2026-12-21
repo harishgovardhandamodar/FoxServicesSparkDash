@@ -6,6 +6,8 @@ export const TOKENS_ID = "__tokens__";
 export const HALLUCINATION_ID = "__hallucination__";
 /** Terminal page: interactive shells on the nodes, in a grid. */
 export const TERMINAL_ID = "__terminal__";
+/** Design & architecture page: how the app works, trust boundaries, diagrams. */
+export const DESIGN_ID = "__design__";
 export const ENERGY_ID = "__energy__";
 export const TEMPS_ID = "__temps__";
 export const ACTIVITY_ID = "__activity__";
@@ -43,6 +45,7 @@ const FIXED_PATHS: Record<string, string> = {
   [TOKENS_ID]: "/tokens",
   [HALLUCINATION_ID]: "/hallucinations",
   [TERMINAL_ID]: "/terminal",
+  [DESIGN_ID]: "/design",
   [ENERGY_ID]: "/energy",
   [TEMPS_ID]: "/temps",
   [ACTIVITY_ID]: "/activity",

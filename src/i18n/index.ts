@@ -20,6 +20,7 @@ import enStorage from "../locales/en/storage.json";
 import enDiagnostics from "../locales/en/diagnostics.json";
 import enHallucination from "../locales/en/hallucination.json";
 import enTerminal from "../locales/en/terminal.json";
+import enDesign from "../locales/en/design.json";
 
 export type Locale = "en";
 export const LOCALE_STORAGE_KEY = "foxdash-locale";
@@ -44,14 +45,14 @@ export function detectLocale(): Locale {
 export const i18n = createInstance();
 void i18n.use(initReactI18next).init({
   resources: {
-    en: { settings: enSettings, shell: enShell, overview: enOverview, spark: enSpark, activity: enActivity, statistics: enStatistics, devices: enDevices, hardware: enHardware, shareCards: enShareCards, toolMessages: enToolMessages, tooleval: enTooleval, benchmarks: enBenchmarks, showcase: enShowcase, apiKeys: enApiKeys, training: enTraining, storage: enStorage, diagnostics: enDiagnostics, hallucination: enHallucination, terminal: enTerminal, serverMessages: enServerMessages },
+    en: { settings: enSettings, shell: enShell, overview: enOverview, spark: enSpark, activity: enActivity, statistics: enStatistics, devices: enDevices, hardware: enHardware, shareCards: enShareCards, toolMessages: enToolMessages, tooleval: enTooleval, benchmarks: enBenchmarks, showcase: enShowcase, apiKeys: enApiKeys, training: enTraining, storage: enStorage, diagnostics: enDiagnostics, hallucination: enHallucination, terminal: enTerminal, design: enDesign, serverMessages: enServerMessages },
   },
   lng: detectLocale(),
   fallbackLng: "en",
   supportedLngs: ["en"],
   load: "currentOnly",
   defaultNS: "settings",
-  ns: ["settings", "shell", "overview", "spark", "activity", "statistics", "devices", "hardware", "shareCards", "toolMessages", "tooleval", "benchmarks", "showcase", "apiKeys", "training", "storage", "diagnostics", "hallucination", "terminal", "serverMessages"],
+  ns: ["settings", "shell", "overview", "spark", "activity", "statistics", "devices", "hardware", "shareCards", "toolMessages", "tooleval", "benchmarks", "showcase", "apiKeys", "training", "storage", "diagnostics", "hallucination", "terminal", "design", "serverMessages"],
   interpolation: { escapeValue: false },
   returnEmptyString: false,
   initAsync: false,

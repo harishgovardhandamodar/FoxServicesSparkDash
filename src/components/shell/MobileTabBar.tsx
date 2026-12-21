@@ -5,9 +5,9 @@ import { useTranslation } from "react-i18next";
 import { useFocusTrap } from "../../hooks/useFocusTrap";
 import { useInertBackground } from "../../hooks/useInertBackground";
 import type { SparkSnapshot } from "../../api/types";
-import { ACTIVITY_ID, API_KEYS_ID, DIAGNOSTICS_ID, TRAINING_ID, benchId, benchTypeOf, COST_ID, ENERGY_ID, HALLUCINATION_ID, TERMINAL_ID, isPageId, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID } from "../../constants";
+import { ACTIVITY_ID, API_KEYS_ID, DIAGNOSTICS_ID, TRAINING_ID, benchId, benchTypeOf, COST_ID, DESIGN_ID, ENERGY_ID, HALLUCINATION_ID, TERMINAL_ID, isPageId, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID } from "../../constants";
 import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
-import { BoltIcon, ChartIcon, CoinsIcon, DiskIcon, GearIcon, GridIcon, KeyIcon, ListIcon, PlusIcon, ServerIcon, ShieldIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
+import { BoltIcon, ChartIcon, CoinsIcon, DiskIcon, GearIcon, GridIcon, KeyIcon, ListIcon, NetworkIcon, PlusIcon, ServerIcon, ShieldIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { isThrottling, railSubLabel } from "./sparkSummary";
 import { useBenchLabels } from "./useBenchLabels";
 import { ShutdownAll } from "../ShutdownAll";
@@ -68,7 +68,7 @@ export function MobileTabBar({ sparks, activeId, onSelect, onAdd, onOpenSettings
     return () => document.removeEventListener("keydown", onKey);
   }, [sheet]);
   // Which tab the sliding highlight sits under (-1 hides it, e.g. while on a Settings dialog).
-  const statsActive = activeId === TOKENS_ID || activeId === HALLUCINATION_ID || activeId === TERMINAL_ID || activeId === COST_ID || (showApiKeys && activeId === API_KEYS_ID) || (showTraining && activeId === TRAINING_ID) || activeId === ENERGY_ID || activeId === TEMPS_ID || activeId === ACTIVITY_ID || activeId === STORAGE_ID || activeId === DIAGNOSTICS_ID;
+  const statsActive = activeId === TOKENS_ID || activeId === HALLUCINATION_ID || activeId === TERMINAL_ID || activeId === DESIGN_ID || activeId === COST_ID || (showApiKeys && activeId === API_KEYS_ID) || (showTraining && activeId === TRAINING_ID) || activeId === ENERGY_ID || activeId === TEMPS_ID || activeId === ACTIVITY_ID || activeId === STORAGE_ID || activeId === DIAGNOSTICS_ID;
   const tabIndex =
     sheetKind === "sparks" ? 1 : sheetKind === "stats" ? 2 : activeId === OVERVIEW_ID ? 0 : onSpark ? 1 : statsActive ? 2 : -1;
   const pageButton = (id: string, label: string, icon: ReactNode, compact = false) => (
@@ -126,6 +126,7 @@ export function MobileTabBar({ sparks, activeId, onSelect, onAdd, onOpenSettings
                       [TOKENS_ID, t("nav.tokens"), <TokensIcon key="t" className="h-4 w-4" />],
                       [HALLUCINATION_ID, t("nav.hallucination"), <ShieldIcon key="hz" className="h-4 w-4" />],
                       [TERMINAL_ID, t("nav.terminal"), <TerminalIcon key="tm" className="h-4 w-4" />],
+                      [DESIGN_ID, t("nav.design"), <NetworkIcon key="ds" className="h-4 w-4" />],
                       [COST_ID, t("nav.cost"), <CoinsIcon key="c" className="h-4 w-4" />],
                       [ENERGY_ID, t("nav.energy"), <BoltIcon key="e" className="h-4 w-4" />],
                       [TEMPS_ID, t("nav.temps"), <ThermometerIcon key="tp" className="h-4 w-4" />],
