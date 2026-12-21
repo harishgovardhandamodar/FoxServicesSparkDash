@@ -1,6 +1,6 @@
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchSparkMetrics, fetchSparks, listShowcase } from "../../api/client";
+import { fetchSparkMetrics, fetchSparks, getShowcase, listShowcase, startShowcase } from "../../api/client";
 import type { SparkConfig, SparkSnapshot } from "../../api/types";
 import { setLocale } from "../../i18n";
 import { makeSpark } from "../../testing/fixtures";
@@ -73,4 +73,52 @@ it("auto-corrects the default port to an available endpoint with a model", async
   const portSelect = container.querySelector<HTMLSelectElement>("select")!;
   expect(portSelect.value).toBe("11434");
   expect(container.textContent).toContain("qwen3.8:27b");
+});
+
+it("offers the selected endpoint's models and sends the chosen one on Run", async () => {
+  const spark = makeSpark();
+  spark.llmPorts = [8888, 11434];
+  spark.metrics = {
+    ...spark.metrics,
+    llm: [
+      { port: 8888, available: false, backend: null, modelId: null, models: [], loadedModels: [] },
+      {
+        port: 11434, available: true, backend: "ollama", modelId: "qwen3.8:27b",
+        models: ["qwen3.8:27b", "llama3.2:3b", "gemma4:31b"], loadedModels: ["qwen3.8:27b"],
+      },
+    ] as unknown as SparkSnapshot["metrics"]["llm"],
+  };
+  vi.mocked(fetchSparks).mockResolvedValue({ sparks: [spark as unknown as SparkConfig] });
+  vi.mocked(fetchSparkMetrics).mockResolvedValue({ metrics: { llm: spark.metrics.llm } } as never);
+  vi.mocked(listShowcase).mockResolvedValue({ active: null, history: [] });
+  vi.mocked(startShowcase).mockResolvedValue({ sessionId: "s1", status: "running" });
+  vi.mocked(getShowcase).mockResolvedValue({
+    sessionId: "s1", sparkId: "spark-1", status: "completed", rev: 1, port: 11434,
+    modelId: "llama3.2:3b", streams: [],
+  } as never);
+  const { container } = render(<ShowcasePage sparkId="spark-1" embedded />);
+  await flush();
+  await flush();
+
+  const modelSelect = [...container.querySelectorAll<HTMLSelectElement>("select")].find((s) =>
+    [...s.options].some((o) => o.textContent === "llama3.2:3b")
+  )!;
+  expect(modelSelect).toBeTruthy();
+  expect(modelSelect.value).toBe("qwen3.8:27b");
+
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(modelSelect, "llama3.2:3b");
+    modelSelect.dispatchEvent(new Event("input", { bubbles: true }));
+    modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await flush();
+  expect(modelSelect.value).toBe("llama3.2:3b");
+
+  const run = [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Run")!;
+  act(() => run.click());
+  await flush();
+  expect(vi.mocked(startShowcase)).toHaveBeenCalledWith(
+    "spark-1",
+    expect.objectContaining({ port: 11434, modelId: "llama3.2:3b" })
+  );
 });

@@ -202,6 +202,7 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
   const [terminalCount, setTerminalCount] = useState(4);
   const [port, setPort] = useState(8888);
   const [modelId, setModelId] = useState<string | null>(() => readModelQuery());
+  const [modelOptions, setModelOptions] = useState<string[]>([]);
   const [maxTokens, setMaxTokens] = useState(DEFAULT_MAX_TOKENS);
   const [temperature, setTemperature] = useState(DEFAULT_TEMPERATURE);
   const [thinking, setThinking] = useState(false);
@@ -226,6 +227,9 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
   // True once the user picks a port by hand; the metrics auto-correct below
   // must not second-guess an explicit choice.
   const portChosenRef = useRef(false);
+  // True once the user picks a model by hand; the metrics sync below must
+  // not override that choice (a new port resets it).
+  const modelChosenRef = useRef(false);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const running = sessionStatus === "running";
@@ -380,8 +384,18 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
             llm = better.llm;
           }
         }
-        const id = llm?.modelId?.trim() || null;
-        if (id) setModelId(id);
+        const opts = [
+          ...new Set(
+            [llm?.modelId, ...(llm?.models ?? []), ...(llm?.loadedModels ?? [])]
+              .map((m) => (typeof m === "string" ? m.trim() : ""))
+              .filter(Boolean)
+          ),
+        ];
+        setModelOptions(opts);
+        if (!modelChosenRef.current) {
+          const id = llm?.modelId?.trim() || opts[0] || null;
+          if (id) setModelId(id);
+        }
       })
       .catch(() => {
         /* keep query / prior modelId */
@@ -686,7 +700,10 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
       if (row.maxTokens != null) setMaxTokens(row.maxTokens);
       if (row.temperature != null) setTemperature(row.temperature);
       if (typeof row.thinking === "boolean") setThinking(row.thinking);
-      if (row.modelId) setModelId(row.modelId);
+      if (row.modelId) {
+        modelChosenRef.current = true;
+        setModelId(row.modelId);
+      }
       if (
         row.promptType === "text" ||
         row.promptType === "structural" ||
@@ -892,6 +909,10 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
                   disabled={controlsLocked}
                   onChange={(e) => {
                     portChosenRef.current = true;
+                    // A new endpoint has its own models: drop back to its default.
+                    modelChosenRef.current = false;
+                    setModelId(null);
+                    setModelOptions([]);
                     setPort(Number(e.target.value));
                   }}
                 >
@@ -900,6 +921,27 @@ export function ShowcasePage({ sparkId, embedded = false }: ShowcasePageProps) {
                       {p}
                     </option>
                   ))}
+                </select>
+              </label>
+              <label className="showcase-field">
+                <span className="showcase-field__label">{t("text.model")}</span>
+                <select
+                  value={modelId ?? ""}
+                  disabled={controlsLocked}
+                  onChange={(e) => {
+                    modelChosenRef.current = true;
+                    setModelId(e.target.value || null);
+                  }}
+                >
+                  <option value="">{t("text.modelAuto")}</option>
+                  {modelOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                  {modelId && !modelOptions.includes(modelId) ? (
+                    <option value={modelId}>{modelId}</option>
+                  ) : null}
                 </select>
               </label>
               <label className="showcase-field">
