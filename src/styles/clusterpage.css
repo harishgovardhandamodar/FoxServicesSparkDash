@@ -710,7 +710,8 @@
     box-shadow: none !important;
     padding: 0 !important;
   }
-  .cl-report .btn {
+  .cl-report .btn,
+  .cl-report .cl-check {
     display: none !important;
   }
   .cl-report svg {

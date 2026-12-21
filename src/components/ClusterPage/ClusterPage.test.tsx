@@ -412,3 +412,43 @@ it("prints the report through window.print with a dated document title", async (
     printSpy.mockRestore();
   }
 });
+
+it("redacts IPs around print when the toggle is on and restores them afterwards", async () => {
+  const done = completedJob();
+  mockedList.mockResolvedValue({
+    runs: [
+      {
+        benchId: done.benchId,
+        status: "completed",
+        createdAt: done.createdAt,
+        finishedAt: done.finishedAt,
+        config: done.config,
+        error: null,
+        headline: null,
+      },
+    ],
+  });
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+  await flush();
+
+  const report = container.querySelector(".cl-report")!;
+  expect(report.textContent).toContain("10.100.48.2");
+  const toggle = [...container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((i) =>
+    i.closest("label")?.textContent?.includes("Redact")
+  )!;
+  act(() => toggle.click());
+  await flush();
+
+  act(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+  });
+  expect(report.textContent).not.toContain("10.100.48.2");
+  expect(report.textContent).toContain("•••");
+
+  act(() => {
+    window.dispatchEvent(new Event("afterprint"));
+  });
+  expect(report.textContent).toContain("10.100.48.2");
+});

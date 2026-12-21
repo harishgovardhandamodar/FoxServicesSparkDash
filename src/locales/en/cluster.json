@@ -22,6 +22,7 @@
   "endpointHint": "The endpoint node serves the model; every selected node is sampled for power, memory and ConnectX-7 traffic while the test runs.",
   "reportTitle": "Report",
   "printPdf": "Print / PDF",
+  "redactIps": "Redact IP addresses",
   "kpiPrefill": "Prefill throughput",
   "kpiTtft": "First-token latency",
   "kpiPeakDecode": "Peak aggregate decode",

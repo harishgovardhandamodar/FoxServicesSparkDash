@@ -51,6 +51,52 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+const REDACT_KEY = "foxdash.cluster.redactIps";
+
+function readRedactPref(): boolean {
+  try {
+    return localStorage.getItem(REDACT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Replace IP addresses in every text node under `root` (tables, samples,
+ * chart labels) and return a restore function. Used around window.print()
+ * so a saved PDF can be shared without node addresses.
+ */
+function redactReportIps(root: HTMLElement): () => void {
+  const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g;
+  const IPV6 = /\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b/g;
+  const changed: { node: Text; original: string }[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent) return NodeFilter.FILTER_REJECT;
+      const tag = parent.tagName;
+      if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "INPUT") {
+        return NodeFilter.FILTER_REJECT;
+      }
+      const value = node.nodeValue || "";
+      return value.match(IPV4) || value.match(IPV6) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    },
+  });
+  let current: Node | null;
+  while ((current = walker.nextNode())) {
+    const textNode = current as Text;
+    const original = textNode.nodeValue || "";
+    const redacted = original.replace(IPV6, "•••").replace(IPV4, "•••");
+    if (redacted !== original) {
+      changed.push({ node: textNode, original });
+      textNode.nodeValue = redacted;
+    }
+  }
+  return () => {
+    for (const c of changed) c.node.nodeValue = c.original;
+  };
+}
+
 /** DeepSeek V4 Flash (or any DeepSeek) container by name, image, model or command. */
 function isDeepSeek(c: PodmanVllmContainer): boolean {
   return /deepseek/i.test(`${c.name} ${c.image} ${c.model ?? ""} ${c.servedModelName ?? ""} ${c.servedModel ?? ""} ${c.command}`);
@@ -745,6 +791,30 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
 
 function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string) => string }) {
   const { t } = useTranslation("cluster");
+  const reportRef = useRef<HTMLElement | null>(null);
+  const [redactIps, setRedactIps] = useState<boolean>(() => readRedactPref());
+  const redactRef = useRef(redactIps);
+  redactRef.current = redactIps;
+
+  // Redact IPs in the printed report only; the on-screen report is untouched.
+  useEffect(() => {
+    let restore: (() => void) | null = null;
+    const before = () => {
+      if (redactRef.current && reportRef.current && !restore) restore = redactReportIps(reportRef.current);
+    };
+    const after = () => {
+      restore?.();
+      restore = null;
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+      after();
+    };
+  }, []);
+
   const r = job.results;
   if (!r) return null;
   const cfg = job.config;
@@ -781,7 +851,7 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
   ];
 
   return (
-    <section className="panel cl-report">
+    <section className="panel cl-report" ref={reportRef}>
       <div className="cl-report__head">
         <h2>{t("reportTitle")}</h2>
         <span className="cl-hint">
@@ -794,6 +864,21 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
             </>
           ) : null}
         </span>
+        <label className="cl-check">
+          <input
+            type="checkbox"
+            checked={redactIps}
+            onChange={(e) => {
+              setRedactIps(e.target.checked);
+              try {
+                localStorage.setItem(REDACT_KEY, e.target.checked ? "1" : "0");
+              } catch {
+                /* preference is a convenience */
+              }
+            }}
+          />
+          <span>{t("redactIps")}</span>
+        </label>
         <button
           type="button"
           className="btn btn--ghost btn--sm"
