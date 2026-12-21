@@ -42,18 +42,6 @@ describe("UpdateAvailableDialog", () => {
     expect(dialog()!.querySelector<HTMLAnchorElement>("a")!.href).toBe(CHANGELOG_URL);
   });
 
-  it("follows the shell language", async () => {
-    render(<UpdateAvailableDialog status={status} open onClose={() => {}} />);
-    await act(async () => setLocale("zh-CN"));
-    const text = dialog()!.textContent ?? "";
-    expect(text).toContain("有可用更新");
-    expect(text).toContain("v2.76.0");
-    expect(text).toContain("不会自行更新");
-    expect(text).toContain(UPGRADE_COMMAND);
-    await act(async () => setLocale("en"));
-    expect(dialog()!.textContent).toContain("Fox-Dash never updates itself");
-  });
-
   it("falls back to a link when upstream has no notes", () => {
     render(<UpdateAvailableDialog status={{ ...status, notes: null }} open onClose={() => {}} />);
     expect(dialog()!.textContent).toContain("Release notes are in the changelog");

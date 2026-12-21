@@ -112,16 +112,13 @@ describe("TempsPage", () => {
     expect(container.textContent).toContain("Warming up");
   });
 
-  it("keeps the selected range while labels update after a locale change", async () => {
+  it("keeps the selected range in the subtitle after switching ranges", async () => {
     mockedGet.mockResolvedValue(resp([60, 61]));
     const { container } = render(<TempsPage sparks={[makeSpark("a")]} />);
     await flush();
     act(() => button(container, "Last 7 d").click());
     await flush();
-    await act(async () => { await i18n.changeLanguage("zh-CN"); });
-    expect(container.textContent).toContain("最近 7 天");
-    expect(container.textContent).not.toContain("over the last 7 days");
-    expect(container.textContent).toContain("最近 7 天 的集群 GPU 温度");
+    expect(container.textContent).toContain("over the last 7 days");
     expect(mockedGet).toHaveBeenCalledWith(expect.anything(), 7 * DAY_MS);
   });
 });

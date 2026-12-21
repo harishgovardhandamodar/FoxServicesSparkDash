@@ -36,17 +36,17 @@ function reply(ids, { lp = -1, topK = 3, bos = false, promptTokenIds = true } = 
 }
 const jsonResponse = (status, body) => ({ status, ok: status < 300, text: async () => JSON.stringify(body), json: async () => body });
 
-test("the corpus is frozen with a version, a hash and 9 documents; items carry them", () => {
+test("the corpus is frozen with a version, a hash and 7 documents; items carry them", () => {
   const corpus = loadFidelityCorpus();
-  assert.equal(corpus.version, 1);
+  assert.equal(corpus.version, 2);
   assert.equal(corpus.sha256.length, 64);
-  assert.equal(corpus.docs.length, 9);
+  assert.equal(corpus.docs.length, 7);
   const items = fidelityItems();
   assert.equal(items[0].id, "fid-prose-readme-a");
   assert.equal(items[0].category, "fidelity");
   assert.equal(items[0].corpusSha256, corpus.sha256);
   assert.ok(items[0].bytes >= items[0].chars);
-  assert.ok(items.some((it) => it.lang === "zh-CN"));
+  assert.ok(items.some((it) => it.lang === "en"));
 });
 
 test("fidelityK: the default, capped by the engine", () => {

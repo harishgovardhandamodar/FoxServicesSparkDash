@@ -30,7 +30,6 @@ import { SettingRow, ToggleRow } from "./SettingRows";
 import { AlertsDialog } from "./AlertsDialog";
 import { BrowserAlertsSettings } from "./BrowserAlertsSettings";
 import { FleetGpuClock, type FleetGpuClockApi } from "./FleetGpuClock";
-import { LanguageSelector } from "./LanguageSelector";
 import "../styles/dialogs.css";
 
 interface SettingsDialogProps {
@@ -413,8 +412,6 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
 
         <div className="modal-sheet__body">
           {loading && <p className="bench-sheet__hint">{t("dialog.loading")}</p>}
-
-          <LanguageSelector />
 
           <SettingRow
             title={t("appearance.title")}

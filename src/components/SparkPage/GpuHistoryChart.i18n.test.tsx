@@ -71,18 +71,6 @@ describe("GpuHistoryChart i18n", () => {
     expect(container.querySelector('button[title="Raw AMD card / 7"]')?.textContent).toBe("AMD GPU 7");
 
     storageSet.mockClear();
-    await act(() => setLocale("zh-CN"));
-    expect(container.textContent).toContain("所有 GPU");
-    expect(container.textContent).toContain("功耗");
-    expect(container.querySelector('[role="img"]')?.getAttribute("aria-label")).toBe("GPU 利用率、功耗和温度历史");
-    expect(container.querySelector('button[title="Raw AMD card / 7"]')?.textContent).toBe("AMD GPU 7");
-    expect(chartPaths(container)).toEqual(paths);
-    expect(localStorage.getItem("foxdash.gpuChart.view")).toBe("all");
-    expect(localStorage.getItem("foxdash.gpuChart.metric")).toBe("powerPct");
-    expect(vi.mocked(getGpuHistory).mock.calls).toHaveLength(requests);
-    expect(chartStorageWrites(storageSet.mock.calls)).toEqual([]);
-
-    storageSet.mockClear();
     await act(() => setLocale("en"));
     expect(container.textContent).toContain("All GPUs");
     expect(container.textContent).toContain("Power");

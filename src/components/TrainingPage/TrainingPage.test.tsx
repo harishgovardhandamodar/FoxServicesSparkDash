@@ -113,19 +113,6 @@ it("does not poll a hidden page, aborts its own request on unmount and never ove
   expect(fetchTrainingProgress).toHaveBeenCalledOnce();
 });
 
-it("relocalizes labels without refetching or changing worker text, stage values and document IDs", async () => {
-  const { container } = render(<TrainingPage />);
-  await flush();
-  await act(async () => setLocale("zh-CN"));
-  expect(container.querySelector("h1")?.textContent).toBe("训练进度");
-  expect(container.textContent).toContain("Synthetic classification");
-  expect(container.textContent).toContain("0 / 未知 steps");
-  expect(container.textContent).toContain("报告的剩余时间：0 秒");
-  await act(async () => setLocale("en"));
-  expect(container.querySelector("h1")?.textContent).toBe("Training progress");
-  expect(fetchTrainingProgress).toHaveBeenCalledOnce();
-});
-
 it("shows unsupported/unavailable units, config errors and collection limits independently of empty data", async () => {
   const data = report();
   data.runs = [];
@@ -166,7 +153,4 @@ it("keeps successful worker reports visible while warning about partially unread
   expect(container.querySelector(".training-count")?.textContent).toBe("10 / 10 samples");
   expect(container.textContent).toContain("0 / unknown steps");
   expect(container.textContent).not.toContain("No progress documents");
-  await act(async () => setLocale("zh-CN"));
-  expect(notice.textContent).toContain("部分采集");
-  expect(notice.textContent).toContain("Some progress documents could not be read");
 });

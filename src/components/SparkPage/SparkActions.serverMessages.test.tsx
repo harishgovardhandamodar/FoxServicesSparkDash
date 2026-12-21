@@ -23,8 +23,6 @@ it("rerenders stored API descriptors without repeating a power action", async ()
   act(() => [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Wake"))!.click());
   await flush();
   expect(container.textContent).toContain("Spark not found");
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("找不到 Spark");
   await act(() => setLocale("en"));
   expect(container.textContent).toContain("Spark not found");
   expect(wakeSpark).toHaveBeenCalledExactlyOnceWith("raw-host");
@@ -35,10 +33,6 @@ it("keeps translated action controls alongside server descriptors", async () => 
   const { container } = render(<SparkActions spark={makeSpark("raw-model-host")} onEdit={() => {}} />);
   expect(container.textContent).toContain("Edit");
   expect(container.textContent).toContain("Shut down");
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("编辑");
-  expect(container.textContent).toContain("关机");
-  expect(container.textContent).not.toContain("Shut down");
   expect(shutdownSpark).not.toHaveBeenCalled();
   expect(wakeSpark).not.toHaveBeenCalled();
 });

@@ -35,34 +35,6 @@ describe("SettingsDialog: Allow sudo password over plain http", () => {
     await act(() => setLocale("en"));
   });
 
-  it("translates the security explanation and preserves the pending choice across language changes", async () => {
-    await open({ allowPlainSudoPassword: false });
-    expect(byLabel("Allow sudo password over plain http").getAttribute("aria-checked")).toBe("false");
-
-    await act(() => setLocale("zh-CN"));
-    const toggle = byLabel("允许通过明文 HTTP 输入 sudo 密码");
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
-    expect(document.body.textContent).toContain("密码会在网络中以未加密形式传输，因此仅应在可信网络中开启。");
-    expect(document.body.textContent).toContain("默认关闭；关闭时，只有通过 HTTPS 或从 Spark 本机访问时才接受密码。");
-    expect(document.body.textContent).toContain("保存此设置后，页面会重新加载。");
-    expect(document.body.textContent).not.toContain("Lets you type a sudo password");
-    act(() => toggle.click());
-
-    await act(() => setLocale("en"));
-    expect(byLabel("Allow sudo password over plain http").getAttribute("aria-checked")).toBe("true");
-    expect(document.body.textContent).toContain("The password then crosses your network unencrypted");
-    expect(updateSettings).not.toHaveBeenCalled();
-    expect(reloadPage).not.toHaveBeenCalled();
-
-    await act(() => setLocale("zh-CN"));
-    expect(byLabel("允许通过明文 HTTP 输入 sudo 密码").getAttribute("aria-checked")).toBe("true");
-    await act(async () => save("保存").click());
-    await flush();
-    expect(updateSettings).toHaveBeenCalledTimes(1);
-    expect(updateSettings).toHaveBeenCalledWith({ ...base, allowPlainSudoPassword: true });
-    expect(reloadPage).toHaveBeenCalledTimes(1);
-  });
-
   it("reloads the page after saving when it was turned on", async () => {
     await open({ allowPlainSudoPassword: false });
     act(() => byLabel("Allow sudo password over plain http").click());

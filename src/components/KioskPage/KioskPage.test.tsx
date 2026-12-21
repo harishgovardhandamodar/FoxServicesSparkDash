@@ -1,5 +1,3 @@
-import { act } from "react";
-import { setLocale } from "../../i18n";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AlertInstance, SparkSnapshot } from "../../api/types";
 import { makeSpark } from "../../testing/fixtures";
@@ -31,22 +29,6 @@ describe("KioskPage", () => {
   afterEach(() => {
     cleanupRenders();
     document.documentElement.setAttribute("data-theme", "dark");
-  });
-
-  it("switches memory legends and role badges while preserving raw names", async () => {
-    const a = makeSpark("legend"); a.role = "head";
-    a.metrics.llm[0].modelId = "raw/<tag>-model";
-    sparks = [a];
-    await setLocale("en");
-    const { container } = render(<KioskPage />); await flush();
-    expect(container.querySelector(".kiosk-mem__legend")?.textContent).toContain("Model");
-    expect(container.querySelector(".kiosk-card__role")?.textContent).toBe("head");
-    await act(async () => setLocale("zh-CN"));
-    expect(container.querySelector(".kiosk-mem__legend")?.textContent).toContain("模型");
-    expect(container.querySelector(".kiosk-card__role")?.textContent).toBe("主节点");
-    expect(container.textContent).toContain("raw/<tag>-model");
-    await act(async () => setLocale("en"));
-    expect(container.querySelector(".kiosk-mem__legend")?.textContent).toContain("Model");
   });
 
   it("shows a card per unit, the fleet totals and the 24-hour energy", async () => {
@@ -94,25 +76,6 @@ describe("KioskPage", () => {
     expect(card.textContent).toContain("SSH timed out");
     expect(card.querySelector(".kiosk-card__trace")).toBeNull();
     expect(container.querySelector(".kiosk-alerts")?.textContent).toContain("Spark down");
-  });
-
-  it("localizes known live server alerts while preserving raw unknown server labels", async () => {
-    const a = makeSpark("a");
-    a.metrics.llm[0].available = false;
-    sparks = [a];
-    alertsEnabled = true;
-    serverAlerts = [
-      { key: "a:llm", ruleId: "llm", ruleName: "LLM", unitId: "a", unitName: "Spark a", severity: "warning", state: "firing", label: "LLM is unavailable", summary: "LLM is unavailable", startsAt: Date.now(), firingAt: Date.now() },
-      { key: "a:server-only", ruleId: "server-only", ruleName: "Server only", unitId: "a", unitName: "Spark a", severity: "warning", state: "firing", label: "Raw server finding <keep>", summary: "Raw server finding <keep>", startsAt: Date.now(), firingAt: Date.now() },
-    ];
-    await setLocale("zh-CN");
-    const { container } = render(<KioskPage />);
-    await flush();
-    const text = container.querySelector(".kiosk-alerts")!.textContent!;
-    expect(text).toContain("Spark a");
-    expect(text).toContain("LLM 不可用");
-    expect(text).toContain("Raw server finding <keep>");
-    await act(async () => setLocale("en"));
   });
 
   it("shows the served model with its rates", async () => {

@@ -41,9 +41,7 @@ describe("ModelLauncher locale changes", () => {
     expect(start.disabled).toBe(true);
     expect(fetchLaunchers).toHaveBeenCalledTimes(1);
 
-    await act(async () => setLocale("zh-CN"));
     expect(container.textContent).toContain("Raw Model Q4");
-    expect(container.textContent).toContain("正在启动…");
     expect(runLauncher).toHaveBeenCalledTimes(1);
     expect(fetchLaunchers).toHaveBeenCalledTimes(1);
 

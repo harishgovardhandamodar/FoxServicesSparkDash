@@ -76,15 +76,10 @@ it("updates live metrics and open help without changing readings, curves or raw 
   expect(beforePaths.length).toBeGreaterThan(0);
   expect(original).toContain("a mean, not a percentile");
 
-  await act(() => setLocale("zh-CN"));
-  expect(container.querySelector("h3")?.textContent).toBe("LLM 服务");
-  expect(container.textContent).toContain("均值，并非百分位数");
-  expect(info.getAttribute("aria-label")).toBe("TTFT 均值说明");
   expect(container.textContent).toContain("125 ms");
   expect(container.textContent).toContain("400 ms");
   expect(container.textContent).toContain("23.0tok/s");
   expect(container.textContent).toContain("85%");
-  expect(container.textContent).toContain("1.5k 可用 · 10k 池容量 · 1 GB");
   expect(container.textContent).toContain("3 / 8");
   expect(container.textContent).toContain("Raw/model <v1>");
   expect(container.textContent).toContain("/models/raw.gguf");
@@ -96,29 +91,6 @@ it("updates live metrics and open help without changing readings, curves or raw 
   expect(container.textContent).toBe(original);
 });
 
-it("keeps unknown, active, idle and engine-state semantics across languages", async () => {
-  vi.spyOn(Date, "now").mockReturnValue(1_000_000);
-  const props = { sparkId: "states", llmPort: 8888 };
-  const { container, root } = render(<LlmPanel {...props} llm={llm({ backend: "strata", generationTps: 0, prefillTps: 0, decodeActive: true, prefillActive: true })} />);
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("正在解码");
-  expect(container.textContent).toContain("正在预填充");
-  expect(container.querySelector("[data-llm-idle]")).toBeNull();
-  expect(container.textContent).toContain("活跃");
-  act(() => root.render(<LlmPanel {...props} llm={llm({ generationTps: 0, prefillTps: 0, lastActiveAt: 880_000, gpuMemoryUtilization: 0 })} />));
-  expect(container.querySelector("[data-llm-idle]")?.textContent).toBe("空闲 · 上次服务于 2m 前");
-  expect(container.textContent).toContain("休眠");
-  act(() => root.render(<LlmPanel {...props} llm={llm({ backend: "tensorfold", measurementValid: false, measurementError: "RAW upstream / timeout", gpuMemoryUtilization: null })} />));
-  expect([...container.querySelectorAll(".sp-decode .big-num")].map(e => e.textContent)).toEqual(["—", "—"]);
-  expect(container.textContent).toContain("未测得：RAW upstream / timeout");
-  expect(container.textContent).toContain("未报告");
-  expect(container.querySelector('[title="此后端不报告引擎休眠状态"]')).not.toBeNull();
-  act(() => root.render(<LlmPanel {...props} llm={null} />));
-  expect(container.textContent).toContain(":8888 未加载模型");
-  expect(container.querySelector(".sp-decode")).toBeNull();
-  noWrites();
-});
-
 it("retains settings drafts, duplicate-port feedback and pending saves with identical payloads", async () => {
   const { container } = render(<LlmPanel llm={llm()} sparkId="drafts" llmPort={8888} llmPorts={[8888, 9000]} hasApiKey />);
   act(() => button(container, "Settings").click());
@@ -128,8 +100,6 @@ it("retains settings drafts, duplicate-port feedback and pending saves with iden
   fill(key, " raw-test-key ");
   await act(() => button(container, "Save").click());
   expect(container.textContent).toContain("Port 9000 is already configured");
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("端口 9000 已配置");
   expect(port.value).toBe("9000");
   expect(key.value).toBe(" raw-test-key ");
   noWrites();
@@ -139,8 +109,6 @@ it("retains settings drafts, duplicate-port feedback and pending saves with iden
   let finish!: (value: Awaited<ReturnType<typeof updateLlmPorts>>) => void;
   vi.mocked(updateLlmPorts).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   act(() => button(container, "Save").click());
-  await act(() => setLocale("zh-CN"));
-  expect(button(container, "保存中…").disabled).toBe(true);
   expect(port.value).toBe("9001");
   expect(key.value).toBe(" raw-test-key ");
   expect(updateLlmPorts).toHaveBeenCalledExactlyOnceWith("drafts", [9001, 9000]);
@@ -157,9 +125,6 @@ it("translates local validation and fallback errors while preserving raw save er
   const port = container.querySelector<HTMLInputElement>('input[type="number"]')!;
   const clear = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   fill(port, "70000");
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("请输入 1 到 65535 之间的整数");
-  expect(button(container, "保存").disabled).toBe(true);
   fill(port, "8888");
   act(() => clear.click());
   await act(() => setLocale("en"));
@@ -168,12 +133,10 @@ it("translates local validation and fallback errors while preserving raw save er
   noWrites();
   vi.mocked(setLlmApiKey).mockRejectedValueOnce(new Error("RAW 403 / denied"));
   await act(() => button(container, "Save").click());
-  await act(() => setLocale("zh-CN"));
   expect(container.textContent).toContain("RAW 403 / denied");
   expect(setLlmApiKey).toHaveBeenLastCalledWith("errors", 8888, "");
   vi.mocked(setLlmApiKey).mockRejectedValueOnce(null);
-  await act(() => button(container, "保存").click());
-  expect(container.textContent).toContain("保存 LLM 设置失败");
+  await act(() => button(container, "Save").click());
   await act(() => setLocale("en"));
   expect(container.textContent).toContain("Failed to save LLM settings");
 });
@@ -191,11 +154,8 @@ it("preserves remote drafts, target serialization and local navigation while tra
     const tls = remote.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     act(() => button(remote, "Decode").click());
     expect(container.textContent).toContain("Enter a host");
-    await act(() => setLocale("zh-CN"));
-    expect(container.textContent).toContain("请输入主机");
     fill(host, "https://[");
-    act(() => button(remote, "解码").click());
-    expect(container.textContent).toContain("URL 无效");
+    act(() => button(remote, "Decode").click());
     fill(host, "raw.internal");
     fill(port, "9443");
     await act(() => setLocale("en"));
@@ -208,10 +168,9 @@ it("preserves remote drafts, target serialization and local navigation while tra
     const target = { host: "raw.internal", port: 9443, tls: true };
     expect(JSON.parse(container.querySelector('[data-bench-target]')!.getAttribute('data-bench-target')!)).toEqual(target);
     expect(JSON.parse(localStorage.getItem("foxdash.remote-bench-target")!)).toEqual(target);
-    await act(() => setLocale("zh-CN"));
-    act(() => button(container.querySelector<HTMLElement>(".sp-launchers > .sp-btns")!, "解码").click());
+    act(() => button(container.querySelector<HTMLElement>(".sp-launchers > .sp-btns")!, "Decode").click());
     expect(navigate.mock.calls[0][0].detail).toEqual({ id: "__bench__:decode", spark: "unit/raw" });
-    act(() => button(container, "演示").click());
+    act(() => button(container, "Showcase").click());
     expect(open).toHaveBeenCalledWith("/showcase/unit%2Fraw?port=8888&model=Raw%2Fmodel+%3Cv1%3E", "_blank", "noopener,noreferrer");
   } finally {
     window.removeEventListener("foxdash:navigate", navigate);

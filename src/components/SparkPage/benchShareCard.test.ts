@@ -183,20 +183,20 @@ describe("share card model", () => {
     });
   });
 
-  it("changes localized card chrome without changing measured values or layout inputs", () => {
+  it("changes custom card chrome without changing measured values or layout inputs", () => {
     const job = decodeJob();
     const english = buildDecodeShareCard(job, { llmPort: 8888, modelId: "raw/model:Q4" });
-    const chinese = buildDecodeShareCard(job, {
+    const custom = buildDecodeShareCard(job, {
       llmPort: 8888,
       modelId: "raw/model:Q4",
-      labels: { ...DEFAULT_SHARE_CARD_LABELS, decodeTitle: "解码基准测试", load: "负载", aggregate: "总计", stream: "单流", completed: "已完成" },
+      labels: { ...DEFAULT_SHARE_CARD_LABELS, decodeTitle: "Test de décodage", load: "Charge", aggregate: "Total", stream: "Flux unique", completed: "Terminé" },
     });
-    expect(chinese.title).toBe("解码基准测试");
-    expect(chinese.columns).toEqual({ load: "负载", primary: "总计", secondary: "单流" });
-    expect(chinese.status.label).toBe("已完成");
-    expect(chinese.subtitle).toContain("raw/model:Q4");
-    expect(chinese.rows).toEqual(english.rows);
-    expect(shareCardHeight(chinese)).toBe(shareCardHeight(english));
+    expect(custom.title).toBe("Test de décodage");
+    expect(custom.columns).toEqual({ load: "Charge", primary: "Total", secondary: "Flux unique" });
+    expect(custom.status.label).toBe("Terminé");
+    expect(custom.subtitle).toContain("raw/model:Q4");
+    expect(custom.rows).toEqual(english.rows);
+    expect(shareCardHeight(custom)).toBe(shareCardHeight(english));
   });
 
   it("sorts decode rows by concurrency regardless of arrival order", () => {
@@ -597,9 +597,9 @@ describe("quality share card", () => {
     expect(m.quality?.summary).toBe("2 categories · 70 items · 1m 0s");
     expect([m.quality?.modelName, m.quality?.target, m.quality?.runLabel]).toEqual(["m", "Port 8888", "fp8"]);
     const localized = buildQualityShareCard(qJob(), null, {
-      llmPort: 8888, modelId: "m", qualityCategories: { qa: "问答" },
+      llmPort: 8888, modelId: "m", qualityCategories: { qa: "Questions-réponses" },
     }, 0);
-    expect(localized.quality?.tiles[0]).toMatchObject({ label: "问答", pct: 90, detail: "45/50 items" });
+    expect(localized.quality?.tiles[0]).toMatchObject({ label: "Questions-réponses", pct: 90, detail: "45/50 items" });
   });
 
   it("shows the points change against a compared run", async () => {
@@ -675,8 +675,8 @@ describe("tool eval share card", () => {
   it("preserves STOPPED for tool runs and keeps cancelled benchmark status separate", () => {
     const stopped = { ...run, status: "stopped" as const };
     expect(buildToolEvalShareCard(result(), stopped, {}, 0).status).toEqual({ label: "STOPPED", tone: "warn" });
-    const labels = { ...DEFAULT_SHARE_CARD_LABELS, stopped: "已停止" };
-    expect(buildToolEvalShareCard(result(), stopped, { labels }, 0).status.label).toBe("已停止");
+    const labels = { ...DEFAULT_SHARE_CARD_LABELS, stopped: "Arrêté" };
+    expect(buildToolEvalShareCard(result(), stopped, { labels }, 0).status.label).toBe("Arrêté");
     expect(shareCardStatus("cancelled").label).toBe("CANCELLED");
   });
 
@@ -720,19 +720,19 @@ describe("tool eval share card", () => {
   it("uses optional caller labels for hand-painted card chrome without changing raw safety text", () => {
     const labels = {
       ...DEFAULT_SHARE_CARD_LABELS,
-      toolEvalBench: "工具评测",
-      score: "得分",
-      scenarioOutcomes: "场景结果",
-      safetyWarnings: (count: number) => `安全警告 ${count}`,
-      more: (count: number) => `另有 ${count} 项`,
+      toolEvalBench: "Éval. d'outils",
+      score: "Score",
+      scenarioOutcomes: "Résultats",
+      safetyWarnings: (count: number) => `Alertes ${count}`,
+      more: (count: number) => `+${count} autres`,
     };
     const m = buildToolEvalShareCard(result({ safety_warnings: ["raw warning"] }), run, { labels }, 0);
     const ctx = fakeContext();
     paintShareCard(ctx, m, "dark");
-    expect(ctx.texts).toContain("工具评测");
-    expect(ctx.texts).toContain("得分");
-    expect(ctx.texts).toContain("场景结果");
-    expect(ctx.texts).toContain("安全警告 1");
+    expect(ctx.texts).toContain("Éval. d'outils");
+    expect(ctx.texts).toContain("Score");
+    expect(ctx.texts).toContain("Résultats");
+    expect(ctx.texts).toContain("Alertes 1");
     expect(ctx.texts).toContain("•  raw warning");
   });
 

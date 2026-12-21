@@ -654,7 +654,7 @@ function Tiles({ s, cmp, spec }: { s: Summary; cmp: Comparison | null; spec: (ty
   const period = rangePhrase(t, spec.key);
   const count = spec.count ?? 0;
   const unit = spec.unit === "hour" ? t("tokens.hour", { count }) : t("tokens.day", { count });
-  const previousPeriod = spec.count == null ? t("tokens.periodAll") : i18n.language.startsWith("zh") ? `${count}${unit}` : `${count} ${unit}`;
+  const previousPeriod = spec.count == null ? t("tokens.periodAll") : `${count} ${unit}`;
   const prevWord = t("tokens.previousPeriod", { period: previousPeriod });
   const ratio = s.genPerPrompt != null && s.generated > 0 ? s.prompt / s.generated : null;
   return (
@@ -710,7 +710,7 @@ function Tiles({ s, cmp, spec }: { s: Summary; cmp: Comparison | null; spec: (ty
       <Tile
         label={t("tokens.busiest", { unit: per })}
         value={s.busiest ? fmt(s.busiest.total) : "—"}
-        sub={s.busiest ? bucketTitle(s.busiest.key, spec.unit, undefined, i18n.language, hourCycle).replace(/(?: \((?:UTC|local)\)|（(?:UTC|本地时间)）)$/, "") : t("tokens.noTrafficYet")}
+        sub={s.busiest ? bucketTitle(s.busiest.key, spec.unit, undefined, i18n.language, hourCycle).replace(/ \((?:UTC|local)\)$/, "") : t("tokens.noTrafficYet")}
         title={s.busiest ? s.busiest.total.toLocaleString() : undefined}
       />
     </section>

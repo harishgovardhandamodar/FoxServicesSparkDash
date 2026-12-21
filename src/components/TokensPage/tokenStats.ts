@@ -168,13 +168,13 @@ export function bucketLabel(key: string, unit: BucketUnit, offsetMin?: number, l
   if (ms == null) return key;
   if (unit === "day") {
     const d = new Date(ms);
-    return locale?.startsWith("zh") ? `${d.getUTCMonth() + 1}月${d.getUTCDate()}日` : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
   }
   const d = new Date(ms + tzOffset(ms, offsetMin) * 60_000);
   return clockHM(d, locale, hourCycle);
 }
 
-/** "14:00" in 24-hour, or the locale's 12-hour form ("2:00 PM" / "下午2:00") when asked. */
+/** "14:00" in 24-hour, or the locale's 12-hour form ("2:00 PM") when asked. */
 function clockHM(d: Date, locale?: string, hourCycle?: "h12" | "h23"): string {
   if (hourCycle !== "h12") return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   return new Intl.DateTimeFormat(locale ?? "en-US", { hour: "numeric", minute: "2-digit", hourCycle: "h12", timeZone: "UTC" }).format(d);
@@ -184,7 +184,7 @@ function clockHM(d: Date, locale?: string, hourCycle?: "h12" | "h23"): string {
 export function bucketTitle(key: string, unit: BucketUnit, offsetMin?: number, locale?: string, hourCycle?: "h12" | "h23"): string {
   const ms = parseKey(key);
   if (ms == null) return key;
-  const zone = (kind: "UTC" | "local") => locale?.startsWith("zh") ? `（${kind === "UTC" ? "UTC" : "本地时间"}）` : ` (${kind})`;
+  const zone = (kind: "UTC" | "local") => ` (${kind})`;
   const date = (d: Date, includeYear: boolean) =>
     locale
       ? new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d)
@@ -612,7 +612,7 @@ export function buildInsights(i: InsightInput): string[] {
 
   if (s.busiest && s.activeBuckets >= 2) {
     const share = s.busiest.total / Math.max(1, i.totals.reduce((a, b) => a + b.total, 0));
-    const when = (i.formatBucketTitle?.(s.busiest.key, i.spec.unit, i.tzOffsetMin) ?? bucketTitle(s.busiest.key, i.spec.unit, i.tzOffsetMin)).replace(/(?: \((?:UTC|local)\)|（(?:UTC|本地时间)）)$/, "");
+    const when = (i.formatBucketTitle?.(s.busiest.key, i.spec.unit, i.tzOffsetMin) ?? bucketTitle(s.busiest.key, i.spec.unit, i.tzOffsetMin)).replace(/ \((?:UTC|local)\)$/, "");
     out.push(i.labels?.busiest({ unit: unitWord, when, tokens: compact(s.busiest.total), share: fmtPct(share), period: period === "all time" ? "the retained history" : period }) ?? `The busiest ${unitWord} was ${when} with ${compact(s.busiest.total)} tokens, ${fmtPct(share)} of ${period === "all time" ? "the retained history" : period}.`);
   }
 

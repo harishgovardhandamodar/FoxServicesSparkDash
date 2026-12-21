@@ -53,15 +53,6 @@ describe("complete cache history", () => {
     expect(container.textContent).toContain("engine restart");
     expect(container.textContent).toContain("counter reset");
     expect(container.textContent).toContain("Demand / latency / headroom");
-    try {
-      await act(() => setLocale("zh-CN"));
-      expect(chart(container, "cache-8888-store").textContent).toContain("快照存储 · :8888");
-      expect(container.querySelector("[data-cache-pressure] summary")?.textContent).toContain("缓存事件与压力");
-      expect(container.querySelectorAll("[data-cache-event]").length).toBe(2);
-      expect(container.textContent).toContain("89.11%");
-    } finally {
-      await act(() => setLocale("en"));
-    }
   });
 });
 
@@ -203,11 +194,6 @@ describe("HistoryPanel", () => {
       const geometry = () => [...container.querySelectorAll("polyline, polygon")].map((node) => node.getAttribute("points"));
       const before = geometry();
       const calls = fetchHistory.mock.calls.length;
-      await act(async () => { await setLocale("zh-CN"); });
-      expect(container.textContent).toContain("历史记录 · 最近 24 小时");
-      expect(container.querySelector("[data-window-summary]")?.textContent).toContain("窗口");
-      expect(container.querySelector("[data-window-summary]")?.textContent).toContain("平均");
-      expect(gpu.getAttribute("aria-label")).toContain("使用方向键");
       expect(document.activeElement).toBe(gpu);
       expect(chip.getAttribute("aria-pressed")).toBe("true");
       expect(geometry()).toEqual(before);

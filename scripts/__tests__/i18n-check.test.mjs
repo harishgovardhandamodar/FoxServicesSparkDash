@@ -2,24 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { flattenCatalog, parseCatalogJson, scanTranslationSource, validateCatalogs } from "../i18n-check.mjs";
 
-function catalogs({ en, zhCN }) {
+function catalogs({ en, other }) {
   return {
     en: { settings: flattenCatalog(en), language: flattenCatalog({ current: "Language" }) },
-    "zh-CN": { settings: flattenCatalog(zhCN), language: flattenCatalog({ current: "语言" }) },
+    fr: { settings: flattenCatalog(other), language: flattenCatalog({ current: "Langue" }) },
   };
 }
 
 test("accepts static settings calls and matching interpolation", () => {
   const usages = scanTranslationSource('const { t } = useTranslation("settings"); t("appearance.label", { name: user });', "Settings.tsx");
   assert.deepEqual(validateCatalogs({
-    catalogs: catalogs({ en: { appearance: { label: "Hello {{name}}" } }, zhCN: { appearance: { label: "你好 {{name}}" } } }),
+    catalogs: catalogs({ en: { appearance: { label: "Hello {{name}}" } }, other: { appearance: { label: "Bonjour {{name}}" } } }),
     usages,
   }), []);
 });
 
 test("reports a key missing from the authoritative English catalog", () => {
   const errors = validateCatalogs({
-    catalogs: catalogs({ en: {}, zhCN: { missing: "存在" } }),
+    catalogs: catalogs({ en: {}, other: { missing: "Absent" } }),
     usages: [{ file: "Settings.tsx", namespace: "settings", key: "missing" }],
   });
   assert.match(errors.join("\n"), /missing en\/settings key missing/);
@@ -27,7 +27,7 @@ test("reports a key missing from the authoritative English catalog", () => {
 
 test("reports target keys that have no English source", () => {
   const errors = validateCatalogs({
-    catalogs: catalogs({ en: { known: "Known" }, zhCN: { known: "已知", extra: "多余" } }),
+    catalogs: catalogs({ en: { known: "Known" }, other: { known: "Connu", extra: "En trop" } }),
     usages: [],
   });
   assert.match(errors.join("\n"), /orphan target key extra/);
@@ -35,7 +35,7 @@ test("reports target keys that have no English source", () => {
 
 test("reports mismatched interpolation parameters", () => {
   const errors = validateCatalogs({
-    catalogs: catalogs({ en: { welcome: "Hi {{name}}" }, zhCN: { welcome: "你好 {{user}}" } }),
+    catalogs: catalogs({ en: { welcome: "Hi {{name}}" }, other: { welcome: "Salut {{user}}" } }),
     usages: [{ file: "Settings.tsx", namespace: "settings", key: "welcome" }],
   });
   assert.match(errors.join("\n"), /interpolation parameters differ/);
@@ -56,7 +56,7 @@ test("accepts a static new namespace then requires its English catalog", () => {
   const usages = scanTranslationSource('const { t } = useTranslation("newNamespace"); t("missing");', "New.tsx");
   assert.deepEqual(usages, [{ file: "New.tsx", namespace: "newNamespace", key: "missing" }]);
   const errors = validateCatalogs({
-    catalogs: catalogs({ en: {}, zhCN: {} }),
+    catalogs: catalogs({ en: {}, other: {} }),
     usages,
   });
   assert.match(errors.join("\n"), /missing authoritative en\/newNamespace\.json/);
@@ -79,7 +79,7 @@ test("accepts i18next v4 _one and _other plural forms", () => {
   const errors = validateCatalogs({
     catalogs: catalogs({
       en: { item_one: "{{count}} item", item_other: "{{count}} items" },
-      zhCN: { item_one: "{{count}} 项", item_other: "{{count}} 项" },
+      other: { item_one: "{{count}} article", item_other: "{{count}} articles" },
     }),
     usages: [{ file: "Settings.tsx", namespace: "settings", key: "item" }],
   });

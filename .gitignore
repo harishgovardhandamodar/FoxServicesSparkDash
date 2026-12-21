@@ -47,7 +47,6 @@ config/bench-exports/
 docs/
 !/docs/
 /docs/*
-!/docs/I18N-COVERAGE.md
 mockups/
 PLAN.md
 tetris.html
@@ -74,7 +73,5 @@ __pycache__/
 # Local usage exports (OpenCode CSV exports contain account emails/user ids).
 usage/
 
-# Keep only the unified localization inventory under version control.
 !/docs/
 /docs/*
-!/docs/I18N-COVERAGE.md

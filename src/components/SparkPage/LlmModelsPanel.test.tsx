@@ -123,8 +123,6 @@ describe("add model form validation", () => {
       set(inputs[1], "relative/path");
       act(() => dialog.querySelector<HTMLButtonElement>('[type="submit"]')!.click());
       expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("must start with");
-      await act(async () => { await setLocale("zh-CN"); });
-      expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("目录必须以");
       expect(inputs[0].value).toBe("Raw model");
       expect(inputs[1].value).toBe("relative/path");
       expect(addLauncher).not.toHaveBeenCalled();
@@ -336,8 +334,6 @@ describe("reordering the model list", () => {
     const container = await open();
     expect(names(container)).toEqual(["Alpha", "Beta", "Gamma"]);
     expect(grips(container).map((g) => g.getAttribute("aria-label"))).toEqual(["Reorder Alpha", "Reorder Beta", "Reorder Gamma"]);
-    await act(async () => { await setLocale("zh-CN"); });
-    expect(grips(container).map((g) => g.getAttribute("aria-label"))).toEqual(["重新排序 Alpha", "重新排序 Beta", "重新排序 Gamma"]);
     await act(async () => { await setLocale("en"); });
   });
 

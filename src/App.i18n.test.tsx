@@ -94,29 +94,6 @@ describe("application shell localization", () => {
     expect(mocks.navigate).not.toHaveBeenCalledWith("__overview__");
   });
 
-  it("updates generated commands, keeps English aliases and query, and navigates by the original IDs", async () => {
-    render(<App />);
-    await flush();
-    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
-    const input = search("Decode");
-    expect(document.querySelector('[role="option"]')?.textContent).toContain("Decode benchmark");
-    await act(async () => setLocale("zh-CN"));
-    expect(input.value).toBe("Decode");
-    expect(document.querySelector('[role="option"]')?.textContent).toContain("解码基准测试");
-    search("Spark alpha");
-    expect(document.querySelector('[role="option"]')?.textContent).toContain("Spark alpha");
-    search("Activity");
-    expect(document.querySelector('[role="option"]')?.textContent).toContain("活动");
-    await act(async () => setLocale("en"));
-    expect(input.value).toBe("Activity");
-    expect(document.querySelector('[role="option"]')?.textContent).toContain("Activity");
-    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(mocks.navigate).toHaveBeenCalledWith("__activity__");
-    expect(mocks.fetchSettings).toHaveBeenCalledOnce();
-    expect(mocks.fetchHealth).toHaveBeenCalledOnce();
-    expect(mocks.reorderSparks).not.toHaveBeenCalled();
-  });
-
   it("finds units by model and IP and jumps to firing alerts from the palette", async () => {
     mocks.snapshot = {
       ...mocks.snapshot,
@@ -160,16 +137,5 @@ describe("application shell localization", () => {
     expect(link.textContent).toBe("Skip to main content");
     expect(document.querySelector("main#main-content")).not.toBeNull();
     expect(document.body.querySelector("a.skip-link")).toBe(link);
-  });
-
-  it("relocalizes an existing request error without fetching again or changing its diagnostic", async () => {
-    mocks.fetchSettings.mockRejectedValue(new Error("HTTP 503: original <detail>"));
-    render(<App />);
-    await flush();
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not load settings: HTTP 503: original <detail>. Reload to retry.");
-    await act(async () => setLocale("zh-CN"));
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("无法加载设置：HTTP 503: original <detail>。请重新加载以重试。");
-    expect(mocks.fetchSettings).toHaveBeenCalledOnce();
-    expect(mocks.reorderSparks).not.toHaveBeenCalled();
   });
 });

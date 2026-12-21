@@ -31,7 +31,7 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("translates all session-age options and opens the same harness setup without saving", async () => {
+it("opens the same harness setup without saving from the sessions section", async () => {
   const fetchMock = mockSettings();
   const onOpenHarness = vi.fn();
   const onSaved = vi.fn();
@@ -42,29 +42,16 @@ it("translates all session-age options and opens the same harness setup without 
   expect(button("Save").disabled).toBe(true);
   const reads = fetchMock.mock.calls.length;
 
-  await act(async () => button("简体中文").click());
-  expect(ageOptions("会话时间范围")).toEqual(["1小时", "6小时", "12小时", "24小时", "3天", "7天", "14天"]);
-  expect(button("12小时").getAttribute("aria-checked")).toBe("true");
-  expect(container.textContent).toContain("最长可选 14 天，不提供无限制选项。");
-  expect(container.textContent).toContain("Harness 会话");
-  expect(container.textContent).toContain("OpenClaw、OpenCode、oh-my-pi、Hermes 和 DeepSeek Harness");
-  expect(container.textContent).toContain("仪表盘仅保存辅助服务的地址和令牌。");
-  expect(onOpenHarness).not.toHaveBeenCalled();
-  await act(async () => button("配置").click());
-  expect(onOpenHarness).toHaveBeenCalledTimes(1);
-  expect(button("保存").disabled).toBe(true);
-
-  await act(async () => button("English").click());
-  expect(ageOptions("Session age")).toEqual(["1h", "6h", "12h", "24h", "3d", "7d", "14d"]);
   expect(container.textContent).toContain("The oldest choice is 14 days. There is no unlimited value.");
+  expect(onOpenHarness).not.toHaveBeenCalled();
   await act(async () => button("Set up").click());
-  expect(onOpenHarness).toHaveBeenCalledTimes(2);
+  expect(onOpenHarness).toHaveBeenCalledTimes(1);
   expect(button("Save").disabled).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(reads);
   expect(onSaved).not.toHaveBeenCalled();
 });
 
-it("retains a pending session age across languages and saves the millisecond setting once", async () => {
+it("retains a pending session age and saves the millisecond setting once", async () => {
   const initial = { ...defaults, occupancyMaxAgeMs: 6 * 60 * 60 * 1000 };
   const fetchMock = mockSettings(initial);
   const onSaved = vi.fn();
@@ -72,10 +59,8 @@ it("retains a pending session age across languages and saves the millisecond set
   for (let i = 0; i < 6; i += 1) await flush();
   expect(button("6h").getAttribute("aria-checked")).toBe("true");
   await act(async () => button("5s").click());
-  await act(async () => button("简体中文").click());
-  await act(async () => button("14天").click());
+  await act(async () => button("14d").click());
   const reads = fetchMock.mock.calls.length;
-  await act(async () => button("English").click());
   expect(button("14d").getAttribute("aria-checked")).toBe("true");
   expect(button("5s").getAttribute("aria-checked")).toBe("true");
   expect(fetchMock).toHaveBeenCalledTimes(reads);

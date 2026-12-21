@@ -44,13 +44,6 @@ it("switches metric labels without resetting the selected token range or fetchin
   await flush();
   expect(fetchTotals).toHaveBeenCalledTimes(2);
 
-  await act(async () => setLocale("zh-CN"));
-  expect(container.textContent).toContain("LLM Token 总量");
-  expect(select.value).toBe("today");
-  expect(container.textContent).toContain("spark-a · model-a");
-  expect(container.textContent).toContain("10");
-  expect(fetchTotals).toHaveBeenCalledTimes(2);
-
   await act(async () => setLocale("en"));
   expect(container.textContent).toContain("LLM token totals");
   expect(container.querySelector(".ov-leg--gen")?.textContent).toBe("Generated");

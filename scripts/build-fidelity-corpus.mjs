@@ -17,7 +17,7 @@ import { mulberry32 } from "../server/collectors/qualitySuite.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "server/collectors/data/fidelity-corpus.json");
-const CORPUS_VERSION = 1;
+const CORPUS_VERSION = 2;
 
 const read = (rel) => readFileSync(path.join(ROOT, rel), "utf8");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -73,19 +73,6 @@ function mathsText(seed, chars) {
   return out.join("\n\n");
 }
 
-/** The values of a locale catalogue as running text (the keys are code, the values are language). */
-function localeText(rel, chars) {
-  const data = JSON.parse(read(rel));
-  const values = [];
-  const walk = (v) => {
-    if (typeof v === "string") values.push(v);
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
-  };
-  walk(data);
-  const text = values.filter((s) => s.length > 12).join("\n");
-  return text.slice(0, chars);
-}
-
 const readme = read("README.md");
 const codebase = read("CODEBASE.md");
 const docs = [
@@ -96,8 +83,6 @@ const docs = [
   { id: "code-streaming", kind: "code", lang: "js", source: "server/collectors/LlmStreaming.js", text: slice(read("server/collectors/LlmStreaming.js"), 0, 16000) },
   { id: "code-atomic", kind: "code", lang: "js", source: "server/util/atomicWrite.js", text: read("server/util/atomicWrite.js") },
   { id: "maths-worked", kind: "maths", lang: "en", source: "seeded generator (mulberry32 seed 4242)", text: mathsText(4242, 12000) },
-  { id: "multi-zh-statistics", kind: "multilingual", lang: "zh-CN", source: "src/locales/zh-CN/statistics.json values", text: localeText("src/locales/zh-CN/statistics.json", 6000) },
-  { id: "multi-zh-spark", kind: "multilingual", lang: "zh-CN", source: "src/locales/zh-CN/spark.json values", text: localeText("src/locales/zh-CN/spark.json", 5000) },
 ].map((d) => ({ ...d, text: d.text.replace(/\r\n/g, "\n").trimEnd(), chars: 0, sha256: "" }));
 for (const d of docs) {
   d.chars = d.text.length;
@@ -111,5 +96,5 @@ const corpus = {
   docs,
 };
 writeFileSync(OUT, `${JSON.stringify(corpus, null, 1)}\n`);
-for (const d of docs) console.log(`${d.id.padEnd(22)} ${String(d.chars).padStart(6)} chars  ~${Math.round(d.chars / (d.lang === "zh-CN" ? 1.4 : 3.6)).toString().padStart(5)} tokens  ${d.sha256.slice(0, 12)}`);
+for (const d of docs) console.log(`${d.id.padEnd(22)} ${String(d.chars).padStart(6)} chars  ~${Math.round(d.chars / 3.6).toString().padStart(5)} tokens  ${d.sha256.slice(0, 12)}`);
 console.log(`corpus v${CORPUS_VERSION} ${corpus.sha256.slice(0, 16)} · ${docs.reduce((n, d) => n + d.chars, 0)} chars in ${docs.length} docs → ${OUT}`);

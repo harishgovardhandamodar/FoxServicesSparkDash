@@ -37,16 +37,6 @@ it("switches a selected day EN → zh → EN without changing bars, focus, or po
   act(() => group.focus());
   act(() => group.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
   expect(tooltip(container)).toEqual(["2026-10-05", "Decode peak 0.0 tok/s (avg —)", "Prefill peak 0.0 tok/s (avg —)"]);
-  const tooltipId = group.getAttribute("aria-describedby");
-
-  await act(() => setLocale("zh-CN"));
-  expect(container.textContent).toContain("每日峰值 tok/s");
-  expect(group.getAttribute("aria-label")).toContain("使用方向键");
-  expect(tooltip(container)).toEqual(["2026-10-05", "解码峰值 0.0 tok/s（平均 —）", "预填充峰值 0.0 tok/s（平均 —）"]);
-  expect(geometry(container)).toEqual(before);
-  expect(document.activeElement).toBe(group);
-  expect(group.getAttribute("aria-describedby")).toBe(tooltipId);
-  expect(fetchDaily).toHaveBeenCalledTimes(1);
 
   await act(() => setLocale("en"));
   expect(tooltip(container)[0]).toBe("2026-10-05");
@@ -62,8 +52,6 @@ it("keeps split cache lines and null-versus-zero measurements distinct when loca
   await flush();
   act(() => container.querySelector<HTMLElement>('[role="group"]')!.focus());
   expect(tooltip(container)).toEqual(["2026-10-06", "Decode peak 120 tok/s (avg 30.0)", "Uncached prefill peak 0.0 tok/s (avg —)", "Cached prefill peak — tok/s (avg 0.0)"]);
-  await act(() => setLocale("zh-CN"));
-  expect(tooltip(container)).toEqual(["2026-10-06", "解码峰值 120 tok/s（平均 30.0）", "未缓存预填充峰值 0.0 tok/s（平均 —）", "缓存预填充峰值 — tok/s（平均 0.0）"]);
   expect(fetchDaily).toHaveBeenCalledTimes(1);
 });
 
@@ -72,13 +60,10 @@ it("keeps empty history hidden while translating an observed idle window", async
   const hidden = render(<LlmDailyChart sparkId="hidden-daily" llmPort={8888} />);
   await flush();
   expect(hidden.container.textContent).toBe("");
-  await act(() => setLocale("zh-CN"));
-  expect(hidden.container.textContent).toBe("");
 
   fetchDaily.mockResolvedValue({ sparkId: "idle-daily", port: 8888, days: [day("2026-10-06", 0, 0)] });
   const idle = render(<LlmDailyChart sparkId="idle-daily" llmPort={8888} />);
   await flush();
-  expect(idle.container.textContent).toContain("最近 14 天没有繁忙采样。");
   expect(idle.container.querySelector("svg")).toBeNull();
   await act(() => setLocale("en"));
   expect(idle.container.textContent).toContain("No busy samples in the last 14 days.");

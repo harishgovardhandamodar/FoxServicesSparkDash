@@ -8,46 +8,44 @@ afterEach(async () => {
 });
 
 describe("language preference", () => {
-  it("recognizes supported Simplified Chinese tags and the previous browser preference", () => {
-    for (const tag of ["zh", "zh-CN", "zh-SG", "zh_MY", "zh-Hans", "zh-Hans-CN"]) expect(normalizeLocale(tag)).toBe("zh-CN");
-    for (const tag of ["zh-TW", "zh-Hant", "zh-HK", "de", ""]) expect(normalizeLocale(tag)).toBeNull();
-    expect(normalizeLocale("en-GB")).toBe("en");
+  it("recognizes English tags and rejects everything else", () => {
+    for (const tag of ["en", "en-GB", "en_US", "EN"]) expect(normalizeLocale(tag)).toBe("en");
+    for (const tag of ["fr", "fr-FR", "de", "", null, undefined]) expect(normalizeLocale(tag)).toBeNull();
   });
 
-  it("prefers saved language over browser language and ignores unsupported saved values", () => {
-    vi.spyOn(navigator, "language", "get").mockReturnValue("zh-CN");
+  it("prefers a saved English preference and falls back to English for anything else", () => {
+    vi.spyOn(navigator, "language", "get").mockReturnValue("fr-FR");
     localStorage.setItem(LOCALE_STORAGE_KEY, "en");
     expect(detectLocale()).toBe("en");
+    localStorage.setItem(LOCALE_STORAGE_KEY, "fr-FR");
+    expect(detectLocale()).toBe("en");
     localStorage.setItem(LOCALE_STORAGE_KEY, "unknown");
-    expect(detectLocale()).toBe("zh-CN");
+    expect(detectLocale()).toBe("en");
   });
 
   it("switches immediately, updates HTML, and survives preference reads", async () => {
-    await setLocale("zh-CN");
-    expect(i18n.resolvedLanguage).toBe("zh-CN");
-    expect(document.documentElement.lang).toBe("zh-CN");
-    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("zh-CN");
-    expect(detectLocale()).toBe("zh-CN");
     await setLocale("en");
+    expect(i18n.resolvedLanguage).toBe("en");
     expect(document.documentElement.lang).toBe("en");
+    expect(localStorage.getItem(LOCALE_STORAGE_KEY)).toBe("en");
+    expect(detectLocale()).toBe("en");
   });
 
   it("keeps switching when storage access throws", async () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
-    await expect(setLocale("zh-CN")).resolves.toBeUndefined();
-    expect(document.documentElement.lang).toBe("zh-CN");
+    await expect(setLocale("en")).resolves.toBeUndefined();
+    expect(document.documentElement.lang).toBe("en");
     expect(() => detectLocale()).not.toThrow();
   });
 });
 
 describe("English source and plain i18next formatting", () => {
-  it("falls back to the English catalog when a Chinese entry is unavailable", async () => {
+  it("formats interpolations and plurals from the English catalog", async () => {
     i18n.addResourceBundle("en", "fixture", { greeting: "Hello, {{name}}", items_one: "{{count}} item", items_other: "{{count}} items" });
     try {
-      await setLocale("zh-CN");
-      expect(i18n.t("fixture:greeting", { name: "GPU <1>" })).toBe("Hello, GPU <1>");
       await setLocale("en");
+      expect(i18n.t("fixture:greeting", { name: "GPU <1>" })).toBe("Hello, GPU <1>");
       expect(i18n.t("fixture:items", { count: 1 })).toBe("1 item");
       expect(i18n.t("fixture:items", { count: 2 })).toBe("2 items");
     } finally {
