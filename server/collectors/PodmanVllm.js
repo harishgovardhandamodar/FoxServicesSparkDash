@@ -337,6 +337,52 @@ async function listViaDockerSocket(socketPath, opts = {}) {
 }
 
 /**
+ * Docker discovery on a REMOTE unit through its API socket over SSH:
+ * `curl --unix-socket /var/run/docker.sock` rides the normal SSH session, so
+ * no local socket mount or A→dashboard path is needed. The socket API keeps
+ * answering even when the `docker ps` CLI fails on a broken container record
+ * (rw-layer snapshot errors), which is why this prefers the API over the CLI.
+ * Falls back to running-only listing when the all-containers query fails.
+ *
+ * @param {object} spark
+ * @param {{ exec?: Function, timeoutMs?: number }} [opts]
+ * @returns {Promise<{ rows: Record<string, unknown>[], inspected: Map<string, Record<string, unknown>> }>}
+ */
+async function listViaRemoteDocker(spark, { exec, timeoutMs } = {}) {
+  const curl = (path) =>
+    runPodman(
+      spark,
+      ["-s", "--unix-socket", "/var/run/docker.sock", `http://localhost${path}`],
+      { exec, bin: "curl", timeoutMs }
+    );
+  let data;
+  try {
+    data = parsePodmanJson(await curl("/containers/json?all=true"));
+  } catch {
+    data = parsePodmanJson(await curl("/containers/json?all=false"));
+  }
+  const rows = data
+    .map(dockerRowToPsRow)
+    .filter((row) => containerKind(row) !== null)
+    .slice(0, MAX_CONTAINERS);
+  /** @type {Map<string, Record<string, unknown>>} */
+  const inspected = new Map();
+  await Promise.all(
+    rows.map(async (row) => {
+      const id = containerId(row);
+      if (!id || !CONTAINER_REF_RE.test(id)) return;
+      try {
+        const doc = JSON.parse(await curl(`/containers/${encodeURIComponent(id)}/json`));
+        if (doc && typeof doc === "object") inspected.set(id, doc);
+      } catch {
+        /* enrichment only */
+      }
+    })
+  );
+  return { rows, inspected };
+}
+
+/**
  * Parse `podman ... --format json` output. Podman emits a JSON array; older
  * versions and some wrappers emit one JSON object per line. Both are accepted,
  * as is a single object.
@@ -953,6 +999,7 @@ export async function listVllmContainers(spark, opts = {}) {
   /** @type {unknown[]} */
   const failures = [];
   let anyTransportOk = false;
+  let dockerFailure = null;
 
   try {
     if (useSocket) {
@@ -1007,6 +1054,26 @@ export async function listVllmContainers(spark, opts = {}) {
     failures.push(err);
   }
 
+  // Remote units may run Docker without Podman (the local Docker path above
+  // needs a mounted socket): fall back to the Docker API over SSH when the
+  // Podman CLI found no LLM containers.
+  if (!useSocket && !spark?.isLocal && entries.length === 0) {
+    try {
+      const viaRemote = await listViaRemoteDocker(spark, { exec: opts.exec, timeoutMs: opts.timeoutMs });
+      for (const row of viaRemote.rows) {
+        entries.push({
+          row,
+          inspect: viaRemote.inspected.get(containerId(row)) ?? null,
+          runtime: "docker",
+        });
+      }
+      anyTransportOk = true;
+    } catch (err) {
+      dockerFailure = err;
+      failures.push(err);
+    }
+  }
+
   if (useDocker) {
     try {
       const viaDocker = await listViaDockerSocket(dockerSocketPath, {
@@ -1042,10 +1109,15 @@ export async function listVllmContainers(spark, opts = {}) {
       first && typeof first === "object" && "code" in first && String(first.code).startsWith("PODMAN_")
         ? first
         : podmanError(spark, first);
+    let message = wrapped instanceof Error ? wrapped.message : String(wrapped);
+    if (dockerFailure) {
+      const dockerMsg = dockerFailure instanceof Error ? dockerFailure.message : String(dockerFailure);
+      message = `${message} The Docker socket API over SSH also failed: ${dockerMsg}`;
+    }
     return {
       available: false,
       containers: [],
-      error: wrapped instanceof Error ? wrapped.message : String(wrapped),
+      error: message,
     };
   }
   let containers = entries.map((entry) =>

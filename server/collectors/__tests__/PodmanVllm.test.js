@@ -234,6 +234,60 @@ test("listVllmContainers reports Podman being unavailable without throwing", asy
   assert.match(result.error, /not available on spark/i);
 });
 
+test("listVllmContainers falls back to the Docker socket API over SSH on a remote unit without Podman", async () => {
+  const dockerRow = {
+    Id: "f13cf92af7fdd6fda68dfde6bb734de3028d1a7cbb0af8aa2884cdfdaba5f0fc",
+    Names: ["/deepseek-v4-flash"],
+    Image: "vllm/vllm-openai:deepseek-v4-flash",
+    Command: "vllm serve deepseek-ai/DeepSeek-V4-Flash --max-model-len 131072",
+    Created: 1797452114,
+    Ports: [{ IP: "0.0.0.0", PrivatePort: 8000, PublicPort: 18000, Type: "tcp" }],
+    Labels: {},
+    State: "running",
+    Status: "Up 3 hours",
+  };
+  const inspectDoc = {
+    Id: dockerRow.Id,
+    Name: "/deepseek-v4-flash",
+    Config: {
+      Image: "vllm/vllm-openai:deepseek-v4-flash",
+      Cmd: ["vllm", "serve", "deepseek-ai/DeepSeek-V4-Flash", "--max-model-len", "131072"],
+      Env: [],
+      Labels: {},
+    },
+    HostConfig: { NetworkMode: "bridge", PortBindings: { "8000/tcp": [{ HostIp: "0.0.0.0", HostPort: "18000" }] } },
+    NetworkSettings: { Ports: { "8000/tcp": [{ HostIp: "0.0.0.0", HostPort: "18000" }] } },
+  };
+  const calls = [];
+  const result = await listVllmContainers(
+    { id: "s0", name: "spark-0", isLocal: false },
+    {
+      exec: async ({ args }) => {
+        calls.push(args);
+        if (args[0] === "ps") {
+          const err = new Error("podman: not found");
+          err.code = "ENOENT";
+          throw err;
+        }
+        if (args[0] === "-s") {
+          const url = args[args.length - 1];
+          if (url.includes("/containers/json")) return JSON.stringify([dockerRow]);
+          if (url.includes(`/containers/${dockerRow.Id}/json`)) return JSON.stringify(inspectDoc);
+        }
+        throw new Error(`unexpected ${args.join(" ")}`);
+      },
+      probe: false,
+    }
+  );
+  assert.equal(result.available, true);
+  assert.equal(result.containers.length, 1);
+  assert.equal(result.containers[0].name, "deepseek-v4-flash");
+  assert.equal(result.containers[0].runtime, "docker");
+  assert.equal(result.containers[0].running, true);
+  assert.equal(result.containers[0].hostPort, 18000);
+  assert.ok(calls.some((a) => a[0] === "-s" && a.join(" ").includes("/var/run/docker.sock")));
+});
+
 test("probeModels reads ids and context from /v1/models", async () => {
   const probe = await probeModels({
     host: "127.0.0.1",
