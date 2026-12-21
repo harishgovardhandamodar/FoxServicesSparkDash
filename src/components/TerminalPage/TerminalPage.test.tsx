@@ -94,6 +94,7 @@ it("renders a card per reachable node and connects with an init at the fitted si
   await flush();
 
   expect(termInstances.length).toBe(1);
+  expect(String(termInstances[0]!.options.fontFamily)).toContain("Geist Mono Variable");
   const ws = StubWebSocket.instances[0]!;
   expect(ws.url).toContain("/ws-terminal");
   const init = JSON.parse(ws.sent[0]!);

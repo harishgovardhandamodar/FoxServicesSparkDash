@@ -127,9 +127,17 @@ function TerminalCard({
       try {
         const { Terminal, FitAddon } = await loadXterm();
         if (!wantedRef.current) return;
+        // Match the dashboard's mono stack (terminal.css); wait for the
+        // font so xterm measures character width with it, not a fallback.
+        try {
+          await document.fonts?.load(`${fontSize}px "Geist Mono Variable"`);
+        } catch {
+          /* font API unavailable (tests) or load failed: fallback stack applies */
+        }
+        if (!wantedRef.current) return;
         term = new Terminal({
           fontSize,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+          fontFamily: '"Geist Mono Variable", "Geist Mono", ui-monospace, monospace',
           cursorBlink: true,
           allowProposedApi: true,
         });
