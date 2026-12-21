@@ -262,6 +262,47 @@ test("FoxServicesTokenSource backfills, then ingests only rows newer than its cu
   assert.equal(JSON.parse(fs.readFileSync(statePath, "utf8")).sources["http://axiom-dgx:8210"].lastId, 13);
 });
 
+test("FoxServicesTokenSource re-backfills when the ledger lost the series but the cursor persisted", async () => {
+  const dir = tmpDir();
+  const statePath = path.join(dir, "state.json");
+  const fake = makeFakeFoxServices([
+    { id: 10, ts: NOW_SEC - 2 * 86_400, model: "m1", promptTokens: 100, completionTokens: 20 },
+    { id: 11, ts: NOW_SEC - 86_400, model: "m2", promptTokens: 300, completionTokens: 40 },
+    { id: 12, ts: NOW_SEC - 3600, model: "m1", promptTokens: 50, completionTokens: 5 },
+  ]);
+  const first = new FoxServicesTokenSource({
+    urls: "http://axiom-dgx:8210",
+    statePath,
+    ledger: new LlmTokenLedger(path.join(dir, "totals.json")),
+    fetchImpl: fake.fetchImpl,
+    now: () => NOW,
+  });
+  await first.poll();
+  assert.equal(JSON.parse(fs.readFileSync(statePath, "utf8")).sources["http://axiom-dgx:8210"].lastId, 12);
+
+  // The ledger file is recreated (fresh, empty) while the cursor persists:
+  // the next poll must heal from the aggregates, not sit at the cursor.
+  const ledger2 = new LlmTokenLedger(path.join(dir, "totals-fresh.json"));
+  const second = new FoxServicesTokenSource({
+    urls: "http://axiom-dgx:8210",
+    statePath,
+    ledger: ledger2,
+    fetchImpl: fake.fetchImpl,
+    now: () => NOW,
+  });
+  assert.equal(await second.poll(), true);
+  const series = ledger2.snapshot("all", NOW).series.find((s) => s.sparkId === "fox-services@axiom-dgx");
+  assert.equal(series.models.find((m) => m.modelId === "m1").promptTokens, 150);
+  assert.deepEqual([...new Set(ledger2.history(NOW).day.map((r) => r.t))], ["2026-10-05", "2026-10-06", "2026-10-07"]);
+
+  // And it does not credit twice on the following poll.
+  assert.equal(await second.poll(), false);
+  assert.equal(
+    ledger2.snapshot("all", NOW).series.find((s) => s.sparkId === "fox-services@axiom-dgx").models.find((m) => m.modelId === "m1").promptTokens,
+    150
+  );
+});
+
 test("FoxServicesTokenSource re-imports after the gateway's DB is reset", async () => {
   const dir = tmpDir();
   const ledger = new LlmTokenLedger(path.join(dir, "totals.json"));

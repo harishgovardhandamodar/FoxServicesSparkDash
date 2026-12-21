@@ -544,6 +544,19 @@ export class FoxServicesTokenSource {
     return cleared;
   }
 
+  /** Whether the ledger still holds credited history for this source. */
+  _ledgerHasSource(sourceId) {
+    try {
+      const snap = this.ledger.snapshot("all", this.now());
+      const series = (snap?.series || []).find((s) => s.sparkId === sourceId);
+      if (!series || !(series.models || []).length) return false;
+      const day = this.ledger.history(this.now())?.day || [];
+      return day.some((r) => r.sparkId === sourceId);
+    } catch {
+      return true; // on doubt, do not re-initialise (would double-credit)
+    }
+  }
+
   async _pollSource(src) {
     const state = this.state.sources[src.url];
     const latestResp = await this._fetchJson(`${src.url}/api/usage/history?limit=1`);
@@ -562,7 +575,16 @@ export class FoxServicesTokenSource {
       this._saveState();
       return this._initialise(src);
     }
-    if (latestId === Number(state.lastId)) return false;
+    if (latestId === Number(state.lastId)) {
+      // Ledger/cursor divergence: the cursor persisted but the ledger lost
+      // this source's series (file recreated or restored from an older
+      // backup). Incremental polling would never refill the gap, so heal
+      // by re-initialising from the gateway aggregates once.
+      if (Number(state.lastId) > 0 && !this._ledgerHasSource(src.sourceId)) {
+        return this._initialise(src);
+      }
+      return false;
+    }
 
     let limit = INITIAL_PAGE;
     let rows = [];
