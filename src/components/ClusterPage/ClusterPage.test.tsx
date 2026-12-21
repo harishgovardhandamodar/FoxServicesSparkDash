@@ -166,6 +166,7 @@ beforeEach(() => {
         archived: false,
         isRecipe: true,
         isDeepSeek: true,
+        source: "local",
       },
     ],
   });
@@ -335,6 +336,8 @@ it("lists MiaAI-Lab recipes, saves the HF token, and deploys behind a confirm", 
   expect(mockedDeploy).toHaveBeenCalledWith("DeepSeekV4-Flash-2x-DGX-Sparks", {
     sparkId: "spark-a",
     composePath: "docker-compose.yml",
+    envExtra: "",
   });
+  expect(container.textContent).toContain("Local");
   expect(container.textContent).toContain("foxdash-recipes");
 });

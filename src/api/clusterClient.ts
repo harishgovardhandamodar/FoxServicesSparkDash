@@ -214,17 +214,21 @@ export interface ClusterRecipeSummary {
   archived: boolean;
   isRecipe: boolean;
   isDeepSeek: boolean;
+  /** "github" (MiaAI-Lab account) or "local" (staged tree on this host). */
+  source?: string;
 }
 
 export interface ClusterRecipeDetail {
   repo: ClusterRecipeSummary;
   branch: string;
   truncated: boolean;
+  source?: string;
   readme: string | null;
   readmePath: string | null;
   composeFiles: { path: string; content: string }[];
   dockerfiles: { path: string; content: string }[];
   envExample: { path: string; content: string } | null;
+  prepScript?: { path: string; content: string | null } | null;
   scripts: string[];
 }
 
@@ -234,8 +238,10 @@ export interface ClusterRecipeDeployResult {
   dir: string;
   runtime: string;
   hfTokenWritten: boolean;
+  envExtraLines?: number;
   durationMs: number;
   outputTail: string;
+  source?: string;
 }
 
 export interface HfTokenView {
@@ -248,6 +254,8 @@ export function listClusterRecipes(): Promise<{
   recipes: ClusterRecipeSummary[];
   fetchedAt: string;
   cached: boolean;
+  githubError?: string | null;
+  localRoot?: string | null;
 }> {
   return apiFetch("/api/cluster/recipes");
 }
@@ -258,7 +266,7 @@ export function getClusterRecipe(repo: string): Promise<ClusterRecipeDetail> {
 
 export function deployClusterRecipe(
   repo: string,
-  body: { sparkId: string; composePath?: string | null }
+  body: { sparkId: string; composePath?: string | null; envExtra?: string }
 ): Promise<ClusterRecipeDeployResult> {
   return apiFetch(`/api/cluster/recipes/${enc(repo)}/deploy`, { method: "POST", body: JSON.stringify(body) });
 }

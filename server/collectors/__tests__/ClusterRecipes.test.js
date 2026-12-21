@@ -4,6 +4,10 @@
  */
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import {
   deployClusterRecipe,
   getClusterRecipeDetail,
@@ -160,6 +164,82 @@ test("deploy writes compose + 0600 env via stdin and runs compose up without the
   assert.ok(calls.every((c) => !c.command.includes("hf_secretvalue1234")), "token must never appear in a command");
   const up = calls.find((c) => c.command.includes("compose") && c.command.includes("up -d"));
   assert.ok(up.command.includes("--env-file .env"));
+});
+
+function makeLocalRoot(t) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "foxdash-recipes-"));
+  const root = path.join(base, "WorkBook");
+  const repoDir = path.join(root, "DeepSeekTest");
+  fs.mkdirSync(path.join(repoDir, "patches"), { recursive: true });
+  fs.writeFileSync(path.join(repoDir, "docker-compose.yml"), "services:\n  serve: {}\n");
+  fs.writeFileSync(path.join(repoDir, ".env.dspark"), "NODE_RANK=0\nSECRETKEY=shh-token-value\nEMPTY=\n");
+  fs.writeFileSync(path.join(repoDir, "prepare-cache.sh"), "#!/bin/sh\necho prep\n");
+  fs.writeFileSync(path.join(repoDir, "patches", "x.py"), "x = 1\n");
+  const prev = process.env.FOXDASH_CLUSTER_RECIPES_DIR;
+  process.env.FOXDASH_CLUSTER_RECIPES_DIR = root;
+  t.after(() => {
+    if (prev == null) delete process.env.FOXDASH_CLUSTER_RECIPES_DIR;
+    else process.env.FOXDASH_CLUSTER_RECIPES_DIR = prev;
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  return root;
+}
+
+test("local recipes survive a GitHub outage and redact env values in detail", async (t) => {
+  makeLocalRoot(t);
+  __resetRecipeCachesForTest();
+  const { fetchImpl } = fakeFetch({ failList: true });
+  const res = await listClusterRecipes({ fetchImpl });
+  assert.ok(res.githubError, "github failure surfaced softly");
+  const local = res.recipes.find((r) => r.name === "DeepSeekTest");
+  assert.ok(local, "local recipe listed despite GitHub failure");
+  assert.equal(local.source, "local");
+  assert.equal(local.isDeepSeek, true);
+
+  const detail = await getClusterRecipeDetail("DeepSeekTest", { fetchImpl });
+  assert.equal(detail.source, "local");
+  assert.equal(detail.composeFiles[0].path, "docker-compose.yml");
+  assert.match(detail.envExample.content, /SECRETKEY=\*\*\*/);
+  assert.ok(!detail.envExample.content.includes("shh-token-value"), "env values never leave the server");
+  assert.match(detail.prepScript.content, /echo prep/);
+});
+
+test("deployLocal transfers the tree as tar, writes token+extra env, brings compose up", async (t) => {
+  makeLocalRoot(t);
+  __resetRecipeCachesForTest();
+  const calls = [];
+  const execOnNode = async (spark, command, opts = {}) => {
+    calls.push({ command, input: opts.input ?? "" });
+    if (command.includes("test -f")) return "yes\n";
+    if (command.includes("command -v docker")) return "/usr/bin/docker\n";
+    return "ok";
+  };
+  const out = await deployClusterRecipe({
+    spark: { id: "spark-1", name: "Spark-1", isLocal: true },
+    repo: "DeepSeekTest",
+    hfToken: "hf_deploytoken",
+    envExtra: "NODE_RANK=1\nnot an env line\nHEADLESS=1\n",
+    execOnNode,
+    fetchImpl: async () => {
+      throw new Error("github must not be called for local deploy");
+    },
+  });
+  assert.equal(out.source, "local");
+  assert.equal(out.runtime, "docker");
+  assert.equal(out.hfTokenWritten, true);
+  assert.equal(out.envExtraLines, 2);
+  const tarCall = calls.find((c) => c.command.includes("tar xzf"));
+  assert.ok(tarCall, "tree transferred via tar over stdin");
+  const tarBytes = gunzipSync(Buffer.from(tarCall.input, "base64"));
+  assert.ok(tarBytes.includes("docker-compose.yml"), "tar carries the compose file");
+  const envWrite = calls.find((c) => c.command.includes("umask 077") && c.command.includes("foxdash-recipes/DeepSeekTest/.env"));
+  assert.match(envWrite.input, /HF_TOKEN=hf_deploytoken/);
+  assert.match(envWrite.input, /NODE_RANK=1/);
+  assert.ok(!envWrite.input.includes("not an env line"));
+  const up = calls.find((c) => c.command.includes("compose") && c.command.includes("up -d"));
+  assert.ok(up.command.includes("--env-file .env.dspark"), "recipe env file honored");
+  assert.ok(up.command.includes("--env-file .env"), "deploy env file applied last");
+  assert.ok(calls.every((c) => !c.command.includes("hf_deploytoken")), "token never in argv");
 });
 
 test("deploy rejects a compose path that is not in the repo tree", async () => {

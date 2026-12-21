@@ -995,6 +995,8 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
   const [deployArmed, setDeployArmed] = useState(false);
   const [deployResult, setDeployResult] = useState<ClusterRecipeDeployResult | null>(null);
   const [deployError, setDeployError] = useState<string | null>(null);
+  const [githubError, setGithubError] = useState<string | null>(null);
+  const [envExtra, setEnvExtra] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1002,6 +1004,7 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
     try {
       const res = await listClusterRecipes();
       setRecipes(res.recipes);
+      setGithubError(res.githubError ?? null);
       setSelected((cur) => cur ?? res.recipes.find((r) => r.isDeepSeek && r.isRecipe)?.name ?? res.recipes[0]?.name ?? null);
     } catch (err) {
       setError(errMsg(err));
@@ -1073,6 +1076,7 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
       const out = await deployClusterRecipe(selected, {
         sparkId: deployNodeId,
         composePath: deployCompose || null,
+        envExtra,
       });
       setDeployResult(out);
     } catch (err) {
@@ -1132,6 +1136,11 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
         </div>
       </div>
       <p className="cl-hint">{t("hfHint")}</p>
+      {githubError ? (
+        <p className="cl-hint" role="status">
+          {githubError}
+        </p>
+      ) : null}
 
       {error ? (
         <div className="cl-error" role="alert">
@@ -1173,6 +1182,7 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
                 <span className="cl-recipe-row__name mono">{r.name}</span>
                 {r.isRecipe ? <span className="cl-badge">{t("recipeBadge")}</span> : null}
                 {r.isDeepSeek ? <span className="cl-badge cl-badge--deepseek">{t("deepseekTag")}</span> : null}
+                {r.source === "local" ? <span className="cl-badge cl-badge--local">{t("localTag")}</span> : null}
               </span>
               <span className="cl-recipe-row__desc">{r.description || "—"}</span>
               <span className="cl-muted mono">
@@ -1221,6 +1231,10 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
                       </select>
                     </label>
                   ) : null}
+                  <label className="cl-field cl-field--wide">
+                    <span className="eyebrow">{t("deployEnvExtra")}</span>
+                    <textarea rows={2} value={envExtra} onChange={(e) => setEnvExtra(e.target.value)} aria-label={t("deployEnvExtra")} className="cl-env-extra" />
+                  </label>
                   <button
                     type="button"
                     className="btn btn--danger btn--sm"
@@ -1269,6 +1283,14 @@ function RecipesPanel({ sparks, defaultNodeId }: { sparks: SparkSnapshot[]; defa
                     {t("recipeEnvExample")} · <span className="mono">{detail.envExample.path}</span>
                   </div>
                   <pre className="cl-recipe-pre">{detail.envExample.content}</pre>
+                </div>
+              ) : null}
+              {detail.prepScript?.content ? (
+                <div>
+                  <div className="cl-sample__label">
+                    {t("prepScript")} · <span className="mono">{detail.prepScript.path}</span>
+                  </div>
+                  <pre className="cl-recipe-pre">{detail.prepScript.content}</pre>
                 </div>
               ) : null}
               {detail.scripts.length > 0 ? (

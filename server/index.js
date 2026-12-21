@@ -2345,6 +2345,7 @@ app.post("/api/cluster/recipes/:repo/deploy", async (req, res) => {
       spark,
       repo: req.params.repo,
       composePath: typeof req.body?.composePath === "string" ? req.body.composePath : null,
+      envExtra: typeof req.body?.envExtra === "string" ? req.body.envExtra.slice(0, 4096) : "",
       hfToken: loadHfToken(),
     });
     recordEvent({
