@@ -133,6 +133,20 @@ const SCENARIOS = [
     task: "Summarize the document above in five bullet points, preserving every concrete figure (dates, counts, amounts) you find.",
   },
   {
+    id: "summarize-512k",
+    kind: "summarize",
+    promptTokens: 524288,
+    maxTokens: 2048,
+    task: "Summarize the entire book above: give the main thesis, the key point of each part, and every concrete figure (dates, counts, amounts) you find. Be structured and complete rather than brief.",
+  },
+  {
+    id: "summarize-1m",
+    kind: "summarize",
+    promptTokens: 1000000,
+    maxTokens: 2048,
+    task: "Summarize the entire book above: give the main thesis, the key point of each part, and every concrete figure (dates, counts, amounts) you find. Be structured and complete rather than brief.",
+  },
+  {
     id: "extract-4k",
     kind: "extract",
     promptTokens: 4096,
@@ -822,12 +836,12 @@ export class ClusterBenchManager {
     );
   }
 
-  async _streamOnce(job, baseUrl, prompt, maxTokens, { collectContent = true } = {}) {
+  async _streamOnce(job, baseUrl, prompt, maxTokens, { collectContent = true, timeoutMs = PER_REQUEST_TIMEOUT_MS } = {}) {
     const ctrl = new AbortController();
     const onParentAbort = () => ctrl.abort();
     if (job._abort.signal.aborted) ctrl.abort();
     else job._abort.signal.addEventListener("abort", onParentAbort, { once: true });
-    const timer = setTimeout(() => ctrl.abort(), PER_REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     timer.unref?.();
     try {
       if (ctrl.signal.aborted) throw new Error("aborted");
@@ -956,7 +970,10 @@ export class ClusterBenchManager {
         this._checkpointActive();
         const prompt = scenarioPrompt(sc, `${job.benchId}-${sc.id}`);
         const segStartT = Date.now();
-        const r = await this._streamOnce(job, baseUrl, prompt, sc.maxTokens, { collectContent: true });
+        // Long contexts prefill for minutes at ~1-2k tok/s; scale the timeout
+        // with the target size (capped at 1 h) instead of the wave default.
+        const timeoutMs = Math.min(3_600_000, Math.max(PER_REQUEST_TIMEOUT_MS, sc.promptTokens * 2));
+        const r = await this._streamOnce(job, baseUrl, prompt, sc.maxTokens, { collectContent: true, timeoutMs });
         if (signal.aborted) throw new Error("Cancelled by user");
         const slice = job._series.filter((p) => p.t >= segStartT && p.t <= Date.now());
         let energyWh = 0;

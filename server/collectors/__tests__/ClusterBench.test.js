@@ -8,7 +8,7 @@ import { strict as assert } from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ClusterBenchManager } from "../ClusterBench.js";
+import { ClusterBenchManager, SCENARIO_PRESETS, clusterScenarioCatalog } from "../ClusterBench.js";
 
 function tmpPaths(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cluster-bench-"));
@@ -163,6 +163,18 @@ test("runs fabric, prefill and decode waves; integrates energy; records samples"
   assert.equal(hist.length, 1);
   assert.equal(hist[0].headline.peakDecodeTps, r.peakDecodeTps);
   assert.equal(hist[0].headline.fabricGbps, 171.8);
+});
+
+test("catalog includes 512k and 1M summarize scenarios, full preset only", () => {
+  const cat = clusterScenarioCatalog();
+  const s512 = cat.find((s) => s.id === "summarize-512k");
+  const s1m = cat.find((s) => s.id === "summarize-1m");
+  assert.equal(s512.promptTokens, 524288);
+  assert.equal(s1m.promptTokens, 1000000);
+  assert.ok(SCENARIO_PRESETS.full.includes("summarize-512k"));
+  assert.ok(SCENARIO_PRESETS.full.includes("summarize-1m"));
+  assert.ok(!SCENARIO_PRESETS.standard.includes("summarize-1m"));
+  assert.ok(!SCENARIO_PRESETS.quick.includes("summarize-512k"));
 });
 
 test("validates nodes and refuses a second concurrent run", async (t) => {

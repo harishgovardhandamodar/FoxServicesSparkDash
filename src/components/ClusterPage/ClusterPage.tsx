@@ -46,6 +46,8 @@ const fmtClock = (t: number) =>
   new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(t);
 const fmtDay = (t: number) =>
   new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(t);
+const promptSizeLabel = (n: number) =>
+  n >= 1_000_000 ? `${Math.round((n / 1_000_000) * 10) / 10}M` : n >= 1024 ? `${Math.round(n / 1024)}k` : "";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -676,7 +678,7 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
                     }}
                   >
                     {s.id}
-                    {s.promptTokens >= 1024 ? ` ${s.promptTokens / 1024}k` : ""}
+                    {s.promptTokens >= 1024 ? ` ${promptSizeLabel(s.promptTokens)}` : ""}
                   </button>
                 );
               })}

@@ -205,11 +205,12 @@ beforeEach(() => {
       { id: "chat-short", kind: "chat", promptTokens: 0, maxTokens: 256 },
       { id: "coding-gen", kind: "coding", promptTokens: 0, maxTokens: 512 },
       { id: "summarize-16k", kind: "summarize", promptTokens: 16384, maxTokens: 512 },
+      { id: "summarize-1m", kind: "summarize", promptTokens: 1000000, maxTokens: 2048 },
     ],
     presets: {
       quick: ["chat-short", "coding-gen"],
       standard: ["chat-short", "coding-gen", "summarize-16k"],
-      full: ["chat-short", "coding-gen", "summarize-16k"],
+      full: ["chat-short", "coding-gen", "summarize-16k", "summarize-1m"],
     },
   });
   mockedGetHf.mockResolvedValue({ configured: false, hint: null });
@@ -308,6 +309,7 @@ it("auto-detects the running DeepSeek container on load and pre-selects it for t
     (b) => b.textContent?.trim() === "Container (Podman/Docker)"
   )!;
   expect(segBtn.getAttribute("aria-pressed")).toBe("true");
+  expect(container.textContent).toContain("summarize-1m 1M");
   expect(container.textContent).toContain("vllm/vllm-openai:deepseek-v4-flash");
   expect(runButton(container).disabled).toBe(false);
 });
