@@ -116,6 +116,7 @@ const baseConfig = {
   concurrencies: [1, 2],
   fabric: true,
   host: "10.0.0.2",
+  container: { name: "deepseek-v4-flash", image: "vllm/vllm-openai:deepseek-v4-flash", runtime: "docker", id: "abc123" },
   resolveTarget: async () => ({ host: "10.0.0.2", port: 8000 }),
 };
 
@@ -127,6 +128,8 @@ test("runs fabric, prefill and decode waves; integrates energy; records samples"
     return j && j.status !== "running" ? j : null;
   });
   assert.equal(done.status, "completed", done.error || "");
+  assert.equal(done.config.container.name, "deepseek-v4-flash");
+  assert.equal(done.config.container.runtime, "docker");
   const r = done.results;
   assert.equal(r.prefill.prefillTps, 800);
   assert.equal(r.prefill.promptTokens, 16000);

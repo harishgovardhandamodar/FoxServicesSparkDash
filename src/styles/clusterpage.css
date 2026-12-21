@@ -8,7 +8,7 @@
 .cl-controls {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 14px 18px;
   padding: 16px 18px;
 }
@@ -335,6 +335,101 @@
 .cl-history__nums {
   margin-left: auto;
   white-space: nowrap;
+}
+.cl-containers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cl-containers__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.cl-container-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.cl-container-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+.cl-container-row.is-on {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+}
+.cl-container-row:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cl-container-row__name {
+  font-weight: 600;
+}
+.cl-badge--deepseek {
+  border-color: var(--color-success);
+  color: var(--color-success);
+  font-weight: 700;
+}
+.cl-recipe {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.cl-recipe__title {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-faint, var(--color-muted));
+  margin-bottom: 8px;
+}
+.cl-recipe__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 16px;
+  margin: 0 0 8px;
+}
+.cl-recipe__grid dt {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-faint, var(--color-muted));
+}
+.cl-recipe__grid dd {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--color-text-strong);
+  word-break: break-all;
+}
+.cl-recipe__cmd {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-muted);
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 150px;
+  overflow-y: auto;
 }
 @media (max-width: 640px) {
   .cl-field input[type="text"],

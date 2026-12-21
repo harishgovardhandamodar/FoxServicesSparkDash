@@ -18,6 +18,7 @@ vi.mock("../../api/client", () => ({
   getShowcase: vi.fn(),
   cancelShowcase: vi.fn(),
   cancelShowcaseBeacon: vi.fn(),
+  listPodmanVllm: vi.fn(),
 }));
 
 import {
@@ -26,6 +27,9 @@ import {
   listClusterBenchHistory,
   startClusterBench,
 } from "../../api/clusterClient";
+import { listPodmanVllm } from "../../api/client";
+
+const mockedListPodman = vi.mocked(listPodmanVllm);
 
 const mockedStart = vi.mocked(startClusterBench);
 const mockedActive = vi.mocked(getActiveClusterBench);
@@ -91,9 +95,42 @@ function completedJob(): ClusterBenchJob {
   };
 }
 
+const DEEPSEEK_CONTAINER = {
+  id: "abc12300000000000000000000000000000000000000000000000000000000000001",
+  runtime: "docker",
+  kind: "vllm",
+  shortId: "abc123",
+  name: "deepseek-v4-flash",
+  image: "vllm/vllm-openai:deepseek-v4-flash",
+  command: "vllm serve deepseek-ai/DeepSeek-V4-Flash --max-model-len 131072 --tensor-parallel-size 2",
+  state: "running",
+  running: true,
+  status: "Up 2 hours",
+  createdAt: "",
+  networkMode: null,
+  labels: {},
+  model: "deepseek-ai/DeepSeek-V4-Flash",
+  servedModelName: "DeepSeek-V4-Flash",
+  servedModel: "DeepSeek-V4-Flash",
+  contextLength: 131072,
+  containerPort: 8000,
+  hostPort: 18000,
+  hostIp: null,
+  models: [{ id: "DeepSeek-V4-Flash", maxModelLen: 131072 }],
+  modelIds: ["DeepSeek-V4-Flash"],
+  endpointAvailable: true,
+  endpointError: null,
+};
+
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
+  mockedListPodman.mockResolvedValue({
+    available: true,
+    containers: [DEEPSEEK_CONTAINER],
+    error: null,
+    unit: { id: "spark-a", name: "Spark spark-a", host: "127.0.0.1", isLocal: true },
+  });
   mockedActive.mockResolvedValue({ job: null });
   mockedList.mockResolvedValue({ runs: [] });
   mockedGet.mockResolvedValue(completedJob());
@@ -164,4 +201,34 @@ it("loads the latest history run as a report with charts, fabric and samples", a
   expect(container.textContent).toContain("171.8 Gbps");
   expect(container.textContent).toContain("cluster answer");
   expect(container.textContent).toContain("ConnectX-7 fabric probe");
+});
+
+it("detects a DeepSeek container recipe and runs the test against it", async () => {
+  const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+  await flush();
+  await flush();
+
+  const containerMode = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+    (b) => b.textContent?.trim() === "Container (Podman/Docker)"
+  )!;
+  act(() => containerMode.click());
+  await flush();
+  await flush();
+
+  expect(mockedListPodman).toHaveBeenCalledWith("spark-a", true);
+  expect(container.textContent).toContain("DeepSeek V4 Flash detected");
+  expect(container.textContent).toContain("vllm/vllm-openai:deepseek-v4-flash");
+  expect(container.textContent).toContain("131,072");
+  expect(runButton(container).disabled).toBe(false);
+
+  act(() => runButton(container).click());
+  await flush();
+  await flush();
+
+  expect(mockedStart).toHaveBeenCalledTimes(1);
+  const arg = mockedStart.mock.calls[0][0];
+  expect(arg.podmanContainer).toBe("deepseek-v4-flash");
+  expect(arg.port).toBe(18000);
+  expect(arg.modelId).toBe("DeepSeek-V4-Flash");
+  expect(arg.container?.image).toBe("vllm/vllm-openai:deepseek-v4-flash");
 });

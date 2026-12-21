@@ -59,5 +59,20 @@
   "failed": "Run failed",
   "cancelled": "Run cancelled",
   "completed": "Completed",
-  "runningBadge": "Running"
+  "runningBadge": "Running",
+  "endpointSource": "Endpoint source",
+  "sourceNode": "Node port",
+  "sourceContainer": "Container (Podman/Docker)",
+  "detectContainers": "Detect containers",
+  "detecting": "Detecting…",
+  "noContainers": "No LLM containers found on this node. Start a vLLM or Ollama container (or fix Podman/Docker access) and detect again.",
+  "deepseekBadge": "DeepSeek V4 Flash detected",
+  "recipeTitle": "Container recipe",
+  "recipeImage": "Image",
+  "recipePorts": "Ports (host → container)",
+  "recipeContext": "Context length",
+  "recipeState": "State",
+  "recipeRunning": "Running",
+  "recipeStopped": "Stopped",
+  "selectContainer": "Select a running container to serve the test."
 }

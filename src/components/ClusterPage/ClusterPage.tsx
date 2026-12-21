@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { SparkSnapshot } from "../../api/types";
+import type { PodmanVllmContainer, SparkSnapshot } from "../../api/types";
 import {
   cancelClusterBench,
   clearClusterBenchHistory,
@@ -11,7 +11,7 @@ import {
   type ClusterBenchJob,
   type ClusterBenchHistoryItem,
 } from "../../api/clusterClient";
-import { cancelShowcase, cancelShowcaseBeacon, getShowcase, startShowcase } from "../../api/client";
+import { cancelShowcase, cancelShowcaseBeacon, getShowcase, listPodmanVllm, startShowcase } from "../../api/client";
 import { LiveTerminal } from "../ui/LiveTerminal";
 import { LineAreaChart, type LineOverlay, type LinePoint } from "../ui/LineAreaChart";
 import { StackedBarChart, type BarBucket } from "../ui/StackedBarChart";
@@ -40,6 +40,11 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** DeepSeek V4 Flash (or any DeepSeek) container by name, image, model or command. */
+function isDeepSeek(c: PodmanVllmContainer): boolean {
+  return /deepseek/i.test(`${c.name} ${c.image} ${c.model ?? ""} ${c.servedModelName ?? ""} ${c.servedModel ?? ""} ${c.command}`);
+}
+
 export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
   const { t } = useTranslation("cluster");
   const clusterSparks = useMemo(() => sparks.filter((s) => s.kind !== "nas"), [sparks]);
@@ -64,6 +69,13 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
   const [concurrencies, setConcurrencies] = useState<number[]>([1, 2, 4, 8]);
   const [fabric, setFabric] = useState(true);
   const [temperature, setTemperature] = useState(0.7);
+
+  const [sourceMode, setSourceMode] = useState<"node" | "container">("node");
+  const [containers, setContainers] = useState<PodmanVllmContainer[]>([]);
+  const [containersFor, setContainersFor] = useState("");
+  const [containersError, setContainersError] = useState<string | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [containerName, setContainerName] = useState("");
 
   const [job, setJob] = useState<ClusterBenchJob | null>(null);
   const [report, setReport] = useState<ClusterBenchJob | null>(null);
@@ -97,6 +109,48 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
     const entry = (idx >= 0 ? llm[idx] : null) || llm.find((m) => m?.available) || llm[0];
     return entry?.modelId ?? null;
   }, [endpointSpark, endpointPorts, port]);
+
+  const selectedContainer = containers.find((c) => c.name === containerName) ?? null;
+
+  const selectContainer = useCallback((c: PodmanVllmContainer) => {
+    setContainerName(c.name);
+    if (c.hostPort) setPort(c.hostPort);
+    setModelId(c.servedModel || c.model || "");
+  }, []);
+
+  const detectContainers = useCallback(
+    async (sparkId: string) => {
+      if (!sparkId) return;
+      setDetecting(true);
+      setContainersError(null);
+      try {
+        const res = await listPodmanVllm(sparkId, true);
+        setContainersFor(sparkId);
+        setContainersError(res.available ? null : res.error);
+        const sorted = [...res.containers].sort(
+          (a, b) => Number(isDeepSeek(b)) - Number(isDeepSeek(a)) || Number(b.running) - Number(a.running)
+        );
+        setContainers(sorted);
+        const pick = sorted.find((c) => isDeepSeek(c) && c.running) || sorted.find((c) => c.running);
+        if (pick) selectContainer(pick);
+        else setContainerName("");
+      } catch (err) {
+        setContainersFor(sparkId);
+        setContainers([]);
+        setContainersError(errMsg(err));
+      } finally {
+        setDetecting(false);
+      }
+    },
+    [selectContainer]
+  );
+
+  // Detect once per endpoint node when entering container mode.
+  useEffect(() => {
+    if (sourceMode === "container" && endpointId && containersFor !== endpointId && !detecting) {
+      void detectContainers(endpointId);
+    }
+  }, [sourceMode, endpointId, containersFor, detecting, detectContainers]);
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -175,7 +229,12 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
   }, [activeBenchId, refreshHistory]);
 
   const running = activeBenchId != null;
-  const canRun = !running && selectedIds.length >= 2 && endpointId && selectedIds.includes(endpointId);
+  const canRun =
+    !running &&
+    selectedIds.length >= 2 &&
+    endpointId &&
+    selectedIds.includes(endpointId) &&
+    (sourceMode === "node" || Boolean(selectedContainer?.running));
 
   const start = async () => {
     setError(null);
@@ -183,8 +242,21 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
       const started = await startClusterBench({
         nodeIds: selectedIds,
         endpointSparkId: endpointId,
-        port: port || undefined,
-        modelId: modelId.trim() || null,
+        port: sourceMode === "container" && selectedContainer?.hostPort ? selectedContainer.hostPort : port || undefined,
+        modelId:
+          modelId.trim() ||
+          (sourceMode === "container" ? selectedContainer?.servedModel || selectedContainer?.model || null : null),
+        ...(sourceMode === "container" && selectedContainer
+          ? {
+              podmanContainer: selectedContainer.name,
+              container: {
+                name: selectedContainer.name,
+                image: selectedContainer.image,
+                runtime: selectedContainer.runtime,
+                id: selectedContainer.id,
+              },
+            }
+          : {}),
         promptTokens,
         maxTokens,
         concurrencies,
@@ -267,6 +339,18 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
           </div>
         </div>
 
+        <div className="cl-field">
+          <span className="eyebrow">{t("endpointSource")}</span>
+          <div className="seg" role="group" aria-label={t("endpointSource")}>
+            <button type="button" aria-pressed={sourceMode === "node"} className={sourceMode === "node" ? "is-on" : ""} disabled={running} onClick={() => setSourceMode("node")}>
+              {t("sourceNode")}
+            </button>
+            <button type="button" aria-pressed={sourceMode === "container"} className={sourceMode === "container" ? "is-on" : ""} disabled={running} onClick={() => setSourceMode("container")}>
+              {t("sourceContainer")}
+            </button>
+          </div>
+        </div>
+
         <label className="cl-field">
           <span className="eyebrow">{t("endpoint")}</span>
           <select value={endpointId} disabled={running} onChange={(e) => { setEndpointId(e.target.value); setModelId(""); }} aria-label={t("endpoint")}>
@@ -278,28 +362,104 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
           </select>
         </label>
 
-        <label className="cl-field">
-          <span className="eyebrow">{t("port")}</span>
-          <select value={port} disabled={running} onChange={(e) => setPort(Number(e.target.value))} aria-label={t("port")}>
-            {endpointPorts.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-        </label>
+        {sourceMode === "node" ? (
+          <>
+            <label className="cl-field">
+              <span className="eyebrow">{t("port")}</span>
+              <select value={port} disabled={running} onChange={(e) => setPort(Number(e.target.value))} aria-label={t("port")}>
+                {endpointPorts.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-        <label className="cl-field">
-          <span className="eyebrow">{t("model")}</span>
-          <input
-            type="text"
-            value={modelId}
-            disabled={running}
-            placeholder={detectedModel ?? t("modelPlaceholder")}
-            onChange={(e) => setModelId(e.target.value)}
-            aria-label={t("model")}
-          />
-        </label>
+            <label className="cl-field">
+              <span className="eyebrow">{t("model")}</span>
+              <input
+                type="text"
+                value={modelId}
+                disabled={running}
+                placeholder={detectedModel ?? t("modelPlaceholder")}
+                onChange={(e) => setModelId(e.target.value)}
+                aria-label={t("model")}
+              />
+            </label>
+          </>
+        ) : (
+          <div className="cl-field cl-field--wide">
+            <span className="eyebrow">{t("sourceContainer")}</span>
+            <div className="cl-containers">
+              <div className="cl-containers__head">
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--sm"
+                  disabled={detecting || running || !endpointId}
+                  onClick={() => void detectContainers(endpointId)}
+                >
+                  {detecting ? t("detecting") : t("detectContainers")}
+                </button>
+                {containersError ? (
+                  <span className="cl-hint" role="alert">
+                    {containersError}
+                  </span>
+                ) : null}
+              </div>
+              {containersFor === endpointId && containers.length === 0 && !detecting ? (
+                <p className="cl-hint">{t("noContainers")}</p>
+              ) : null}
+              <div className="cl-container-list" role="radiogroup" aria-label={t("sourceContainer")}>
+                {containers.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={containerName === c.name}
+                    className={`cl-container-row${containerName === c.name ? " is-on" : ""}`}
+                    disabled={running || !c.running}
+                    onClick={() => selectContainer(c)}
+                  >
+                    <span className="cl-container-row__name">{c.name}</span>
+                    <span className="cl-badge">{c.runtime}</span>
+                    <span className="cl-badge">{c.kind}</span>
+                    {isDeepSeek(c) ? <span className="cl-badge cl-badge--deepseek">{t("deepseekBadge")}</span> : null}
+                    <span className="cl-muted mono">{c.servedModel || c.model || ""}</span>
+                    <span className="cl-muted">{c.running ? t("recipeRunning") : t("recipeStopped")}</span>
+                  </button>
+                ))}
+              </div>
+              {selectedContainer ? (
+                <div className="cl-recipe">
+                  <div className="cl-recipe__title">{t("recipeTitle")}</div>
+                  <dl className="cl-recipe__grid">
+                    <div>
+                      <dt>{t("recipeImage")}</dt>
+                      <dd className="mono">{selectedContainer.image}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("model")}</dt>
+                      <dd className="mono">{selectedContainer.servedModel || selectedContainer.model || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("recipePorts")}</dt>
+                      <dd className="mono">
+                        {selectedContainer.hostPort ?? "—"} → {selectedContainer.containerPort ?? "—"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>{t("recipeContext")}</dt>
+                      <dd className="mono">{selectedContainer.contextLength != null ? fmtInt(selectedContainer.contextLength) : "—"}</dd>
+                    </div>
+                  </dl>
+                  {selectedContainer.command ? <pre className="cl-recipe__cmd">{selectedContainer.command}</pre> : null}
+                </div>
+              ) : containers.length > 0 ? (
+                <p className="cl-hint">{t("selectContainer")}</p>
+              ) : null}
+            </div>
+          </div>
+        )}
 
         <label className="cl-field">
           <span className="eyebrow">{t("promptTokens")}</span>
@@ -485,6 +645,13 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
         <h2>{t("reportTitle")}</h2>
         <span className="cl-hint">
           {r.modelId || "—"} · {r.endpointName} · {r.nodeIds.map(nameOf).join(", ")}
+          {cfg.container?.name ? (
+            <>
+              {" "}
+              · container <span className="mono">{cfg.container.name}</span>
+              {cfg.container.image ? <span className="mono"> ({cfg.container.image})</span> : null}
+            </>
+          ) : null}
         </span>
       </div>
 

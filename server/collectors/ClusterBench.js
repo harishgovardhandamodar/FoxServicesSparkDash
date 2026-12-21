@@ -480,6 +480,17 @@ export class ClusterBenchManager {
         temperature,
         fabric: config.fabric !== false,
         fabricBytes: Number(config.fabricBytes) || FABRIC_BYTES,
+        // Display-only recipe metadata when the endpoint is a detected
+        // Podman/Docker LLM container (name/image/runtime/id from the list API).
+        container:
+          config.container && typeof config.container === "object"
+            ? {
+                name: String(config.container.name || ""),
+                image: String(config.container.image || ""),
+                runtime: String(config.container.runtime || ""),
+                id: String(config.container.id || ""),
+              }
+            : null,
       },
       progress: { phase: "queued", message: "Queued…", elapsedMs: 0, currentConcurrency: null, live: null },
       results: null,

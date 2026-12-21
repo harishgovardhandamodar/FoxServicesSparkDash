@@ -5,6 +5,13 @@
  */
 import { authHeaders, reportAuthRequired } from "./authToken";
 
+export interface ClusterContainerRecipe {
+  name: string;
+  image: string;
+  runtime: string;
+  id: string;
+}
+
 export interface ClusterBenchConfig {
   nodeIds: string[];
   endpointSparkId: string;
@@ -16,6 +23,7 @@ export interface ClusterBenchConfig {
   temperature: number;
   fabric: boolean;
   fabricBytes: number;
+  container?: ClusterContainerRecipe | null;
 }
 
 export interface ClusterBenchProgress {
@@ -157,6 +165,9 @@ export interface ClusterBenchStartRequest {
   endpointSparkId: string;
   port?: number;
   modelId?: string | null;
+  /** Detected Podman/Docker LLM container on the endpoint node (by name/id). */
+  podmanContainer?: string;
+  container?: ClusterContainerRecipe | null;
   promptTokens?: number;
   maxTokens?: number;
   concurrencies?: number[];

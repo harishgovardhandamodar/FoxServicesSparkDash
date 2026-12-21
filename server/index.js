@@ -2208,10 +2208,11 @@ app.post("/api/cluster-bench", async (req, res) => {
   if (!nodeIds.includes(endpointSparkId)) {
     return res.status(400).json({ error: "The serving endpoint must be one of the selected nodes" });
   }
-  if (endpoint.workerNode) {
+  const podmanRequest = Boolean(body.podmanContainer);
+  if (endpoint.workerNode && !podmanRequest) {
     return res.status(400).json({ error: "Worker nodes do not expose a local LLM API" });
   }
-  if (endpoint.llmMonitoring === false) {
+  if (endpoint.llmMonitoring === false && !podmanRequest) {
     return res.status(400).json({ error: "LLM monitoring is disabled for this Spark" });
   }
   if (showcaseManager.getActive(endpoint.id)) {
@@ -2238,10 +2239,20 @@ app.post("/api/cluster-bench", async (req, res) => {
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });
   }
-  if (target.custom) {
-    return res.status(400).json({ error: "Cluster tests run against node-local endpoints only (no Podman container targets)" });
-  }
+  const podmanInfo = podmanTargetInfo(target);
   let modelId = body.modelId || null;
+  if (podmanInfo && !modelId) modelId = podmanInfo.modelId;
+  const containerMeta =
+    body.container && typeof body.container === "object"
+      ? {
+          name: String(body.container.name || ""),
+          image: String(body.container.image || ""),
+          runtime: String(body.container.runtime || ""),
+          id: String(body.container.id || ""),
+        }
+      : target.podman
+        ? { name: target.podman.name || "", image: target.podman.image || "", runtime: "", id: target.podman.id || "" }
+        : null;
   if (monitor) {
     const snap = monitor.snapshot();
     const llmList = Array.isArray(snap?.metrics?.llm) ? snap.metrics.llm : [];
@@ -2267,6 +2278,7 @@ app.post("/api/cluster-bench", async (req, res) => {
       temperature: body.temperature,
       fabric: body.fabric,
       fabricBytes: body.fabricBytes,
+      container: containerMeta,
     });
     res.status(202).json(job);
   } catch (err) {
