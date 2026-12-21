@@ -77,6 +77,7 @@ function makeManager(t, over = {}) {
     getSnapshot: (id) => fakeSnapshot(id),
     streamRequest: fakeStreamRequest(),
     sampleMs: 5,
+    getTariff: () => ({ tariff: { mode: "flat", base: 0.3, periods: [] }, currency: "€", timeZone: "UTC" }),
     ...over,
   });
   mgr.setEventSink((kind, job) => events.push({ kind, benchId: job.benchId, status: job.status }));
@@ -114,6 +115,7 @@ const baseConfig = {
   promptTokens: 16384,
   maxTokens: 400,
   concurrencies: [1, 2],
+  suite: ["coding-gen", "summarize-16k"],
   fabric: true,
   host: "10.0.0.2",
   container: { name: "deepseek-v4-flash", image: "vllm/vllm-openai:deepseek-v4-flash", runtime: "docker", id: "abc123" },
@@ -138,14 +140,21 @@ test("runs fabric, prefill and decode waves; integrates energy; records samples"
   assert.equal(r.waves[1].streamsOk, 2);
   assert.ok(r.waves[1].aggregateDecodeTps > 0, "aggregate decode over the wave window");
   assert.equal(r.peakDecodeTps > 0, true);
-  assert.equal(r.totalCompletionTokens, 100 + 400 + 800);
+  assert.equal(r.totalCompletionTokens, 100 + 400 * 2 + 400 + 800);
   assert.equal(r.fabric.length, 2);
   assert.equal(r.fabric[0].gbps, 171.8);
   assert.ok(r.energy && r.energy.totalWh > 0, "energy integrated from samples");
   assert.ok(r.energy.byNode.a.coveredMs > 0);
   assert.equal(r.energy.byNode.a.peakMemBytes, 40960 * 1024 * 1024);
-  assert.equal(r.samples.length, 3);
+  assert.equal(r.scenarios.length, 2);
+  assert.equal(r.scenarios[0].id, "coding-gen");
+  assert.equal(r.scenarios[0].kind, "coding");
+  assert.equal(typeof r.scenarios[0].costEur, "number");
+  assert.equal(r.costs.currency, "€");
+  assert.equal(typeof r.costs.totalEur, "number");
+  assert.equal(r.samples.length, 5);
   assert.equal(r.samples[0].kind, "prefill");
+  assert.equal(r.samples[1].kind, "scenario:coding-gen");
   assert.equal(r.samples[1].output, "cluster answer");
   assert.ok(r.series.length >= 2);
   assert.equal(events.length, 1);

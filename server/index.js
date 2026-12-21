@@ -106,7 +106,7 @@ import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerHallucinationRoutes } from "./hallucinationRoutes.js";
 import { registerTerminalWebSocketServer, TERMINAL_PATH } from "./terminal/terminalSessions.js";
 import { hallucinationBenchManager } from "./collectors/HallucinationBench.js";
-import { ClusterBenchManager } from "./collectors/ClusterBench.js";
+import { ClusterBenchManager, SCENARIO_PRESETS, clusterScenarioCatalog } from "./collectors/ClusterBench.js";
 import {
   deployClusterRecipe,
   getClusterRecipeDetail,
@@ -525,6 +525,17 @@ const monitors = new Map();
 const clusterBenchManager = new ClusterBenchManager({
   getSpark: (id) => registry.getSpark(id),
   getSnapshot: (id) => monitors.get(id)?.snapshot() ?? null,
+  getTariff: () => {
+    const s = getSettings();
+    const base = s.energyPricePerKwh;
+    const periods = Array.isArray(s.energyPricePeriods) ? s.energyPricePeriods : [];
+    if (base == null && periods.length === 0) return null;
+    return {
+      tariff: { mode: s.energyPriceMode === "tou" ? "tou" : "flat", base: base ?? 0, periods },
+      currency: s.energyCurrency || "€",
+      timeZone: s.timeZone || "UTC",
+    };
+  },
 });
 clusterBenchManager.setEventSink((kind, job) => {
   const sparkId = job.config?.endpointSparkId || null;
@@ -2280,6 +2291,8 @@ app.post("/api/cluster-bench", async (req, res) => {
       promptTokens: body.promptTokens,
       maxTokens: body.maxTokens,
       concurrencies: body.concurrencies,
+      suite: body.suite,
+      preset: body.preset,
       temperature: body.temperature,
       fabric: body.fabric,
       fabricBytes: body.fabricBytes,
@@ -2289,6 +2302,10 @@ app.post("/api/cluster-bench", async (req, res) => {
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message });
   }
+});
+
+app.get("/api/cluster-bench/scenarios", (req, res) => {
+  res.json({ scenarios: clusterScenarioCatalog(), presets: SCENARIO_PRESETS });
 });
 
 app.get("/api/cluster-bench/active", (req, res) => {

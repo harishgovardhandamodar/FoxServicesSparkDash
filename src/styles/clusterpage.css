@@ -84,6 +84,12 @@
   color: var(--color-text-strong);
   padding-bottom: 7px;
 }
+.cl-suite-row {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .cl-actions {
   display: flex;
   align-items: center;
@@ -632,5 +638,93 @@
   }
   .cl-history__nums {
     margin-left: 0;
+  }
+}
+/* Print: the report only, on a light palette (charts key off the same vars). */
+@media print {
+  :root[data-theme] {
+    --color-bg: #fff;
+    --color-surface: #fff;
+    --color-text: #1a1d21;
+    --color-text-strong: #111418;
+    --color-muted: #4a5058;
+    --color-faint: #6b7280;
+    --color-muted-strong: #555b63;
+    --color-border: #c3c9d1;
+    --color-accent: #1d4ed8;
+    --color-info: #0369a1;
+    --color-violet: #6d28d9;
+    --color-success: #15803d;
+    --color-warning: #b45309;
+    --color-danger: #b91c1c;
+  }
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  html,
+  body,
+  #root,
+  .app-shell,
+  .app-main,
+  main {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .app-side,
+  .side-strip,
+  .app-topbar,
+  .tabbar,
+  .skip-link {
+    display: none !important;
+  }
+  .app-shell {
+    display: block !important;
+  }
+  .app-main,
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .page-head,
+  .cl-controls,
+  .cl-live,
+  .cl-live-view,
+  .cl-recipes,
+  .cl-history,
+  .cl-error,
+  .cl-detected {
+    display: none !important;
+  }
+  .cl-report {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .cl-report .btn {
+    display: none !important;
+  }
+  .cl-report svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .cl-tablewrap {
+    overflow: visible !important;
+  }
+  .cl-sample__text,
+  .cl-recipe-pre {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .cl-table,
+  .cl-sample,
+  .cl-kpis {
+    page-break-inside: avoid;
+  }
+  .cl-report h3 {
+    page-break-after: avoid;
   }
 }

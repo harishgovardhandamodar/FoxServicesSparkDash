@@ -14,6 +14,7 @@ vi.mock("../../api/clusterClient", () => ({
   clearClusterBenchHistory: vi.fn(),
   listClusterRecipes: vi.fn(),
   getClusterRecipe: vi.fn(),
+  getClusterScenarios: vi.fn(),
   deployClusterRecipe: vi.fn(),
   getHfToken: vi.fn(),
   setHfToken: vi.fn(),
@@ -32,6 +33,7 @@ import {
   getActiveClusterBench,
   getClusterBench,
   getClusterRecipe,
+  getClusterScenarios,
   getHfToken,
   listClusterBenchHistory,
   listClusterRecipes,
@@ -47,6 +49,7 @@ const mockedActive = vi.mocked(getActiveClusterBench);
 const mockedGet = vi.mocked(getClusterBench);
 const mockedList = vi.mocked(listClusterBenchHistory);
 const mockedListRecipes = vi.mocked(listClusterRecipes);
+const mockedGetScenarios = vi.mocked(getClusterScenarios);
 const mockedGetRecipe = vi.mocked(getClusterRecipe);
 const mockedDeploy = vi.mocked(deployClusterRecipe);
 const mockedGetHf = vi.mocked(getHfToken);
@@ -98,6 +101,10 @@ function completedJob(): ClusterBenchJob {
       fabric: [
         { from: "spark-a", to: "spark-b", fromIp: "10.100.48.2", toIp: "10.100.48.3", netdev: "enp1s0f1np1", linkRateGbps: 200, bytes: 536870912, seconds: 2.5, gbps: 171.8, method: "python3 socket bulk transfer" },
       ],
+      scenarios: [
+        { id: "coding-gen", kind: "coding", contextTokens: 120, promptTokens: 120, completionTokens: 400, cachedTokens: 0, ttftMs: 300, prefillTps: 900, decodeTps: 40, totalMs: 10300, energyWh: 0.42, costEur: 0.0001, error: null },
+      ],
+      costs: { currency: "€", totalEur: 0.0011 },
       samples: [
         { kind: "decode x1", prompt: "Say the word ok", output: "cluster answer", promptTokens: 120, completionTokens: 400, ttftMs: 300, decodeTps: 40, error: null },
       ],
@@ -193,6 +200,18 @@ beforeEach(() => {
     envExample: null,
     scripts: ["start.sh"],
   });
+  mockedGetScenarios.mockResolvedValue({
+    scenarios: [
+      { id: "chat-short", kind: "chat", promptTokens: 0, maxTokens: 256 },
+      { id: "coding-gen", kind: "coding", promptTokens: 0, maxTokens: 512 },
+      { id: "summarize-16k", kind: "summarize", promptTokens: 16384, maxTokens: 512 },
+    ],
+    presets: {
+      quick: ["chat-short", "coding-gen"],
+      standard: ["chat-short", "coding-gen", "summarize-16k"],
+      full: ["chat-short", "coding-gen", "summarize-16k"],
+    },
+  });
   mockedGetHf.mockResolvedValue({ configured: false, hint: null });
   mockedSetHf.mockResolvedValue({ configured: true, hint: "…1234" });
   mockedDeploy.mockResolvedValue({
@@ -243,6 +262,9 @@ it("preselects two online nodes and starts a run with them", async () => {
   const arg = mockedStart.mock.calls[0][0];
   expect(arg.nodeIds).toEqual(["spark-a", "spark-b"]);
   expect(arg.endpointSparkId).toBe("spark-a");
+  expect(arg.preset).toBe("standard");
+  expect(arg.suite).toContain("chat-short");
+  expect(arg.suite).toContain("summarize-16k");
   expect(container.textContent).toContain("Decode wave ×2…");
   expect(container.textContent).toContain("180 W");
 });
@@ -272,6 +294,8 @@ it("loads the latest history run as a report with charts, fabric and samples", a
   expect(container.textContent).toContain("171.8 Gbps");
   expect(container.textContent).toContain("cluster answer");
   expect(container.textContent).toContain("ConnectX-7 fabric probe");
+  expect(container.textContent).toContain("coding-gen");
+  expect(container.textContent).toContain("€0.0011");
 });
 
 it("auto-detects the running DeepSeek container on load and pre-selects it for the benchmark", async () => {
@@ -354,4 +378,37 @@ it("lists MiaAI-Lab recipes, saves the HF token, and deploys behind a confirm", 
   });
   expect(container.textContent).toContain("Local");
   expect(container.textContent).toContain("foxdash-recipes");
+});
+
+it("prints the report through window.print with a dated document title", async () => {
+  const done = completedJob();
+  mockedList.mockResolvedValue({
+    runs: [
+      {
+        benchId: done.benchId,
+        status: "completed",
+        createdAt: done.createdAt,
+        finishedAt: done.finishedAt,
+        config: done.config,
+        error: null,
+        headline: { prefillTps: 800, peakDecodeTps: 76, totalCompletionTokens: 1300, energyWh: 2.5, fabricGbps: 171.8 },
+      },
+    ],
+  });
+  const printSpy = vi.spyOn(window, "print").mockImplementation(() => {});
+  try {
+    const { container } = render(<ClusterPage sparks={[makeSpark("spark-a"), makeSpark("spark-b")]} />);
+    await flush();
+    await flush();
+    await flush();
+    const btn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent?.trim() === "Print / PDF"
+    )!;
+    expect(btn).toBeTruthy();
+    act(() => btn.click());
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(document.title).toMatch(/^spark-cluster-report-\d{4}-\d{2}-\d{2}$/);
+  } finally {
+    printSpy.mockRestore();
+  }
 });

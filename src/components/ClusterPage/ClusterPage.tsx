@@ -9,6 +9,7 @@ import {
   getActiveClusterBench,
   getClusterBench,
   getClusterRecipe,
+  getClusterScenarios,
   getHfToken,
   listClusterBenchHistory,
   listClusterRecipes,
@@ -79,6 +80,10 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
   const [concurrencies, setConcurrencies] = useState<number[]>([1, 2, 4, 8]);
   const [fabric, setFabric] = useState(true);
   const [temperature, setTemperature] = useState(0.7);
+  const [catalog, setCatalog] = useState<{ id: string; kind: string; promptTokens: number; maxTokens: number }[]>([]);
+  const [presets, setPresets] = useState<Record<string, string[]>>({});
+  const [preset, setPreset] = useState("standard");
+  const [suite, setSuite] = useState<string[]>([]);
 
   const [sourceMode, setSourceMode] = useState<"node" | "container">("node");
   const [containers, setContainers] = useState<PodmanVllmContainer[]>([]);
@@ -249,6 +254,22 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Scenario catalog + presets for the suite picker (server-owned list).
+  useEffect(() => {
+    let cancelled = false;
+    getClusterScenarios()
+      .then((res) => {
+        if (cancelled) return;
+        setCatalog(res.scenarios);
+        setPresets(res.presets);
+        setSuite((cur) => (cur.length ? cur : res.presets.standard ?? res.scenarios.map((s) => s.id)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Poll the active run once a second; on completion fetch the final record.
   useEffect(() => {
     if (!activeBenchId) return;
@@ -313,6 +334,8 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
         promptTokens,
         maxTokens,
         concurrencies,
+        suite,
+        preset,
         temperature,
         fabric,
       });
@@ -572,6 +595,49 @@ export function ClusterPage({ sparks }: { sparks: SparkSnapshot[] }) {
           </div>
         </div>
 
+        <div className="cl-field cl-field--wide">
+          <span className="eyebrow">{t("suiteLabel")}</span>
+          <div className="cl-suite-row">
+            <select
+              value={preset}
+              disabled={running}
+              aria-label={t("suiteLabel")}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPreset(next);
+                if (next !== "custom" && presets[next]) setSuite(presets[next]);
+              }}
+            >
+              <option value="quick">{t("presetQuick")}</option>
+              <option value="standard">{t("presetStandard")}</option>
+              <option value="full">{t("presetFull")}</option>
+              <option value="custom">{t("presetCustom")}</option>
+            </select>
+            <div className="cl-chips" role="group" aria-label={t("suiteLabel")}>
+              {catalog.map((s) => {
+                const on = suite.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`cl-chip${on ? " is-on" : ""}`}
+                    aria-pressed={on}
+                    disabled={running}
+                    title={s.kind}
+                    onClick={() => {
+                      setPreset("custom");
+                      setSuite((cur) => (on ? cur.filter((x) => x !== s.id) : [...cur, s.id]));
+                    }}
+                  >
+                    {s.id}
+                    {s.promptTokens >= 1024 ? ` ${s.promptTokens / 1024}k` : ""}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         <label className="cl-check">
           <input type="checkbox" checked={fabric} disabled={running} onChange={(e) => setFabric(e.target.checked)} />
           <span>{t("fabric")}</span>
@@ -710,6 +776,7 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
     { k: t("kpiTokens"), v: fmtInt(r.totalCompletionTokens) },
     { k: t("kpiEnergy"), v: r.energy ? fmtWh(r.energy.totalWh) : "—" },
     { k: t("kpiWhPer1k"), v: r.energy?.whPer1kTokens != null ? `${fmt1(r.energy.whPer1kTokens)} Wh` : "—" },
+    { k: t("kpiCost"), v: r.costs?.totalEur != null ? `${r.costs.currency}${r.costs.totalEur.toFixed(4)}` : "—" },
     { k: t("kpiDuration"), v: fmtDuration(r.durationMs) },
   ];
 
@@ -727,6 +794,23 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
             </>
           ) : null}
         </span>
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm"
+          onClick={() => {
+            const prevTitle = document.title;
+            document.title = `spark-cluster-report-${new Date().toISOString().slice(0, 10)}`;
+            const restore = () => {
+              document.title = prevTitle;
+              window.removeEventListener("afterprint", restore);
+            };
+            window.addEventListener("afterprint", restore);
+            window.setTimeout(restore, 60_000);
+            window.print();
+          }}
+        >
+          {t("printPdf")}
+        </button>
       </div>
 
       <dl className="cl-kpis">
@@ -789,6 +873,43 @@ function ReportView({ job, nameOf }: { job: ClusterBenchJob; nameOf: (id: string
               return w ? `${t("wavesMean")}: ${fmtInt(w.meanDecodeTps)} tok/s · TTFT ${fmtInt(w.meanTtftMs)} ms` : "";
             }}
           />
+        </>
+      ) : null}
+
+      {r.scenarios?.length ? (
+        <>
+          <h3>{t("scenariosTitle")}</h3>
+          <div className="cl-tablewrap">
+            <table className="cl-table">
+              <thead>
+                <tr>
+                  <th>{t("scenariosTitle")}</th>
+                  <th>{t("scContext")}</th>
+                  <th>{t("scOutput")}</th>
+                  <th>TTFT</th>
+                  <th>tok/s</th>
+                  <th>{t("energyWh")}</th>
+                  <th>{t("scCost")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.scenarios.map((s) => (
+                  <tr key={s.id}>
+                    <td>
+                      <span className="mono">{s.id}</span> <span className="cl-badge">{s.kind}</span>
+                      {s.error ? <div className="cl-muted">{s.error}</div> : null}
+                    </td>
+                    <td className="mono">{fmtInt(s.contextTokens)}</td>
+                    <td className="mono">{fmtInt(s.completionTokens)}</td>
+                    <td className="mono">{fmtInt(s.ttftMs)} ms</td>
+                    <td className="mono">{fmtInt(s.decodeTps)}</td>
+                    <td className="mono">{fmtWh(s.energyWh)}</td>
+                    <td className="mono">{s.costEur != null ? `${r.costs?.currency ?? ""}${s.costEur.toFixed(4)}` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       ) : null}
 

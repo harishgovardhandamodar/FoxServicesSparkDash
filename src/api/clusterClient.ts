@@ -20,10 +20,35 @@ export interface ClusterBenchConfig {
   promptTokens: number;
   maxTokens: number;
   concurrencies: number[];
+  suite?: string[];
+  preset?: string;
   temperature: number;
   fabric: boolean;
   fabricBytes: number;
   container?: ClusterContainerRecipe | null;
+}
+
+export interface ClusterScenarioResult {
+  id: string;
+  kind: string;
+  contextTokens: number;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  ttftMs: number;
+  prefillTps: number;
+  decodeTps: number;
+  totalMs: number;
+  energyWh: number;
+  costEur: number | null;
+  error: string | null;
+}
+
+export interface ClusterScenarioCatalogEntry {
+  id: string;
+  kind: string;
+  promptTokens: number;
+  maxTokens: number;
 }
 
 export interface ClusterBenchProgress {
@@ -102,6 +127,8 @@ export interface ClusterBenchResults {
   durationMs: number;
   prefill: ClusterPrefillResult | null;
   waves: ClusterWaveResult[];
+  scenarios?: ClusterScenarioResult[];
+  costs?: { currency: string; totalEur: number | null } | null;
   peakDecodeTps: number;
   totalCompletionTokens: number;
   energy: {
@@ -171,6 +198,8 @@ export interface ClusterBenchStartRequest {
   promptTokens?: number;
   maxTokens?: number;
   concurrencies?: number[];
+  suite?: string[];
+  preset?: string;
   temperature?: number;
   fabric?: boolean;
   fabricBytes?: number;
@@ -178,6 +207,13 @@ export interface ClusterBenchStartRequest {
 
 export function startClusterBench(body: ClusterBenchStartRequest): Promise<ClusterBenchJob> {
   return apiFetch("/api/cluster-bench", { method: "POST", body: JSON.stringify(body) });
+}
+
+export function getClusterScenarios(): Promise<{
+  scenarios: ClusterScenarioCatalogEntry[];
+  presets: Record<string, string[]>;
+}> {
+  return apiFetch("/api/cluster-bench/scenarios");
 }
 
 export function getActiveClusterBench(): Promise<{ job: ClusterBenchJob | null }> {

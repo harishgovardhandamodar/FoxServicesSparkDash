@@ -27,6 +27,7 @@ import {
 import { pickDecodeBenchPrompts } from "../../src/shared/llmPrompts.js";
 import { formatLlmBaseUrl } from "../../src/shared/llmTarget.js";
 import { buildContextPrompt } from "./contextFill.js";
+import { tariffPriceAt } from "../../src/shared/energyTariff.js";
 import { sshCommandSpec, sshExec } from "./ssh.js";
 
 /** Netdev names end up in a shell command on the node; keep them to plain interface names. */
@@ -50,6 +51,143 @@ const ALLOWED_CONCURRENCIES = new Set([1, 2, 4, 8, 16]);
 const ALLOWED_PROMPT_TOKENS = new Set([1024, 4096, 16384, 32768, 65536]);
 const MAX_NODES = 4;
 const DEFAULT_TEMPERATURE = 0.7;
+
+/**
+ * Usage-pattern scenarios: advice, coding, reasoning, summarisation and
+ * extraction across context sizes. `promptTokens > 0` scenarios build their
+ * prompt with buildContextPrompt (filler + task); others are verbatim.
+ */
+const SCENARIOS = [
+  {
+    id: "chat-short",
+    kind: "chat",
+    promptTokens: 0,
+    maxTokens: 256,
+    prompt: "Explain in two short paragraphs why the sky is blue, for a curious 12-year-old.",
+  },
+  {
+    id: "advice-short",
+    kind: "advice",
+    promptTokens: 0,
+    maxTokens: 384,
+    prompt:
+      "I am choosing between two laptops for local LLM development work: 128 GB unified memory with a slower CPU, or 96 GB with a faster CPU, same price. Give concrete advice on which matters more for running a 35B model locally, and what else I should check before deciding.",
+  },
+  {
+    id: "advice-long",
+    kind: "advice",
+    promptTokens: 8192,
+    maxTokens: 512,
+    task: "Based on the background documents above, advise on migrating a small team's on-prem LLM serving from a single GPU server to a two-node DGX Spark cluster. Cover networking, failure modes and a phased rollout, citing specifics from the documents.",
+  },
+  {
+    id: "coding-gen",
+    kind: "coding",
+    promptTokens: 0,
+    maxTokens: 512,
+    prompt:
+      "Write a Python function that merges overlapping integer intervals and returns the merged list sorted by start. Include type hints, handle empty input, and add three unit tests using unittest.",
+  },
+  {
+    id: "coding-debug",
+    kind: "coding",
+    promptTokens: 0,
+    maxTokens: 512,
+    prompt:
+      "The following Python snippet fails intermittently with 'RuntimeError: Trying to backward through the graph a second time' only when gradient checkpointing is enabled:\n\n```python\nfor batch in loader:\n    loss = model(batch)\n    loss.backward()\n    optimizer.step()\n    optimizer.zero_grad()\n```\nExplain the likely bug and give the corrected code.",
+  },
+  {
+    id: "coding-longctx",
+    kind: "coding",
+    promptTokens: 16384,
+    maxTokens: 512,
+    task: "Based on the code documents above, implement a token-bucket rate limiter in Python with an async acquire method. Match the style and naming used in the documents and note any API you relied on.",
+  },
+  {
+    id: "reasoning-math",
+    kind: "reasoning",
+    promptTokens: 0,
+    maxTokens: 512,
+    prompt:
+      "A reservoir holds 12,000 liters. A pump fills it at 45 liters/min while a drain empties it at 18 liters/min, but the pump stops for 7 minutes every hour for cooling. Starting empty, after how many whole hours is the reservoir first completely full? Show your reasoning step by step.",
+  },
+  {
+    id: "reasoning-longctx",
+    kind: "reasoning",
+    promptTokens: 8192,
+    maxTokens: 512,
+    task: "Based on the background documents above, reason step by step about whether the proposed schedule is feasible, and conclude with a clear yes or no with the deciding constraint.",
+  },
+  {
+    id: "summarize-16k",
+    kind: "summarize",
+    promptTokens: 16384,
+    maxTokens: 512,
+    task: "Summarize the document above in five bullet points, preserving every concrete figure (dates, counts, amounts) you find.",
+  },
+  {
+    id: "summarize-64k",
+    kind: "summarize",
+    promptTokens: 65536,
+    maxTokens: 1024,
+    task: "Summarize the document above in five bullet points, preserving every concrete figure (dates, counts, amounts) you find.",
+  },
+  {
+    id: "extract-4k",
+    kind: "extract",
+    promptTokens: 4096,
+    maxTokens: 256,
+    task: "Extract every named person and company mentioned in the document above. Reply with a JSON list of objects with \"name\" and \"kind\" (\"person\" or \"company\") fields and nothing else.",
+  },
+];
+
+export const SCENARIO_PRESETS = {
+  quick: ["chat-short", "coding-gen"],
+  standard: [
+    "chat-short",
+    "advice-short",
+    "advice-long",
+    "coding-gen",
+    "coding-debug",
+    "reasoning-math",
+    "summarize-16k",
+    "extract-4k",
+  ],
+  full: SCENARIOS.map((s) => s.id),
+};
+
+/** Public catalog for the Suite picker (ids, workflow kind, sizes). */
+export function clusterScenarioCatalog() {
+  return SCENARIOS.map(({ id, kind, promptTokens, maxTokens }) => ({ id, kind, promptTokens, maxTokens }));
+}
+
+function scenarioPrompt(scenario, salt) {
+  return scenario.promptTokens > 0
+    ? buildContextPrompt(scenario.promptTokens, salt, scenario.task)
+    : scenario.prompt;
+}
+
+/** € cost of a sample slice under a TOU/flat tariff (settings timezone). */
+function priceWindow(series, tariff, timeZone) {
+  if (!tariff || !series.length) return null;
+  let cost = 0;
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: timeZone || "UTC", hour: "2-digit", hourCycle: "h23", weekday: "short" });
+  const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  for (let i = 1; i < series.length; i += 1) {
+    const a = series[i - 1];
+    const b = series[i];
+    const wa = num(a.watts);
+    const wb = num(b.watts);
+    if (wa == null || wb == null) continue;
+    const dtH = (b.t - a.t) / 3_600_000;
+    if (dtH <= 0) continue;
+    const parts = Object.fromEntries(fmt.formatToParts(new Date((a.t + b.t) / 2)).map((p) => [p.type, p.value]));
+    const price = tariffPriceAt(tariff, Number(parts.hour) % 24, WD[parts.weekday] ?? 0);
+    if (price == null || !Number.isFinite(price)) continue;
+    cost += ((wa + wb) / 2) * dtH * (price / 1000);
+  }
+  return Math.round(cost * 10000) / 10000;
+}
 
 const FABRIC_SERVER_SCRIPT = `
 import socket, sys, time, json
@@ -278,6 +416,7 @@ export class ClusterBenchManager {
     getSnapshot = () => null,
     streamRequest = runStreamingRequest,
     sampleMs = SAMPLE_MS,
+    getTariff = () => null,
   } = {}) {
     this.historyPath = historyPath;
     this.activePath = activePath;
@@ -285,6 +424,7 @@ export class ClusterBenchManager {
     this.getSnapshot = typeof getSnapshot === "function" ? getSnapshot : () => null;
     this.streamRequest = typeof streamRequest === "function" ? streamRequest : runStreamingRequest;
     this.sampleMs = sampleMs;
+    this.getTariff = typeof getTariff === "function" ? getTariff : () => null;
     /** @type {Map<string, object>} benchId → job */
     this.jobs = new Map();
     /** @type {object | null} the single active job */
@@ -458,6 +598,10 @@ export class ClusterBenchManager {
     )
       .map((c) => Number(c))
       .filter((c) => ALLOWED_CONCURRENCIES.has(c));
+    const preset = SCENARIO_PRESETS[config.preset] ? config.preset : null;
+    const suiteSource =
+      Array.isArray(config.suite) && config.suite.length ? config.suite : preset ? SCENARIO_PRESETS[preset] : SCENARIO_PRESETS.standard;
+    const suite = [...new Set(suiteSource.filter((id) => SCENARIO_PRESETS.full.includes(id)))];
     const promptTokens = ALLOWED_PROMPT_TOKENS.has(Number(config.promptTokens)) ? Number(config.promptTokens) : 16384;
     const maxTokens = Math.min(2048, Math.max(64, Number(config.maxTokens) || 512));
     const temperature = Math.min(2, Math.max(0, Number(config.temperature ?? DEFAULT_TEMPERATURE)));
@@ -478,6 +622,8 @@ export class ClusterBenchManager {
         maxTokens,
         concurrencies: concurrencies.length ? concurrencies : [1],
         temperature,
+        suite,
+        preset: preset || "custom",
         fabric: config.fabric !== false,
         fabricBytes: Number(config.fabricBytes) || FABRIC_BYTES,
         // Display-only recipe metadata when the endpoint is a detected
@@ -709,6 +855,7 @@ export class ClusterBenchManager {
     const fabric = [];
     let prefill = null;
     const waves = [];
+    const scenarios = [];
     let totalCompletionTokens = 0;
     try {
       if (typeof job._resolveTarget === "function") {
@@ -799,6 +946,52 @@ export class ClusterBenchManager {
       });
       totalCompletionTokens += prefill.completionTokens;
 
+      job.progress.phase = "scenarios";
+      const tariffInfo = this.getTariff();
+      for (const id of cfg.suite) {
+        const sc = SCENARIOS.find((s) => s.id === id);
+        if (!sc) continue;
+        if (signal.aborted) throw new Error("Cancelled by user");
+        job.progress.message = `Scenario ${sc.id}…`;
+        this._checkpointActive();
+        const prompt = scenarioPrompt(sc, `${job.benchId}-${sc.id}`);
+        const segStartT = Date.now();
+        const r = await this._streamOnce(job, baseUrl, prompt, sc.maxTokens, { collectContent: true });
+        if (signal.aborted) throw new Error("Cancelled by user");
+        const slice = job._series.filter((p) => p.t >= segStartT && p.t <= Date.now());
+        let energyWh = 0;
+        for (const nid of cfg.nodeIds) energyWh += integrateNodeWh(slice, nid).wh;
+        const cost = tariffInfo ? priceWindow(slice, tariffInfo.tariff, tariffInfo.timeZone) : null;
+        const entry = {
+          id: sc.id,
+          kind: sc.kind,
+          contextTokens: Math.round(num(r?.prefillTokens) || sc.promptTokens || 0),
+          promptTokens: Math.round(num(r?.prefillTokens) || 0),
+          completionTokens: Math.round(num(r?.completionTokens) || 0),
+          cachedTokens: Math.round(num(r?.cachedPromptTokens) || 0),
+          ttftMs: round2(num(r?.ttftMs) || 0),
+          prefillTps: round2(num(r?.prefillTps) || 0),
+          decodeTps: round2(num(r?.decodeTps) || 0),
+          totalMs: round2(num(r?.totalMs) || 0),
+          energyWh: round2(energyWh),
+          costEur: cost == null ? null : Math.round(cost * 10000) / 10000,
+          error: r?.error ?? null,
+        };
+        scenarios.push(entry);
+        totalCompletionTokens += entry.completionTokens;
+        job._samples.push({
+          kind: `scenario:${sc.id}`,
+          ...(prompt.length > 800 ? { promptHead: prompt.slice(0, 300) } : { prompt }),
+          output: String(r?.content ?? r?.answer ?? "").slice(0, 2000),
+          promptTokens: entry.promptTokens,
+          completionTokens: entry.completionTokens,
+          ttftMs: entry.ttftMs,
+          decodeTps: entry.decodeTps,
+          error: entry.error,
+        });
+        this._checkpointActive();
+      }
+
       job.progress.phase = "decode";
       for (const c of cfg.concurrencies) {
         if (signal.aborted) throw new Error("Cancelled by user");
@@ -855,12 +1048,12 @@ export class ClusterBenchManager {
 
       job.progress.phase = "finishing";
       job.progress.message = "Finishing…";
-      this._finish(job, { fabric, prefill, waves, totalCompletionTokens }, null);
+      this._finish(job, { fabric, prefill, waves, scenarios, totalCompletionTokens }, null);
     } catch (err) {
       const cancelled = signal.aborted || /cancel/i.test(String(err?.message || ""));
       this._finish(
         job,
-        { fabric, prefill, waves, totalCompletionTokens },
+        { fabric, prefill, waves, scenarios, totalCompletionTokens },
         { status: cancelled ? "cancelled" : "failed", error: err?.message || String(err) }
       );
     } finally {
@@ -916,6 +1109,16 @@ export class ClusterBenchManager {
       durationMs: job.finishedAt - job.startedAt,
       prefill: partial.prefill,
       waves: partial.waves,
+      scenarios: partial.scenarios || [],
+      costs: (() => {
+        const ti = this.getTariff();
+        if (!ti) return null;
+        const total = priceWindow(job._series, ti.tariff, ti.timeZone);
+        return {
+          currency: ti.currency,
+          totalEur: total == null ? null : Math.round(total * 10000) / 10000,
+        };
+      })(),
       peakDecodeTps: round2(peakDecodeTps),
       totalCompletionTokens,
       energy: anyEnergy
