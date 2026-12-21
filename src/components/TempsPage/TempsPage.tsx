@@ -7,6 +7,7 @@ import { getGpuHistory, type GpuHistoryResponse } from "../../api/client";
 import type { SparkSnapshot } from "../../api/types";
 import { seriesSegments, type Pt } from "../SparkPage/chartMath";
 import { useElementWidth } from "../ui/useElementWidth";
+import { ContractIcon, ExpandIcon } from "../ui/icons";
 import {
   TEMPS_RANGES,
   parseTempsRange,
@@ -24,6 +25,8 @@ import "../../styles/temps.css";
 
 const POLL_MS = 60_000;
 const HEIGHT = 190;
+/** Taller plot when a card is clicked open to the full grid width. */
+const HEIGHT_WIDE = 320;
 const PAD = { l: 34, r: 10, t: 10, b: 24 };
 const MAX_POINTS = 240;
 
@@ -72,6 +75,7 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
   const customBounds = range === "custom"
     ? { startMs: Date.parse(`${customRange.start}T00:00:00Z`), endMs: Date.parse(`${customRange.end}T00:00:00Z`) + 86_400_000 }
     : null;
+  const [wideId, setWideId] = useState<string | null>(null);
   const [data, setData] = useState<Record<string, GpuHistoryResponse>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -192,7 +196,17 @@ export function TempsPage({ sparks, onSelectSpark }: { sparks: SparkSnapshot[]; 
       ) : (
         <div className="tp-grid">
           {withData.map((s, i) => (
-            <TempCard key={s.id} spark={s} resp={data[s.id]} rangeMs={rangeMs} color={FLEET_COLORS[i % FLEET_COLORS.length]} onSelectSpark={onSelectSpark} bounds={range === "custom" ? customBounds : null} />
+            <TempCard
+              key={s.id}
+              spark={s}
+              resp={data[s.id]}
+              rangeMs={rangeMs}
+              color={FLEET_COLORS[i % FLEET_COLORS.length]}
+              onSelectSpark={onSelectSpark}
+              bounds={range === "custom" ? customBounds : null}
+              wide={wideId === s.id}
+              onToggleWide={() => setWideId((cur) => (cur === s.id ? null : s.id))}
+            />
           ))}
         </div>
       )}
@@ -255,6 +269,8 @@ function TempCard({
   color,
   onSelectSpark,
   bounds = null,
+  wide = false,
+  onToggleWide,
 }: {
   spark: SparkSnapshot;
   resp: GpuHistoryResponse | undefined;
@@ -262,6 +278,8 @@ function TempCard({
   color: string;
   onSelectSpark?: (id: string) => void;
   bounds?: { startMs: number; endMs: number } | null;
+  wide?: boolean;
+  onToggleWide?: () => void;
 }) {
   const { t } = useTranslation("statistics");
   const [wrapRef, width] = useElementWidth(640);
@@ -303,13 +321,35 @@ function TempCard({
   const single = !multi && lines.length === 1 ? lines[0] : null;
 
   return (
-    <section className="panel tp-card">
+    <section className={`panel tp-card${wide ? " is-wide" : ""}`} onClick={onToggleWide}>
       <div className="tp-card__head">
-        <button type="button" className="tp-card__name" onClick={() => onSelectSpark?.(spark.id)}>
+        <button
+          type="button"
+          className="tp-card__name"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectSpark?.(spark.id);
+          }}
+        >
           {spark.name}
         </button>
-        <span className={`tp-card__now${spark.online ? "" : " is-offline"}${severityClass(now)}`}>
-          {now != null && Number.isFinite(now) ? t("temps.now", { temperature: Math.round(now) }) : spark.online ? "" : t("temps.offline")}
+        <span className="tp-card__tools">
+          <span className={`tp-card__now${spark.online ? "" : " is-offline"}${severityClass(now)}`}>
+            {now != null && Number.isFinite(now) ? t("temps.now", { temperature: Math.round(now) }) : spark.online ? "" : t("temps.offline")}
+          </span>
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm tp-expandbtn"
+            aria-label={wide ? t("temps.collapse") : t("temps.expand")}
+            aria-pressed={wide}
+            title={wide ? t("temps.collapse") : t("temps.expand")}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWide?.();
+            }}
+          >
+            {wide ? <ContractIcon className="h-3.5 w-3.5" /> : <ExpandIcon className="h-3.5 w-3.5" />}
+          </button>
         </span>
       </div>
       <div className="tp-plotwrap" ref={wrapRef}>
@@ -317,6 +357,7 @@ function TempCard({
           <TempSvg
             lines={lines}
             width={width}
+            height={wide ? HEIGHT_WIDE : HEIGHT}
             endAt={endAt}
             rangeMs={rangeMs}
             domain={domain}
@@ -376,6 +417,7 @@ function TempCard({
 function TempSvg({
   lines,
   width,
+  height,
   endAt,
   rangeMs,
   domain,
@@ -386,6 +428,7 @@ function TempSvg({
 }: {
   lines: Line[];
   width: number;
+  height: number;
   endAt: number;
   rangeMs: number;
   domain: TempDomain;
@@ -398,7 +441,7 @@ function TempSvg({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const uid = useId().replace(/:/g, "");
   const iw = Math.max(10, width - PAD.l - PAD.r);
-  const ih = HEIGHT - PAD.t - PAD.b;
+  const ih = height - PAD.t - PAD.b;
   const clipId = `${uid}-plot`;
   const startAt = endAt - rangeMs;
   const span = Math.max(1, domain.hi - domain.lo);
@@ -430,8 +473,8 @@ function TempSvg({
       <svg
         ref={svgRef}
         width={width}
-        height={HEIGHT}
-        viewBox={`0 0 ${width} ${HEIGHT}`}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
         className="tp-plot"
         role="img"
         aria-label={t("temps.chartAria")}
@@ -458,13 +501,13 @@ function TempSvg({
             </text>
           </g>
         ))}
-        <text x={PAD.l} y={HEIGHT - 4} textAnchor="start">
+        <text x={PAD.l} y={height - 4} textAnchor="start">
           {axis[0]}
         </text>
-        <text x={PAD.l + iw / 2} y={HEIGHT - 4} textAnchor="middle">
+        <text x={PAD.l + iw / 2} y={height - 4} textAnchor="middle">
           {axis[1]}
         </text>
-        <text x={width - PAD.r} y={HEIGHT - 4} textAnchor="end">
+        <text x={width - PAD.r} y={height - 4} textAnchor="end">
           {t("temps.nowAxis")}
         </text>
         <g clipPath={`url(#${clipId})`}>

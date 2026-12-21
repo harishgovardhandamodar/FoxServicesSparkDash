@@ -197,7 +197,9 @@
     "offline": "offline",
     "noSamples": "No temperature samples in this range.",
     "chartAria": "GPU temperature history",
-    "nowAxis": "now"
+    "nowAxis": "now",
+    "expand": "Expand chart",
+    "collapse": "Collapse chart"
   },
   "kiosk": {
     "gpu": "GPU",

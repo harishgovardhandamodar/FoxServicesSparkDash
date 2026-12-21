@@ -197,7 +197,9 @@
     "offline": "离线",
     "noSamples": "此范围内没有温度样本。",
     "chartAria": "GPU 温度历史",
-    "nowAxis": "当前"
+    "nowAxis": "当前",
+    "expand": "展开图表",
+    "collapse": "收起图表"
   },
   "kiosk": {
     "gpu": "GPU",

@@ -72,6 +72,29 @@ describe("TempsPage", () => {
     expect([...container.querySelectorAll(".tp-stat__v")].map((s) => s.textContent)).toEqual(["60°C", "62°C", "65°C"]);
   });
 
+  it("expands a card wide on click, collapses on a second click, and the name still navigates", async () => {
+    mockedGet.mockResolvedValue(resp([60, 61, 65], 600_000));
+    const onSelectSpark = vi.fn();
+    const { container } = render(<TempsPage sparks={[makeSpark("a")]} onSelectSpark={onSelectSpark} />);
+    await flush();
+    const card = container.querySelector<HTMLElement>(".tp-card")!;
+    expect(card.classList.contains("is-wide")).toBe(false);
+
+    act(() => card.click());
+    await flush();
+    expect(card.classList.contains("is-wide")).toBe(true);
+    expect(onSelectSpark).not.toHaveBeenCalled();
+
+    act(() => card.click());
+    await flush();
+    expect(card.classList.contains("is-wide")).toBe(false);
+
+    act(() => container.querySelector<HTMLButtonElement>(".tp-card__name")!.click());
+    await flush();
+    expect(onSelectSpark).toHaveBeenCalledWith("a");
+    expect(card.classList.contains("is-wide")).toBe(false);
+  });
+
   it("clips the lines to the plot area so a bucket that starts before the left edge stays off the axis labels", async () => {
     mockedGet.mockResolvedValue(resp([60, 61, 62], 600_000));
     const { container } = render(<TempsPage sparks={[makeSpark("a")]} />);

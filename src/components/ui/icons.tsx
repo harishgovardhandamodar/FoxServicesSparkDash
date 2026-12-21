@@ -360,6 +360,14 @@ export function ExpandIcon({ className = "" }: { className?: string }) {
   );
 }
 
+export function ContractIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg {...baseProps(className)}>
+      <path d="M4 4l5 5M20 4l-5 5M4 20l5-5M20 20l-5-5" />
+    </svg>
+  );
+}
+
 export function ServerIcon({ className = "" }: { className?: string }) {
   return (
     <svg {...baseProps(className)}>

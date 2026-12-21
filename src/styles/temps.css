@@ -40,6 +40,19 @@
 .tp .tp-card {
   min-width: 0;
   padding: 14px 16px 12px;
+  cursor: pointer;
+}
+.tp .tp-card.is-wide {
+  grid-column: 1 / -1;
+}
+.tp .tp-card__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tp .tp-expandbtn {
+  padding: 4px 6px;
+  line-height: 0;
 }
 .tp .tp-card__head {
   display: flex;
