@@ -532,8 +532,13 @@ async function defaultExecOnNode(spark, command, { input = "", timeoutMs = 120_0
   const mnt = hostMountNs();
   const file = mnt ? "nsenter" : "sh";
   const args = mnt ? [`--mount=${mnt}`, "--", "sh", "-c", command] : ["-c", command];
+  // The container's HOME (/root) must not leak into host-namespace shells:
+  // recipe paths are built on $HOME (~/foxdash-recipes, HF cache mounts).
+  const sshUser = spark.ssh?.user;
+  const home = sshUser ? (sshUser === "root" ? "/root" : `/home/${sshUser}`) : null;
+  const env = home ? { ...process.env, HOME: home } : process.env;
   return new Promise((resolve, reject) => {
-    const proc = spawn(file, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const proc = spawn(file, args, { env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
