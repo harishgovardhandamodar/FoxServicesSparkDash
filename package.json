@@ -64,7 +64,7 @@
     "autoprefixer": "^10.5.2",
     "concurrently": "^10.0.3",
     "i18next": "26.4.2",
-    "jsdom": "^30.0.1",
+    "jsdom": "^31.3.0",
     "postcss": "^8.5.19",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
