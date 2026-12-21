@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyViewLinkButton } from "../shell/CopyViewLinkButton";
 import { CustomRangePicker, isoDaysAgo, todayIso } from "../shell/CustomRangePicker";
@@ -6,20 +6,25 @@ import { onViewParamsChange, readViewParam, writeViewParams } from "../../shared
 import { getGpuHistory, type GpuHistoryResponse } from "../../api/client";
 import type { SparkSnapshot } from "../../api/types";
 import { seriesSegments, type Pt } from "../SparkPage/chartMath";
+import { useElementWidth } from "../ui/useElementWidth";
 import {
   TEMPS_RANGES,
   parseTempsRange,
+  seriesStats,
+  tempDomain,
   tempSeriesOf,
   tempsAxisLabels,
   toPoints,
   type TempsRange,
+  type TempDomain,
   type TempSeries,
+  type TempStats,
 } from "./tempsStats";
 import "../../styles/temps.css";
 
 const POLL_MS = 60_000;
-const HEIGHT = 170;
-const PAD = { l: 30, r: 8, t: 8, b: 22 };
+const HEIGHT = 190;
+const PAD = { l: 34, r: 10, t: 10, b: 24 };
 const MAX_POINTS = 240;
 
 /** Line colours in card order: the fleet uses the accent, cards of one host use the palette. */
@@ -210,8 +215,38 @@ function tempsRangeLong(t: ReturnType<typeof useTranslation>["t"], range: TempsR
 interface Line {
   label: string;
   color: string;
+  /** In-range points, time-sorted (stats + hover readout). */
+  pts: Pt[];
   segs: Pt[][];
+  stats: TempStats | null;
 }
+
+/** Nearest point to a timestamp in a time-sorted series (hover readout). */
+function nearestPt(pts: Pt[], at: number): Pt | null {
+  if (!pts.length) return null;
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid].at < at) lo = mid + 1;
+    else hi = mid;
+  }
+  const after = pts[lo];
+  const before = pts[lo - 1];
+  if (!before) return after;
+  if (!after) return before;
+  return Math.abs(before.at - at) <= Math.abs(after.at - at) ? before : after;
+}
+
+/** Heat tint for a temperature: amber from 80 °C, red from 90 °C. */
+function severityClass(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return "";
+  if (v >= 90) return " is-danger";
+  if (v >= 80) return " is-warn";
+  return "";
+}
+
+const fmtTemp = (v: number) => `${Math.round(v)}°C`;
 
 function TempCard({
   spark,
@@ -229,26 +264,43 @@ function TempCard({
   bounds?: { startMs: number; endMs: number } | null;
 }) {
   const { t } = useTranslation("statistics");
+  const [wrapRef, width] = useElementWidth(640);
+  const [hoverAt, setHoverAt] = useState<number | null>(null);
   const endAt = resp?.t.length ? resp.t[resp.t.length - 1] : 0;
   const series: TempSeries[] = resp ? tempSeriesOf(resp) : [];
   const multi = series.length > 1;
 
   const lines = useMemo<Line[]>(() => {
     if (!resp || !endAt) return [];
-    return series.map((s, i) => ({
-      label: s.label,
-      color: multi ? FLEET_COLORS[i % FLEET_COLORS.length] : color,
-      segs: seriesSegments(
-        toPoints(resp.t, s.c).filter((p) => !bounds || (p.at >= bounds.startMs && p.at < bounds.endMs)),
-        rangeMs,
-        endAt,
-        MAX_POINTS
-      ),
-    }));
+    // Identical card names (two RTX 5080s) get numbered so rows differ.
+    const seen = new Map<string, number>();
+    return series.map((s, i) => {
+      const pts = toPoints(resp.t, s.c).filter((p) => !bounds || (p.at >= bounds.startMs && p.at < bounds.endMs));
+      let label = s.label;
+      if (multi) {
+        const n = (seen.get(s.label) ?? 0) + 1;
+        seen.set(s.label, n);
+        if (series.filter((x) => x.label === s.label).length > 1) label = `${s.label} ${n}`;
+      }
+      return {
+        label,
+        color: multi ? FLEET_COLORS[i % FLEET_COLORS.length] : color,
+        pts,
+        segs: seriesSegments(pts, rangeMs, endAt, MAX_POINTS),
+        stats: seriesStats(pts),
+      };
+    });
   }, [resp, series, multi, endAt, rangeMs, color, bounds]);
+
+  const domain = useMemo<TempDomain>(
+    () => tempDomain(lines.flatMap((l) => l.pts.map((p) => p.value))),
+    [lines]
+  );
 
   const [axA, axB] = tempsAxisLabels(rangeMs);
   const now = spark.online ? spark.metrics?.gpu?.temperature : null;
+  const hasLines = lines.some((l) => l.segs.some((seg) => seg.length > 1));
+  const single = !multi && lines.length === 1 ? lines[0] : null;
 
   return (
     <section className="panel tp-card">
@@ -256,76 +308,208 @@ function TempCard({
         <button type="button" className="tp-card__name" onClick={() => onSelectSpark?.(spark.id)}>
           {spark.name}
         </button>
-        <span className={`tp-card__now${spark.online ? "" : " is-offline"}`}>
+        <span className={`tp-card__now${spark.online ? "" : " is-offline"}${severityClass(now)}`}>
           {now != null && Number.isFinite(now) ? t("temps.now", { temperature: Math.round(now) }) : spark.online ? "" : t("temps.offline")}
         </span>
       </div>
-      {lines.some((l) => l.segs.some((seg) => seg.length > 1)) ? (
-        <TempSvg lines={lines} endAt={endAt} rangeMs={rangeMs} axis={[axA, axB]} />
-      ) : (
-        <p className="tp-card__empty">{t("temps.noSamples")}</p>
-      )}
-      {multi && (
-        <div className="legend">
+      <div className="tp-plotwrap" ref={wrapRef}>
+        {hasLines ? (
+          <TempSvg
+            lines={lines}
+            width={width}
+            endAt={endAt}
+            rangeMs={rangeMs}
+            domain={domain}
+            axis={[axA, axB]}
+            multi={multi}
+            hoverAt={hoverAt}
+            onHover={setHoverAt}
+          />
+        ) : (
+          <p className="tp-card__empty">{t("temps.noSamples")}</p>
+        )}
+      </div>
+      {hasLines && single?.stats ? (
+        <div className="tp-stats">
+          <span className="tp-stat">
+            <span className="tp-stat__k">{t("temps.min")}</span>
+            <span className="tp-stat__v">{fmtTemp(single.stats.min)}</span>
+          </span>
+          <span className="tp-stat">
+            <span className="tp-stat__k">{t("temps.avg")}</span>
+            <span className="tp-stat__v">{fmtTemp(single.stats.avg)}</span>
+          </span>
+          <span className={`tp-stat${severityClass(single.stats.max)}`}>
+            <span className="tp-stat__k">{t("temps.max")}</span>
+            <span className="tp-stat__v">{fmtTemp(single.stats.max)}</span>
+          </span>
+        </div>
+      ) : null}
+      {hasLines && multi ? (
+        <div className="tp-srows">
           {lines.map((l) => (
-            <span key={l.label} style={{ "--c": l.color } as React.CSSProperties}>
-              {l.label}
-            </span>
+            <div className="tp-srow" key={l.label}>
+              <span className="tp-srow__label">
+                <span className="tp-dot" style={{ "--c": l.color } as React.CSSProperties} aria-hidden="true" />
+                {l.label}
+              </span>
+              <span className="tp-srow__vals">
+                <b className={severityClass(l.stats?.now ?? null)}>{l.stats?.now != null ? fmtTemp(l.stats.now) : "—"}</b>
+                <span>{l.stats ? `${fmtTemp(l.stats.min)}–${fmtTemp(l.stats.max)}` : "—"}</span>
+                <span>
+                  {t("temps.avg")} {l.stats ? fmtTemp(l.stats.avg) : "—"}
+                </span>
+              </span>
+            </div>
           ))}
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
 
-/** Fixed-width SVG plot on a 0–100 °C axis; the card is wide enough that one width is fine. */
-function TempSvg({ lines, endAt, rangeMs, axis }: { lines: Line[]; endAt: number; rangeMs: number; axis: [string, string] }) {
-  const { t } = useTranslation("statistics");
-  const width = 640;
-  const iw = width - PAD.l - PAD.r;
+/**
+ * Responsive SVG plot on the auto-scaled domain (see tempDomain):
+ * gradient area fill, end dots, and a hover crosshair with a per-series
+ * readout. Rendered at the measured card width so strokes stay 1–2 px.
+ */
+function TempSvg({
+  lines,
+  width,
+  endAt,
+  rangeMs,
+  domain,
+  axis,
+  multi,
+  hoverAt,
+  onHover,
+}: {
+  lines: Line[];
+  width: number;
+  endAt: number;
+  rangeMs: number;
+  domain: TempDomain;
+  axis: [string, string];
+  multi: boolean;
+  hoverAt: number | null;
+  onHover: (at: number | null) => void;
+}) {
+  const { t, i18n } = useTranslation("statistics");
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const uid = useId().replace(/:/g, "");
+  const iw = Math.max(10, width - PAD.l - PAD.r);
   const ih = HEIGHT - PAD.t - PAD.b;
-  const clipId = `${useId()}-plot`;
+  const clipId = `${uid}-plot`;
   const startAt = endAt - rangeMs;
+  const span = Math.max(1, domain.hi - domain.lo);
   const xOf = (at: number) => PAD.l + ((at - startAt) / rangeMs) * iw;
-  const yOf = (v: number) => PAD.t + ih - (Math.max(0, Math.min(100, v)) / 100) * ih;
+  const yOf = (v: number) => PAD.t + ih - ((Math.max(domain.lo, Math.min(domain.hi, v)) - domain.lo) / span) * ih;
   const d = (seg: Pt[]) => seg.map((p, i) => `${i ? "L" : "M"}${xOf(p.at).toFixed(1)} ${yOf(p.value).toFixed(1)}`).join(" ");
+  const area = (seg: Pt[]) =>
+    `${d(seg)} L${xOf(seg[seg.length - 1].at).toFixed(1)} ${yOf(domain.lo).toFixed(1)} L${xOf(seg[0].at).toFixed(1)} ${yOf(domain.lo).toFixed(1)} Z`;
+
+  const hovered = (
+    hoverAt != null
+      ? lines.map((l) => ({ line: l, pt: nearestPt(l.pts, hoverAt) })).filter((h): h is { line: Line; pt: Pt } => h.pt != null)
+      : []
+  );
+  const timeFmt = useMemo(
+    () => new Intl.DateTimeFormat(i18n.language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+    [i18n.language]
+  );
+
+  const handleMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left - PAD.l) / iw));
+    onHover(startAt + frac * rangeMs);
+  };
+
   return (
-    <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} className="tp-plot" role="img" aria-label={t("temps.chartAria")}>
-      {[0, 25, 50, 75, 100].map((t) => (
-        <g key={t}>
-          <line x1={PAD.l} x2={width - PAD.r} y1={yOf(t)} y2={yOf(t)} stroke="var(--color-border)" strokeDasharray={t ? "2 4" : undefined} />
-          <text x={PAD.l - 6} y={yOf(t) + 3.5} textAnchor="end">
-            {t}
-          </text>
+    <>
+      <svg
+        ref={svgRef}
+        width={width}
+        height={HEIGHT}
+        viewBox={`0 0 ${width} ${HEIGHT}`}
+        className="tp-plot"
+        role="img"
+        aria-label={t("temps.chartAria")}
+        onPointerMove={handleMove}
+        onPointerLeave={() => onHover(null)}
+        style={{ touchAction: "pan-y" }}
+      >
+        <defs>
+          <clipPath id={clipId}>
+            <rect x={PAD.l} y={PAD.t} width={iw} height={ih} />
+          </clipPath>
+          {lines.map((l, i) => (
+            <linearGradient key={i} id={`${uid}-g${i}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor={l.color} stopOpacity={multi ? 0.16 : 0.3} />
+              <stop offset="1" stopColor={l.color} stopOpacity={0} />
+            </linearGradient>
+          ))}
+        </defs>
+        {domain.ticks.map((tick) => (
+          <g key={tick}>
+            <line x1={PAD.l} x2={width - PAD.r} y1={yOf(tick)} y2={yOf(tick)} stroke="var(--color-border)" strokeDasharray={tick === domain.lo ? undefined : "2 4"} />
+            <text x={PAD.l - 6} y={yOf(tick) + 3.5} textAnchor="end">
+              {tick === domain.ticks[domain.ticks.length - 1] ? `${tick}°C` : tick}
+            </text>
+          </g>
+        ))}
+        <text x={PAD.l} y={HEIGHT - 4} textAnchor="start">
+          {axis[0]}
+        </text>
+        <text x={PAD.l + iw / 2} y={HEIGHT - 4} textAnchor="middle">
+          {axis[1]}
+        </text>
+        <text x={width - PAD.r} y={HEIGHT - 4} textAnchor="end">
+          {t("temps.nowAxis")}
+        </text>
+        <g clipPath={`url(#${clipId})`}>
+          {lines.map((l, i) =>
+            l.segs
+              .filter((seg) => seg.length > 1)
+              .map((seg, si, arr) => {
+                const last = seg[seg.length - 1];
+                return (
+                  <g key={`${i}-${si}`}>
+                    <path d={area(seg)} fill={`url(#${uid}-g${i})`} />
+                    <path d={d(seg)} fill="none" stroke={l.color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+                    {si === arr.length - 1 && <circle cx={xOf(last.at)} cy={yOf(last.value)} r="3" fill={l.color} />}
+                  </g>
+                );
+              })
+          )}
+          {hoverAt != null && (
+            <line
+              x1={xOf(hoverAt)}
+              x2={xOf(hoverAt)}
+              y1={PAD.t}
+              y2={PAD.t + ih}
+              stroke="var(--color-faint, var(--color-muted))"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+            />
+          )}
+          {hovered.map((h) => (
+            <circle key={h.line.label} cx={xOf(h.pt.at)} cy={yOf(h.pt.value)} r="3.5" fill={h.line.color} stroke="var(--color-surface)" strokeWidth="1.5" />
+          ))}
         </g>
-      ))}
-      <text x={PAD.l} y={HEIGHT - 4} textAnchor="start">
-        {axis[0]}
-      </text>
-      <text x={PAD.l + iw / 2} y={HEIGHT - 4} textAnchor="middle">
-        {axis[1]}
-      </text>
-      <text x={width - PAD.r} y={HEIGHT - 4} textAnchor="end">
-        {t("temps.nowAxis")}
-      </text>
-      <clipPath id={clipId}>
-        <rect x={PAD.l} y={PAD.t} width={iw} height={ih} />
-      </clipPath>
-      <g clipPath={`url(#${clipId})`}>
-        {lines.map((l, i) =>
-          l.segs
-            .filter((seg) => seg.length > 1)
-            .map((seg, si) => {
-              const last = seg[seg.length - 1];
-              return (
-                <g key={`${i}-${si}`}>
-                  <path d={d(seg)} fill="none" stroke={l.color} strokeWidth="1.8" strokeLinejoin="round" />
-                  {si === l.segs.filter((s) => s.length > 1).length - 1 && <circle cx={xOf(last.at)} cy={yOf(last.value)} r="3" fill={l.color} />}
-                </g>
-              );
-            })
-        )}
-      </g>
-    </svg>
+      </svg>
+      {hoverAt != null && hovered.length > 0 ? (
+        <div className="tp-tip" style={{ left: Math.min(xOf(hoverAt) + 10, Math.max(0, width - 224)) }}>
+          <div className="tp-tip__time">{timeFmt.format(hoverAt)}</div>
+          {hovered.map((h) => (
+            <div className="tp-tip__row" key={h.line.label}>
+              <span className="tp-dot" style={{ "--c": h.line.color } as React.CSSProperties} aria-hidden="true" />
+              {multi ? <span className="tp-tip__label">{h.line.label}</span> : null}
+              <b>{fmtTemp(h.pt.value)}</b>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </>
   );
 }

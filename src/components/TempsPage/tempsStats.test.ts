@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   TEMPS_RANGES,
   parseTempsRange,
+  seriesStats,
+  tempDomain,
   tempSeriesOf,
   tempsAxisLabels,
   toPoints,
@@ -59,6 +61,44 @@ describe("toPoints", () => {
       { at: 10, value: 61 },
       { at: 30, value: 63 },
     ]);
+  });
+});
+
+describe("seriesStats", () => {
+  const pts = (vs: number[]) => vs.map((value, i) => ({ at: i * 1000, value }));
+
+  it("summarises min, max, average and the latest reading", () => {
+    expect(seriesStats(pts([60, 61, 65]))).toEqual({ min: 60, max: 65, avg: 62, now: 65 });
+    expect(seriesStats(pts([42]))).toEqual({ min: 42, max: 42, avg: 42, now: 42 });
+  });
+
+  it("returns null for an empty series", () => {
+    expect(seriesStats([])).toBeNull();
+  });
+});
+
+describe("tempDomain", () => {
+  it("falls back to 0–100 °C without data", () => {
+    expect(tempDomain([])).toEqual({ lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100] });
+  });
+
+  it("pads and snaps around an idle band instead of wasting the chart on 0–100", () => {
+    const d = tempDomain([38, 40, 42]);
+    expect(d.lo).toBeLessThan(38);
+    expect(d.hi).toBeGreaterThan(42);
+    expect(d.hi - d.lo).toBeLessThan(60);
+    expect(d.lo % 5).toBe(0);
+    expect(d.hi % 5).toBe(0);
+    expect(d.ticks[0]).toBeGreaterThanOrEqual(d.lo);
+    expect(d.ticks[d.ticks.length - 1]).toBeLessThanOrEqual(d.hi);
+    for (let i = 1; i < d.ticks.length; i++) expect(d.ticks[i]).toBeGreaterThan(d.ticks[i - 1]);
+  });
+
+  it("stays wide and sane for a hot, flat series", () => {
+    const d = tempDomain([95, 95, 95]);
+    expect(d.lo).toBeLessThan(95);
+    expect(d.hi).toBeGreaterThanOrEqual(95);
+    expect(d.hi - d.lo).toBeGreaterThanOrEqual(20);
   });
 });
 

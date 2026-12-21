@@ -54,6 +54,59 @@ export function toPoints(t: readonly number[], c: ReadonlyArray<number | null>):
   return out;
 }
 
+export interface TempStats {
+  min: number;
+  max: number;
+  avg: number;
+  /** Latest reading's temperature, or null when there are no points. */
+  now: number | null;
+}
+
+/** Min / max / average / latest over one series' in-range points; null when empty. */
+export function seriesStats(pts: readonly Pt[]): TempStats | null {
+  if (!pts.length) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  for (const p of pts) {
+    if (p.value < min) min = p.value;
+    if (p.value > max) max = p.value;
+    sum += p.value;
+  }
+  return { min, max, avg: sum / pts.length, now: pts[pts.length - 1].value };
+}
+
+export interface TempDomain {
+  lo: number;
+  hi: number;
+  ticks: number[];
+}
+
+/**
+ * Y-axis domain for a card: padded a little past the data and snapped to
+ * 5 °C steps, so an idle 38–42 °C range fills its chart instead of hugging
+ * the bottom of a fixed 0–100 °C axis. The stats strip carries the exact
+ * numbers, so cross-card comparison does not depend on the axis.
+ */
+export function tempDomain(values: readonly number[]): TempDomain {
+  if (!values.length) return { lo: 0, hi: 100, ticks: [0, 25, 50, 75, 100] };
+  let vMin = Infinity;
+  let vMax = -Infinity;
+  for (const v of values) {
+    if (v < vMin) vMin = v;
+    if (v > vMax) vMax = v;
+  }
+  const pad = Math.max(4, (vMax - vMin) * 0.15);
+  const lo = Math.max(0, Math.floor((vMin - pad) / 5) * 5);
+  let hi = Math.min(110, Math.ceil((vMax + pad) / 5) * 5);
+  if (hi - lo < 20) hi = Math.min(110, lo + 20);
+  const span = hi - lo;
+  const step = [5, 10, 20, 25, 50].find((s) => span / s <= 6) ?? 50;
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  return { lo, hi, ticks };
+}
+
 /** "−24 h" / "−7 d" style relative axis labels: [start, mid]; the page appends "now". */
 export function tempsAxisLabels(windowMs: number): [string, string] {
   const fmt = (ms: number) => {

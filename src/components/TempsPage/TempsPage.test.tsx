@@ -50,7 +50,7 @@ describe("TempsPage", () => {
     expect(container.querySelector(".tp-grid")).not.toBeNull();
   });
 
-  it("draws one line per card on a multi-GPU host and labels the legend", async () => {
+  it("draws one line per card on a multi-GPU host and labels the stat rows", async () => {
     mockedGet.mockResolvedValue({
       ...resp([60, 61], 600_000),
       gpus: [
@@ -62,7 +62,14 @@ describe("TempsPage", () => {
     await flush();
     const strokes = Array.from(container.querySelectorAll("svg path[stroke]")).map((p) => p.getAttribute("stroke"));
     expect(strokes[0]).not.toBe(strokes[1]);
-    expect([...container.querySelectorAll(".legend span")].map((s) => s.textContent)).toEqual(["Card A", "GPU 1"]);
+    expect([...container.querySelectorAll(".tp-srow__label")].map((s) => s.textContent?.trim())).toEqual(["Card A", "GPU 1"]);
+  });
+
+  it("shows min, average and max for a single-GPU card", async () => {
+    mockedGet.mockResolvedValue(resp([60, 61, 65], 600_000));
+    const { container } = render(<TempsPage sparks={[makeSpark("a")]} />);
+    await flush();
+    expect([...container.querySelectorAll(".tp-stat__v")].map((s) => s.textContent)).toEqual(["60°C", "62°C", "65°C"]);
   });
 
   it("clips the lines to the plot area so a bucket that starts before the left edge stays off the axis labels", async () => {
