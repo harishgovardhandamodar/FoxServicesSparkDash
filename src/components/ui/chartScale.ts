@@ -24,8 +24,8 @@ export function labelIndexes(count: number, widthPx: number, minPx = 56): number
   return out;
 }
 
-/** Activity overlay markers: benchmark finishes, alerts, maintenance, deploys. */
-export type ChartMarkerKind = "bench" | "alert" | "maintenance" | "deploy";
+/** Activity overlay markers: benchmark finishes, alerts, maintenance, deploys, node power transitions. */
+export type ChartMarkerKind = "bench" | "alert" | "maintenance" | "deploy" | "powerOn" | "powerOff";
 
 export interface ChartMarker {
   /** Bucket/point key this marker attaches to. */
@@ -41,6 +41,8 @@ export const MARKER_COLORS: Record<ChartMarkerKind, string> = {
   alert: "var(--color-danger)",
   maintenance: "var(--color-warning)",
   deploy: "var(--color-info)",
+  powerOn: "var(--color-success)",
+  powerOff: "var(--color-faint)",
 };
 
 /** Group markers by bucket key, preserving order, capped per bucket for rendering. */

@@ -385,6 +385,8 @@
     "energyPer": "Energy per {{unit}}",
     "nodes": "Nodes",
     "kwhByNode": "kWh by node, local time{{grouped}}.",
+    "powerOn": "{{name}} powered on",
+    "powerOff": "{{name}} powered off",
     "groupedByDay": ", grouped by calendar day",
     "unit": {
       "hour": "hour",

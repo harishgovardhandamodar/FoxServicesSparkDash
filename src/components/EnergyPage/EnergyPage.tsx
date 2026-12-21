@@ -39,6 +39,7 @@ import {
   formatMoney,
   formatShortDay,
   formatWatts,
+  powerTransitionMarkers,
   previousPeriodDelta,
   rangeWindow,
   rowsInRange,
@@ -478,6 +479,7 @@ function EnergyBody({
   const tz = browserTzOffset;
   const eventMarkers = useEventMarkers();
   const openMarker = (marker: ChartMarker) => {
+    if (marker.eventId == null) return; // power markers are informational, no event behind them
     const ev = eventMarkers.find((e) => e.id === marker.eventId);
     pushViewUrl("/activity", { q: ev?.sparkName ?? ev?.sparkId ?? "" });
   };
@@ -518,6 +520,15 @@ function EnergyBody({
 
   const series: BarSeries[] = summary.nodes.map((n) => ({ id: n.id, label: nameOf(n.id), color: colorOf(n.id) }));
   const barBuckets: BarBucket[] = buckets.map((b) => ({ key: b.key, label: b.label, title: b.title, values: b.nodeKwh }));
+  // Power on/off dots derived from each node's draw per bucket (green = on, grey = off).
+  const toPowerMarkers = (list: readonly EnergyBucket[]): ChartMarker[] =>
+    powerTransitionMarkers(list, series.map((s) => s.id)).map((pm) => ({
+      key: pm.key,
+      label: pm.on ? t("energy.powerOn", { name: nameOf(pm.nodeId) }) : t("energy.powerOff", { name: nameOf(pm.nodeId) }),
+      kind: pm.on ? "powerOn" : "powerOff",
+    }));
+  const powerBarMarkers = toPowerMarkers(buckets);
+  const powerHourMarkers = toPowerMarkers(powerBuckets);
   const bucketById = new Map(buckets.map((b) => [b.key, b]));
   const unit = mode === "hour" ? "hour" : "day";
   const unitLabel = unit === "hour" ? t("energy.unit.hour") : t("energy.unit.day");
@@ -689,7 +700,7 @@ function EnergyBody({
                 const c = full.expectedMs > 0 ? Math.min(1, full.fleetCoverageMs / full.expectedMs) : 0;
                 return t("energy.fleetCoverageOf", { coverage: pct(c), unit: unitLabel });
               }}
-              markers={chartMarkers}
+              markers={[...chartMarkers, ...powerBarMarkers]}
               onMarkerClick={openMarker}
             />
           </section>
@@ -722,7 +733,7 @@ function EnergyBody({
                 unit="W"
                 color="var(--color-info)"
                 ariaLabel={t("energy.powerChartAria", { range: rangeLabel })}
-                markers={hourMarkers}
+                markers={[...hourMarkers, ...powerHourMarkers]}
                 onMarkerClick={openMarker}
               />
             </section>

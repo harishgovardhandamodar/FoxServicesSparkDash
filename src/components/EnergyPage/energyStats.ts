@@ -188,6 +188,46 @@ export interface EnergyBucket {
   hasData: boolean;
 }
 
+export interface PowerTransition {
+  /** Bucket key the transition is attributed to. */
+  key: string;
+  nodeId: string;
+  /** True when the node came back (drew energy again), false when it stopped. */
+  on: boolean;
+}
+
+/**
+ * Per-node power on/off transitions derived from bucket energy: a node counts
+ * as on in a bucket when it drew any energy there (nodeKwh only accumulates
+ * positive draws, so an absent or zero entry means no draw was recorded).
+ * Buckets without data (outside retention) are skipped so range edges never
+ * invent transitions, and each node's first observed state is a silent
+ * baseline — only changes after it emit markers.
+ */
+export function powerTransitionMarkers(
+  buckets: readonly EnergyBucket[],
+  nodeIds: readonly string[]
+): PowerTransition[] {
+  const out: PowerTransition[] = [];
+  const state = new Map<string, boolean>();
+  for (const b of buckets) {
+    if (!b.hasData) continue;
+    for (const id of nodeIds) {
+      const on = (b.nodeKwh[id] ?? 0) > 0;
+      const prev = state.get(id);
+      if (prev === undefined) {
+        state.set(id, on);
+        continue;
+      }
+      if (on !== prev) {
+        state.set(id, on);
+        out.push({ key: b.key, nodeId: id, on });
+      }
+    }
+  }
+  return out;
+}
+
 export function whPer1kTokens(fleetWh: number, coveredTokens: number): number | null {
   return coveredTokens > 0 && fleetWh > 0 ? (fleetWh / coveredTokens) * 1000 : null;
 }

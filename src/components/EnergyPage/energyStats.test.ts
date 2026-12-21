@@ -9,6 +9,7 @@ import {
   fixedTz,
   floorHour,
   localDayKey,
+  powerTransitionMarkers,
   previousPeriodDelta,
   rangeWindow,
   sortNodes,
@@ -437,5 +438,38 @@ describe("toCsv", () => {
     expect(head.startsWith('hour_start_utc,"Spark ""A"", main Wh",B Wh')).toBe(true);
     // avg W is blank when the hour has no fleet-wide coverage figure
     expect(line).toBe("2026-10-07T10:00:00.000Z,100.123,50,60,60,150.123,,60,5,4");
+  });
+});
+
+describe("powerTransitionMarkers", () => {
+  const bucketsOf = (rows: EnergyHistoryRow[]) =>
+    buildBuckets(rows, rangeWindow("24h", NOW, rows), "hour", fixedTz(0));
+
+  it("emits off and on markers when a node stops and resumes drawing", () => {
+    const end = floorHour(NOW);
+    const whB = [50, 50, 0, 0, 50, 50];
+    const rows = whB.map((b, i) => row(end - (whB.length - 1 - i) * HOUR_MS, 100, b));
+    expect(powerTransitionMarkers(bucketsOf(rows), NODES)).toEqual([
+      { key: String(end - 3 * HOUR_MS), nodeId: "b", on: false },
+      { key: String(end - HOUR_MS), nodeId: "b", on: true },
+    ]);
+  });
+
+  it("treats the first observed state as a silent baseline", () => {
+    const end = floorHour(NOW);
+    const whB = [0, 0, 0, 50];
+    const rows = whB.map((b, i) => row(end - (whB.length - 1 - i) * HOUR_MS, 100, b));
+    expect(powerTransitionMarkers(bucketsOf(rows), NODES)).toEqual([
+      { key: String(end), nodeId: "b", on: true },
+    ]);
+  });
+
+  it("skips hours without data instead of inventing transitions", () => {
+    const end = floorHour(NOW);
+    // Middle hour has no row at all (retention gap): state carries across it.
+    const rows = [row(end - 2 * HOUR_MS, 100, 50), row(end, 100, 50)];
+    expect(powerTransitionMarkers(bucketsOf(rows), NODES)).toEqual([]);
+    expect(powerTransitionMarkers([], NODES)).toEqual([]);
+    expect(powerTransitionMarkers(bucketsOf(rows), [])).toEqual([]);
   });
 });
