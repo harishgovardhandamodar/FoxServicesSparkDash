@@ -104,6 +104,7 @@ import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
 import { registerHallucinationRoutes } from "./hallucinationRoutes.js";
+import { registerTerminalWebSocketServer, TERMINAL_PATH } from "./terminal/terminalSessions.js";
 import { hallucinationBenchManager } from "./collectors/HallucinationBench.js";
 import { registerDiagnosticsRoute } from "./diagnostics.js";
 import { registerDataSourcesRoute } from "./dataSources.js";
@@ -3175,8 +3176,11 @@ process.on("uncaughtException", (err) => {
 });
 
 // ─── WebSocket ──────────────────────────────────────────
+// Both WebSocket servers run in noServer mode behind the single upgrade
+// router below: two { server } servers would each abort the other's
+// sockets (handleUpgrade 400s on a path mismatch). See terminalSessions.js.
 const wss = new WebSocketServer({
-  server,
+  noServer: true,
   path: "/ws",
   // The dashboard only ever receives; clients send nothing meaningful.
   maxPayload: 64 * 1024,
@@ -3202,6 +3206,28 @@ wss.on("connection", (ws) => {
   ws.on("close", () => {
     console.log("[ws] client disconnected");
   });
+});
+
+// Interactive terminal sessions (/ws-terminal): admin-only shells per unit.
+const terminalServer = registerTerminalWebSocketServer({
+  getSpark: (id) => registry.getSpark(id),
+  recordEvent,
+});
+
+// Single upgrade router for both WebSocket servers (see note at /ws above).
+server.on("upgrade", (req, socket, head) => {
+  let pathname;
+  try {
+    pathname = new URL(req.url || "/", "http://localhost").pathname;
+  } catch {
+    socket.destroy();
+    return;
+  }
+  if (pathname === TERMINAL_PATH) {
+    terminalServer.handleUpgrade(req, socket, head);
+  } else {
+    wss.handleUpgrade(req, socket, head, (ws, req2) => wss.emit("connection", ws, req2));
+  }
 });
 
 // ─── Broadcast snapshot (dynamic interval) ────────────────
@@ -3508,6 +3534,11 @@ async function shutdown(signal) {
     powerMeters.stop();
   } catch (err) {
     console.error("[Fox-Dash] failed to stop power meters:", err.message);
+  }
+  try {
+    terminalServer.closeAll();
+  } catch (err) {
+    console.error("[Fox-Dash] failed to close terminal sessions:", err.message);
   }
   const energyPersistenceSucceeded = fleetEnergyRuntime.stop();
   const [streamAgentClosedGracefully] = await Promise.all([closeLlmStreamAgent(), mqttStopped]);

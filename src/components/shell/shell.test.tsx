@@ -409,7 +409,7 @@ describe("MobileTabBar sheet", () => {
     expect(tab("Search")).toBeUndefined();
     act(() => tab("Stats").click());
     let names = [...document.querySelectorAll(".sheet .rail-item__name")].map((n) => n.textContent);
-    expect(names).toEqual(["Token totals", "Hallucination checks", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage", "Diagnostics"]);
+    expect(names).toEqual(["Token totals", "Hallucination checks", "Terminal", "Cost compare", "Fleet energy", "Temps", "Activity", "Storage", "Diagnostics"]);
     act(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });

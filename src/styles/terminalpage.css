@@ -1,0 +1,21 @@
+/* Terminal page: per-node shells in an adjustable grid. */
+.term-page { display: flex; flex-direction: column; gap: 14px; }
+.term-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.term-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
+.term-grid { display: grid; gap: 12px; align-items: start; }
+.term-card { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--radius-panel, 12px); background: var(--color-surface); overflow: hidden; min-width: 0; }
+.term-card__head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--color-border); }
+.term-card__title { font-size: 0.9rem; font-weight: 600; min-width: 0; }
+.term-card__target { color: var(--color-muted); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-card__status { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.term-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-faint, var(--color-muted)); flex: none; }
+.term-dot--on { background: var(--color-success); }
+.term-dot--busy { background: var(--color-warning); }
+.term-card__body { position: relative; height: clamp(210px, 36vh, 400px); }
+.term-card__body .xterm { height: 100%; padding: 6px; }
+.term-card__placeholder {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 16px; text-align: center; color: var(--color-muted); font-size: 0.85rem;
+}
+.term-card__error { padding: 6px 10px; color: var(--color-danger, #d33); font-size: 0.8rem; border-top: 1px solid var(--color-border); }
+.term-hint { color: var(--color-muted); font-size: 0.8rem; margin: 0; }

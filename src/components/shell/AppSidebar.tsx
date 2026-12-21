@@ -21,7 +21,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { AuthMode, SparkSnapshot } from "../../api/types";
 import { isWorkerSpark } from "../../api/sparkRole";
-import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, HALLUCINATION_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
+import { ACTIVITY_ID, API_KEYS_ID, benchId, COST_ID, ENERGY_ID, HALLUCINATION_ID, TERMINAL_ID, idToPath, KIOSK_ID, LLM_SERVERS_ID, llmServerIdOf, OVERVIEW_ID, SHOWCASE_ID, STORAGE_ID, TEMPS_ID, TOKENS_ID, TRAINING_ID, DIAGNOSTICS_ID } from "../../constants";
 import { NAV_BENCH_TYPES, benchNavActive } from "../bench/benchCatalog";
 import { BoltIcon, BotIcon, ChevronDownIcon, CoinsIcon, DiskIcon, ExpandIcon, GearIcon, GithubIcon, GridIcon, KeyIcon, ListIcon, PanelLeftIcon, PlusIcon, PowerOffIcon, SearchIcon, ShieldIcon, TerminalIcon, ThermometerIcon, TokensIcon, WrenchIcon } from "../ui/icons";
 import { OpenAccessChip } from "../OpenAccessChip";
@@ -397,6 +397,15 @@ export function AppSidebar({
           >
             <ShieldIcon className="h-4 w-4" />
             <span className="rail-item__name">{t("nav.hallucination")}</span>
+          </a>
+          <a
+            href={idToPath(TERMINAL_ID)}
+            className={`rail-item ${activeId === TERMINAL_ID ? "is-active" : ""}`}
+            onClick={inApp(() => onSelect(TERMINAL_ID))}
+            aria-current={activeId === TERMINAL_ID ? "page" : undefined}
+          >
+            <TerminalIcon className="h-4 w-4" />
+            <span className="rail-item__name">{t("nav.terminal")}</span>
           </a>
           <a
             href={idToPath(LLM_SERVERS_ID)}

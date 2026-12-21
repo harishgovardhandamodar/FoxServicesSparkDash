@@ -1,0 +1,20 @@
+{
+  "title": "终端",
+  "subtitle": "在任意节点上打开 Shell，可并排以网格显示。会话通过节点配置的 SSH 账户运行（本机单元使用宿主用户），断开或离开页面时关闭。",
+  "layout": "布局",
+  "colsAuto": "自动",
+  "fontSize": "字体大小",
+  "fontSmall": "小",
+  "fontDefault": "默认",
+  "fontLarge": "大",
+  "connect": "连接",
+  "disconnect": "断开",
+  "connecting": "连接中…",
+  "connected": "已连接",
+  "notConnected": "未连接。点击连接以 {{target}} 身份打开 Shell。",
+  "sessionEnded": "会话已结束（退出码 {{code}}）。",
+  "reconnectNotice": "--- 以新尺寸重新连接 ---",
+  "noNodes": "目前没有可打开 Shell 的节点。",
+  "resizeHint": "更改布局或字体大小会以新尺寸重新连接；调整浏览器窗口大小不会改变远程 Shell 的尺寸。",
+  "adminOnly": "终端访问需要管理员登录（只读令牌无法打开 Shell）。"
+}

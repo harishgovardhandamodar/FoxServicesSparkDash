@@ -1,0 +1,20 @@
+{
+  "title": "Terminal",
+  "subtitle": "Open a shell on any node, side by side in a grid. Sessions run over the node's configured SSH account (as the host user on the local unit) and close when you disconnect or leave the page.",
+  "layout": "Layout",
+  "colsAuto": "Auto",
+  "fontSize": "Font size",
+  "fontSmall": "Small",
+  "fontDefault": "Default",
+  "fontLarge": "Large",
+  "connect": "Connect",
+  "disconnect": "Disconnect",
+  "connecting": "Connecting…",
+  "connected": "Connected",
+  "notConnected": "Not connected. Connect to open a shell as {{target}}.",
+  "sessionEnded": "Session ended (exit {{code}}).",
+  "reconnectNotice": "--- reconnecting at the new size ---",
+  "noNodes": "No node is reachable for a shell right now.",
+  "resizeHint": "Changing layout or font size reconnects shells at the new size; resizing the browser window does not resize the remote shell.",
+  "adminOnly": "Terminal access needs an administrator sign-in (a read-only token cannot open shells)."
+}

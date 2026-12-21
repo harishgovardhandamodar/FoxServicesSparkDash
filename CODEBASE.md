@@ -14,6 +14,7 @@ The package uses ESM throughout. `server/index.js` runs directly in Node and cre
 | `server/collectors/` | Hardware, platform-specific probes, LLM detection, streaming, benchmarks and Showcase |
 | `server/auth.js`, `server/validate.js` | Incoming access checks and configured-target validation |
 | `server/hallucinationRoutes.js`, `server/collectors/HallucinationBench.js` (+ `hallucinationProbes.js`, `hallucinationJudge.js`) | Hallucination checks page: deterministic live probes against a serving endpoint (history in `config/hallucination-history.json`) and a judge-model score for a pasted past response (never stored); target resolution and bench quotas are injected from `server/index.js` |
+| `server/terminal/` | Interactive terminal sessions (/ws-terminal): admin-only shells per unit (ssh -tt remote, host-user `script` PTY local), spawn specs in `terminalSessions.js` reusing the collectors' SSH machinery |
 | `server/secretsStore.js`, `server/settings.js` | Encrypted credentials and ordinary persistent settings |
 | `server/metrics/`, `server/llmtokens/`, `server/energy/` | Metric histories, token accounting and fleet energy. The permanent monthly archive (`FleetEnergyMonthly.js`) also keeps each node's energy per UTC hour of the month, so any tariff can price past months; it stores energy, never money |
 | `server/powermeter/` | Opt-in external power meters: provider base class and registry, polling, reconciliation with the meter's own history. Wall power is recorded by `server/energy/` (docs/POWER-METERS.md) |
